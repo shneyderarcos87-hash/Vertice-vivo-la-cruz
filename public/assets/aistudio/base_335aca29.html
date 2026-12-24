@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Vértice Vivo — La Cruz, Nariño</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --green: #16b84e;
+  --dark: #111820;
+  --light: #f5faf5;
+  --yellow: #ffd62e;
+  --red: #ef3340;
+  --card: #ffffff;
+  --text: #12201a;
+  --muted: #607068;
+  --hero-bg1: #058439;
+  --hero-bg2: #14ba53;
+  --border: #d6e2da;
+}
+[data-theme="dark"] {
+  --green: #1ed760;
+  --dark: #f5faf5;
+  --light: #111820;
+  --card: #1a232c;
+  --text: #f0f5f2;
+  --muted: #9aa8a0;
+  --hero-bg1: #0b2e1a;
+  --hero-bg2: #0d4724;
+  --border: #2a3930;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: var(--light); color: var(--text); transition: background .3s, color .3s; }
+.app { max-width: 430px; margin: auto; min-height: 100vh; background: var(--light); box-shadow: 0 0 30px rgba(0,0,0,0.15); display: flex; flex-direction: column; position: relative; overflow-x: hidden; }
+
+/* SISTEMA DE VISTAS GLOBAL */
+.view { display: none; flex: 1; flex-direction: column; width: 100%; min-height: 100vh; }
+.view.active { display: flex; }
+
+/* 1. SPLASH SCREEN */
+#viewSplash { background: linear-gradient(160deg, var(--hero-bg1) 0%, var(--hero-bg2) 60%, #03421d 100%); color: #fff; padding: 40px 24px; text-align: center; justify-content: space-between; }
+.splash-logo { width: 90px; height: 90px; border-radius: 28px; background: #fff; color: #111820; display: grid; place-items: center; font-size: 52px; font-weight: 900; margin: 30px auto 15px; transform: rotate(10deg); box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+.splash-title { font-size: 34px; font-weight: 900; letter-spacing: -1px; margin: 0; }
+.splash-title span { color: var(--yellow); display: block; font-size: 22px; margin-top: 5px; }
+.splash-sub { font-size: 16px; font-style: italic; margin: 15px 0 25px; color: #e2f5e8; }
+
+/* 2. AUTH SCREEN */
+#viewAuth { padding: 24px 20px 60px; background: var(--light); }
+
+/* 3. MAIN APP (HOME) */
+.hero { min-height: 320px; padding: 20px 16px 26px; background: linear-gradient(160deg, var(--hero-bg1) 0%, var(--hero-bg2) 45%, #d8f5df 100%); background-size: cover; background-position: center; position: relative; color: #fff; overflow: hidden; }
+.top { display: flex; justify-content: space-between; align-items: center; }
+.menu { font-size: 30px; line-height: 1; cursor: pointer; padding: 4px 8px; }
+.loc { font-size: 14px; text-align: right; }
+.logo { display: flex; align-items: center; gap: 10px; margin: 22px 0 12px; }
+.mark { width: 64px; height: 64px; border-radius: 20px; background: #fff; color: #111820; display: grid; place-items: center; font-size: 38px; font-weight: 900; transform: rotate(12deg); }
+.brand b { display: block; font-size: 30px; letter-spacing: -1px; }
+.brand span { font-size: 20px; font-weight: 800; color: #d7ff5f; }
+.slogan { font-size: 19px; font-style: italic; margin: 10px 0 18px; }
+.today { color: var(--yellow); font-weight: 900; font-size: 36px; display: block; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.big { padding: 14px 12px; border-radius: 25px; border: 0; font-weight: 900; font-size: 20px; cursor: pointer; box-shadow: 0 5px 14px rgba(0,0,0,0.12); }
+.buy { background: var(--green); color: #fff; }
+.sell { background: #fff; color: #13803a; }
+
+.content { padding: 14px 12px 95px; flex: 1; }
+.quick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+.card { background: var(--card); border-radius: 20px; padding: 16px 9px; text-align: center; box-shadow: 0 3px 10px rgba(0,0,0,0.05); cursor: pointer; border: 1px solid var(--border); }
+.icon { font-size: 34px; }
+.card strong { display: block; font-size: 15px; margin-top: 6px; }
+.card small { color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 12px; background: var(--card); border-radius: 20px; overflow: hidden; box-shadow: 0 3px 10px rgba(0,0,0,0.05); border: 1px solid var(--border); }
+.tile { padding: 14px 7px; text-align: center; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); cursor: pointer; }
+.tile:nth-child(3n) { border-right: 0; }
+.tile .icon { font-size: 28px; }
+.tile span { display: block; font-size: 12px; font-weight: 700; margin-top: 5px; }
+.banner { margin-top: 12px; padding: 18px; border-radius: 20px; background: linear-gradient(135deg, #123d2a, #3c9b54); color: #fff; }
+.banner b { font-size: 24px; }
+
+.bottom { position: sticky; bottom: 0; left: 0; right: 0; background: var(--dark); display: grid; grid-template-columns: repeat(5, 1fr); padding: 8px 5px calc(8px + env(safe-area-inset-bottom)); z-index: 10; border-top: 1px solid var(--border); margin-top: auto; }
+.nav { color: #cbd2d0; text-align: center; font-size: 11px; cursor: pointer; }
+.nav div { font-size: 22px; }
+.nav.active { color: #20d85d; }
+
+/* 4. PANTALLAS INTERNAS */
+#viewScreen { padding: 20px 15px 90px; background: var(--light); }
+.back { border: 0; background: var(--card); color: var(--text); border-radius: 12px; padding: 10px 14px; cursor: pointer; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); border: 1px solid var(--border); font-weight: bold; width: fit-content; }
+.item { background: var(--card); border-radius: 18px; padding: 15px; margin: 10px 0; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid var(--border); }
+.form-field { display: block; width: 100%; padding: 12px; margin: 8px 0 12px; border: 1px solid var(--border); border-radius: 12px; font: inherit; background: var(--card); color: var(--text); }
+.primary { background: var(--green); color: #fff; border: 0; border-radius: 12px; padding: 13px 16px; font-weight: 800; cursor: pointer; width: 100%; font-size: 15px; }
+.danger { background: #fff0f0; color: #a31822; border: 1px solid #ffd0d0; border-radius: 10px; padding: 8px 12px; cursor: pointer; font-weight: bold; }
+.muted { color: var(--muted); font-size: 13px; }
+.status { background: #fff8d9; color: #554; border: 1px solid #f3df8a; padding: 12px; border-radius: 12px; font-size: 13px; }
+.guest-banner { background: rgba(255, 214, 46, 0.2); border: 1px solid var(--yellow); padding: 10px 14px; border-radius: 12px; margin-bottom: 12px; font-size: 13px; color: var(--text); text-align: center; }
+.avatar-preview { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 3px solid var(--green); margin: 0 auto 10px; display: block; }
+.social-btn { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border); font-weight: 700; cursor: pointer; margin: 6px 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--card); color: var(--text); }
+.chat-msg { display: flex; gap: 10px; margin-bottom: 12px; align-items: flex-start; }
+.chat-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid var(--green); flex-shrink: 0; }
+.chat-bubble { background: var(--card); padding: 10px 14px; border-radius: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); flex: 1; border: 1px solid var(--border); }
+</style>
+</head>
+<body data-theme="light">
+<div class="app">
+
+  <!-- 1. VISTA DE BIENVENIDA -->
+  <div id="viewSplash" class="view active">
+    <div></div>
+    <div>
+      <div class="splash-logo">V</div>
+      <h1 class="splash-title">VÉRTICE VIVO<span>La Cruz, Nariño</span></h1>
+      <p class="splash-sub" id="splashSubText">"Empecemos hoy, todo se mueve con nuestra gente"</p>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:10px; width:100%;">
+      <button class="primary" style="font-size:17px;padding:16px;background:#fff;color:#058439;box-shadow:0 5px 20px rgba(0,0,0,0.2)" onclick="window.goToAuth()">🚀 Ingresar con Cuenta / Gestor</button>
+      <button class="primary" style="font-size:15px;padding:14px;background:rgba(255,255,255,0.2);color:#fff;border:1px solid rgba(255,255,255,0.5)" onclick="window.enterAsGuest()">👁️ Entrar como Invitado (Solo Observar)</button>
+      <p style="font-size:11px;margin-top:5px;color:#d8f5df">Plataforma oficial comunitaria</p>
+    </div>
+  </div>
+
+  <!-- 2. VISTA DE INICIO DE SESIÓN / REGISTRO -->
+  <div id="viewAuth" class="view">
+    <button class="back" onclick="window.switchView('viewSplash')">← Volver</button>
+    <h2 style="margin-top:0">🔐 Cuenta y Registro</h2>
+    <p class="muted">Inicia sesión con tus credenciales, crea tu perfil o entra como invitado.</p>
+    
+    <div class="item">
+      <h3 id="authTitle" style="margin-top:0">Iniciar Sesión</h3>
+      <form onsubmit="window.handleAuthSubmit(event)">
+        <label>Correo Electrónico *</label>
+        <input class="form-field" id="authEmail" type="email" required placeholder="tucorreo@email.com" oninput="window.checkAdminEmail(this.value)">
+        
+        <label>Contraseña *</label>
+        <input class="form-field" id="authPassword" type="password" required placeholder="••••••••">
+        
+        <!-- LLAVE DE SEGURIDAD PARA GESTOR (COKI) -->
+        <div id="adminSecurityGroup" style="display:none; background:rgba(22,184,78,0.12); padding:12px; border-radius:10px; margin-bottom:12px; border:1px solid var(--green)">
+          <label style="color:var(--green); font-weight:bold">🔑 Pregunta de Seguridad (Gestor):</label>
+          <p style="font-size:13px; margin:4px 0 8px">¿Cuál es tu primera mascota? (Respuesta: <b>coki</b>)</p>
+          <input class="form-field" id="adminSecAnswer" placeholder="Escribe: coki">
+        </div>
+
+        <!-- CAMPOS DE REGISTRO OBLIGATORIO -->
+        <div id="registerFields" style="display:none">
+          <label>Nombres Completos (con apellidos) *</label>
+          <input class="form-field" id="regName" placeholder="Tus nombres y apellidos">
+          <label>Número de Cédula *</label>
+          <input class="form-field" id="regCedula" placeholder="Número de documento">
+          <label>Número de Celular *</label>
+          <input class="form-field" id="regPhone" placeholder="Ej. 3113250559">
+          <label>Dirección *</label>
+          <input class="form-field" id="regAddress" placeholder="Barrio, vereda o dirección exacta">
+          <label>Edad (Debe ser ≥ 18 años) *</label>
+          <input class="form-field" id="regAge" type="number" min="18" max="120" placeholder="Tu edad">
+          <label>Sexo *</label>
+          <select class="form-field" id="regGender">
+            <option value="">Seleccione...</option>
+            <option value="Masculino">Masculino</option>
+            <option value="Femenino">Femenino</option>
+            <option value="Otro">Otro</option>
+          </select>
+          <label>Foto de perfil (URL de imagen) *</label>
+          <input class="form-field" id="regPhoto" placeholder="https://images.unsplash.com/... o enlace web">
+        </div>
+
+        <button class="primary" id="authSubmitBtn" type="submit" style="margin-top:10px">Iniciar Sesión</button>
+      </form>
+
+      <div style="text-align:center;margin-top:15px">
+        <a href="#" id="authToggleLink" onclick="window.toggleAuthMode(event)" style="color:var(--green);font-weight:700;font-size:14px">¿No tienes cuenta? Regístrate aquí</a>
+      </div>
+
+      <hr style="border:0;border-top:1px solid var(--border);margin:20px 0">
+      <button class="social-btn" type="button" onclick="window.enterAsGuest()" style="border:1px dashed var(--green)">👁️ Entrar como Invitado (Modo Lectura)</button>
+    </div>
+  </div>
+
+  <!-- 3. VISTA PRINCIPAL (HOME) -->
+  <div id="viewHome" class="view">
+    <div class="hero" id="heroSection">
+      <div class="top">
+        <div class="menu" onclick="window.openScreen('menu')">☰</div>
+        <div class="loc">☀️ La Cruz<br><b>18°C</b> · <span id="dateCelebration" style="font-size:11px;color:#d8f5df"></span></div>
+      </div>
+      <div class="logo">
+        <div class="mark">V</div>
+        <div class="brand"><b>VÉRTICE</b><span>VIVO</span></div>
+      </div>
+      <div class="slogan"><span class="today">HOY</span> <span id="homeSloganText">todo se mueve con nuestra gente</span></div>
+      <div class="actions">
+        <button class="big buy" onclick="window.openScreen('comprar')">🛒 COMPRO</button>
+        <button class="big sell" onclick="window.openScreen('vender')">🏷️ VENDO</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="quick">
+        <div class="card" onclick="window.openScreen('mototaxi')"><div class="icon">🏍️</div><strong>MOTOTAXI</strong><small>Carreras y mandados</small></div>
+        <div class="card" onclick="window.openScreen('domicilios')"><div class="icon">📦</div><strong>DOMICILIOS</strong><small>Tu pedido, a tiempo</small></div>
+        <div class="card" onclick="window.openScreen('subastas')"><div class="icon">🔨</div><strong>SUBASTAS</strong><small>Compra y vende</small></div>
+        <div class="card" onclick="window.openScreen('empenos')"><div class="icon">💰</div><strong>EMPEÑOS</strong><small>Prende y recupera</small></div>
+      </div>
+
+      <div class="grid">
+        <div class="tile" onclick="window.openScreen('directorio')"><div class="icon">🏪</div><span>Directorio</span></div>
+        <div class="tile" onclick="window.openScreen('anuncios')"><div class="icon">📣</div><span>Anuncios</span></div>
+        <div class="tile" onclick="window.openScreen('foro')"><div class="icon">💬</div><span>Foro & Chat</span></div>
+        <div class="tile" onclick="window.openScreen('empleo')"><div class="icon">💼</div><span>Empleo</span></div>
+        <div class="tile" onclick="window.openScreen('inmuebles')"><div class="icon">🏠</div><span>Inmuebles</span></div>
+        <div class="tile" onclick="window.openScreen('vehiculos')"><div class="icon">🚗</div><span>Vehículos</span></div>
+        <div class="tile" onclick="window.openScreen('campo')"><div class="icon">🌱</div><span>Campo</span></div>
+        <div class="tile" onclick="window.openScreen('eventos')"><div class="icon">📅</div><span>Eventos</span></div>
+        <div class="tile" onclick="window.openScreen('info')"><div class="icon">📍</div><span>Info</span></div>
+      </div>
+
+      <div class="banner"><b>La Cruz</b><br>su tierra, su fuerza, su gente.</div>
+    </div>
+
+    <div class="bottom">
+      <div class="nav active" onclick="window.goHome()"><div>⌂</div>Inicio</div>
+      <div class="nav" onclick="window.openScreen('foro')"><div>💬</div>Foro</div>
+      <div class="nav" onclick="window.openScreen('publicar')"><div>＋</div>Publicar</div>
+      <div class="nav" onclick="window.openScreen('alertas')"><div>♧</div>Alertas</div>
+      <div class="nav" onclick="window.openScreen('perfil')"><div>♙</div>Perfil</div>
+    </div>
+  </div>
+
+  <!-- 4. VISTA DE PANTALLAS INTERNAS -->
+  <div id="viewScreen" class="view"></div>
+
+</div>
+
+<script>
+(function() {
+  const SUPABASE_URL = 'https://izteslzvgrtqvgybkdty.supabase.co';
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dGVzbHp2Z3J0cXZneWJrZHR5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5Mjc4MzgsImV4cCI6MjEwNzUwMzgzOH0.ggMLCcQ3BedeBoVQXpit5vx-NIxj4e1Luz4H7q44hA4';
+  let _supabase = null;
+  try {
+    if (window.supabase) {
+      _supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    }
+  } catch(e) { console.log('Supabase notice:', e); }
+
+  // localStorage seguro (no falla en sandbox)
+  function lsGet(key, fallback) {
+    try { return localStorage.getItem(key) || fallback; } catch(e) { return fallback; }
+  }
+  function lsSet(key, val) {
+    try { localStorage.setItem(key, val); } catch(e) {}
+  }
+  function lsClear() {
+    try { localStorage.clear(); } catch(e) {}
+  }
+
+  let MASTER_ADMIN_EMAIL = lsGet('vv_admin_email', 'shneyderarcos87@gmail.com');
+  let MASTER_ADMIN_PHONE = lsGet('vv_admin_phone', '3113250559');
+  let MASTER_ADMIN_PASS = lsGet('vv_admin_pass', '123456');
+  const SECURITY_ANSWER_KEY = 'coki';
+
+  const names = {
+    comprar: 'COMPRO', vender: 'VENDO', mototaxi: 'MOTOTAXI', domicilios: 'DOMICILIOS', subastas: 'SUBASTAS',
+    empenos: 'EMPEÑOS / PRENDERÍA', directorio: 'DIRECTORIO COMERCIAL', anuncios: 'ANUNCIOS DE HOY',
+    foro: 'FORO Y CHAT COMUNITARIO', notificaciones: 'BANDEJA DE NOTIFICACIONES', mensajes: 'MENSAJES PRIVADOS',
+    ayuda: 'CENTRO DE AYUDA', whatsapp: 'CONTACTOS WHATSAPP', empleo: 'EMPLEO', inmuebles: 'INMUEBLES',
+    vehiculos: 'VEHÍCULOS', campo: 'PRODUCTOS DEL CAMPO', eventos: 'EVENTOS',
+    info: 'INFORMACIÓN LOCAL', buscar: 'BUSCAR', publicar: 'PUBLICAR', alertas: 'ALERTAS', perfil: 'PERFIL',
+    menu: 'MENÚ', admin: 'PANEL DE GESTIÓN Y CONFIGURACIÓN'
+  };
+
+  // Mapeo de categorías UI → columna category de Supabase
+  const CATEGORY_MAP = {
+    'Compra / venta': 'compra_venta',
+    'Anuncios de Hoy': 'anuncios',
+    'Empleo': 'empleo',
+    'Inmuebles': 'inmuebles',
+    'Vehículos': 'vehiculos',
+    'Servicios': 'servicios',
+    'Productos del campo': 'campo',
+    'Eventos': 'eventos',
+    'Directorio comercial': 'directorio'
+  };
+
+  let appState = {
+    profile: { 
+      name: lsGet('vv_name', ''), 
+      cedula: lsGet('vv_cedula', ''), 
+      phone: lsGet('vv_phone', ''), 
+      address: lsGet('vv_address', ''), 
+      email: lsGet('vv_email', ''), 
+      age: lsGet('vv_age', ''), 
+      gender: lsGet('vv_gender', ''), 
+      photo: lsGet('vv_photo', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'), 
+      zone: 'La Cruz', 
+      role: lsGet('vv_role', 'usuario') 
+    },
+    settings: {
+      primaryColor: lsGet('vv_color_primary', '#16b84e'),
+      heroBg1: lsGet('vv_hero1', '#058439'),
+      heroBg2: lsGet('vv_hero2', '#14ba53'),
+      heroImage: lsGet('vv_hero_img', ''),
+      dailySlogan: lsGet('vv_slogan', 'todo se mueve con nuestra gente'),
+      darkMode: lsGet('vv_dark', 'false') === 'true',
+      colorOpacity: parseInt(lsGet('vv_opacity', '100'), 10) || 100,
+      splashSub: lsGet('vv_splash_sub', 'Empecemos hoy, todo se mueve con nuestra gente')
+    },
+    posts: [
+      { id: '1', type: 'Compra / venta', title: 'Moto Yamaha FZ 150', description: 'Excelente estado, papeles al día, modelo 2022.', price: '$7500000', owner: 'Carlos Pérez', status: 'active' },
+      { id: '2', type: 'Inmuebles', title: 'Se arrienda local comercial en La Cruz', description: 'Cerca al parque principal, 3 pisos, ideal para comercio.', price: '$1200000', owner: 'Shneyder Arcos', status: 'active' },
+      { id: '3', type: 'Productos del campo', title: 'Café orgánico especial de La Cruz', description: 'Bolsa de 500g, tueste medio, directo del productor.', price: '$22000', owner: 'Finca El Vergel', status: 'active' }
+    ],
+    chatMessages: [
+      { id: 'c1', user_name: 'Shneyder Arcos', user_photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', message: '¡Bienvenidos todos a Vértice Vivo, la app de nuestra tierra!', created_at: new Date().toISOString() }
+    ],
+    directory: JSON.parse(lsGet('vv_directory', '[]') || '[]'),
+    isGuest: lsGet('vv_guest', 'false') === 'true',
+    isRegisterMode: false,
+    currentUserId: null
+  };
+
+  function switchView(viewId) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    const target = document.getElementById(viewId);
+    if(target) target.classList.add('active');
+    window.scrollTo(0, 0);
+  }
+
+  function goHome() { switchView('viewHome'); }
+  function goToAuth() { appState.isGuest = false; lsSet('vv_guest', 'false'); switchView('viewAuth'); }
+  function enterAsGuest() {
+    appState.isGuest = true;
+    appState.profile.role = 'guest';
+    lsSet('vv_guest', 'true');
+    lsSet('vv_role', 'guest');
+    switchView('viewHome');
+    alert('👁️ Has ingresado como Invitado.');
+  }
+
+  function isUserAdmin() {
+    if (appState.isGuest) return false;
+    if (appState.profile.role === 'admin') return true;
+    if (appState.profile.email && appState.profile.email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase()) return true;
+    return false;
+  }
+
+  function checkAdminEmail(val) {
+    const secGroup = document.getElementById('adminSecurityGroup');
+    if(!secGroup) return;
+    if(val.trim().toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase() && !appState.isRegisterMode) {
+      secGroup.style.display = 'block';
+    } else {
+      secGroup.style.display = 'none';
+    }
+  }
+
+  function toggleAuthMode(e) {
+    e.preventDefault();
+    appState.isRegisterMode = !appState.isRegisterMode;
+    const regFields = document.getElementById('registerFields');
+    const title = document.getElementById('authTitle');
+    const btn = document.getElementById('authSubmitBtn');
+    const link = document.getElementById('authToggleLink');
+    const secGroup = document.getElementById('adminSecurityGroup');
+
+    secGroup.style.display = 'none';
+
+    if(appState.isRegisterMode) {
+      regFields.style.display = 'block';
+      title.innerText = 'Crear Cuenta y Perfil (Obligatorio)';
+      btn.innerText = 'Registrarse y Entrar';
+      link.innerText = '¿Ya tienes cuenta? Inicia sesión aquí';
+    } else {
+      regFields.style.display = 'none';
+      title.innerText = 'Iniciar Sesión';
+      btn.innerText = 'Iniciar Sesión';
+      link.innerText = '¿No tienes cuenta? Regístrate aquí';
+      checkAdminEmail(document.getElementById('authEmail').value);
+    }
+  }
+
+  async function handleAuthSubmit(e) {
+    e.preventDefault();
+    const email = document.getElementById('authEmail').value.trim();
+    const password = document.getElementById('authPassword').value.trim();
+    const isAdminEmail = email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase();
+
+    // ===== ACCESO GESTOR TOTAL (siempre local, no depende de Supabase) =====
+    if (isAdminEmail && !appState.isRegisterMode) {
+      const secAns = (document.getElementById('adminSecAnswer')?.value || '').trim().toLowerCase();
+      // Acepta: contraseña actual, o la por defecto 123456, o solo la llave "coki"
+      const passOk = (password === MASTER_ADMIN_PASS) || (password === '123456') || (password === 'coki');
+      const keyOk = (secAns === SECURITY_ANSWER_KEY) || (secAns === '');
+      if (!passOk && secAns !== SECURITY_ANSWER_KEY) {
+        alert('⛔ Acceso Gestor: usa contraseña 123456 (o la que configuraste) y/o responde "coki" en la pregunta de seguridad.');
+        return;
+      }
+      // Entrada garantizada de Gestor
+      appState.isGuest = false;
+      appState.profile.email = email;
+      appState.profile.role = 'admin';
+      appState.profile.name = appState.profile.name || 'Shneyder Arcos (Gestor)';
+      appState.profile.phone = appState.profile.phone || MASTER_ADMIN_PHONE;
+      appState.profile.address = appState.profile.address || 'La Cruz, Nariño';
+      appState.profile.age = appState.profile.age || 30;
+      appState.profile.gender = appState.profile.gender || 'Masculino';
+      appState.profile.photo = appState.profile.photo || '';
+      lsSet('vv_guest', 'false');
+      lsSet('vv_role', 'admin');
+      lsSet('vv_email', email);
+      for (let k in appState.profile) lsSet('vv_' + k, appState.profile[k]);
+      // Intento opcional de login Supabase (no bloquea si falla)
+      if (_supabase) {
+        try {
+          const { data } = await _supabase.auth.signInWithPassword({ email, password: password || '123456' });
+          if (data?.user) appState.currentUserId = data.user.id;
+        } catch (_) {}
+      }
+      alert('👑 Acceso de Gestor Total concedido.');
+      goHome();
+      return;
+    }
+
+    appState.isGuest = false;
+    lsSet('vv_guest', 'false');
+
+    if (appState.isRegisterMode) {
+      const name = document.getElementById('regName').value.trim();
+      const cedula = document.getElementById('regCedula').value.trim();
+      const phone = document.getElementById('regPhone').value.trim();
+      const address = document.getElementById('regAddress').value.trim();
+      const age = parseInt(document.getElementById('regAge').value);
+      const gender = document.getElementById('regGender').value;
+      const photo = document.getElementById('regPhoto').value.trim();
+
+      if (!name || !cedula || !phone || !address || isNaN(age) || age < 18 || !gender) {
+        alert('⚠️ Completa todos los campos obligatorios. Debes ser mayor de 18 años.');
+        return;
+      }
+
+      if (_supabase) {
+        try {
+          const { data, error } = await _supabase.auth.signUp({
+            email, password,
+            options: { data: { full_name: name, cedula, celular: phone, direccion: address, edad: age, sexo: gender, photo } }
+          });
+          if (error) { alert('Error registro: ' + error.message); return; }
+          if (data?.user) appState.currentUserId = data.user.id;
+        } catch (err) { console.warn(err); }
+      }
+
+      appState.profile = { name, cedula, phone, address, email, age, gender, photo: photo || '', zone: 'La Cruz', role: 'usuario' };
+      for (let k in appState.profile) lsSet('vv_' + k, appState.profile[k]);
+      alert('¡Cuenta creada con éxito!');
+    } else {
+      if (_supabase) {
+        try {
+          const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
+          if (error) { alert('Error login: ' + error.message); return; }
+          if (data?.user) appState.currentUserId = data.user.id;
+        } catch (err) { console.warn(err); }
+      }
+      appState.profile.email = email;
+      lsSet('vv_email', email);
+      appState.profile.role = 'usuario';
+      lsSet('vv_role', 'usuario');
+    }
+
+    goHome();
+  }
+
+  function applySettings() {
+    const op = (appState.settings.colorOpacity != null ? appState.settings.colorOpacity : 100) / 100;
+    document.documentElement.style.setProperty('--green', appState.settings.primaryColor);
+    document.documentElement.style.setProperty('--hero-bg1', appState.settings.heroBg1);
+    document.documentElement.style.setProperty('--hero-bg2', appState.settings.heroBg2);
+    document.documentElement.style.setProperty('--green-alpha', op);
+
+    const heroSec = document.getElementById('heroSection');
+    if (heroSec) {
+      if (appState.settings.heroImage) {
+        heroSec.style.backgroundImage = `linear-gradient(160deg, rgba(5,132,57,${0.5 + op * 0.4}) 0%, rgba(20,186,83,${0.5 + op * 0.4}) 45%, rgba(0,0,0,0.7) 100%), url('${appState.settings.heroImage}')`;
+      } else {
+        heroSec.style.backgroundImage = 'none';
+        heroSec.style.opacity = String(0.7 + op * 0.3);
+      }
+    }
+
+    const sloganEl = document.getElementById('homeSloganText');
+    const splashSubEl = document.getElementById('splashSubText');
+    if (sloganEl) sloganEl.innerText = appState.settings.dailySlogan;
+    if (splashSubEl) splashSubEl.innerText = `"${appState.settings.splashSub || appState.settings.dailySlogan}"`;
+
+    document.body.setAttribute('data-theme', appState.settings.darkMode ? 'dark' : 'light');
+  }
+
+  function getTodayCelebration() {
+    const now = new Date();
+    const d = now.getDate();
+    const m = now.getMonth() + 1;
+    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const celebrations = {
+      '1-1': '🎉 Año Nuevo', '1-6': '👑 Día de Reyes', '3-19': '🛠️ San José', '5-1': '⚒️ Día del Trabajo',
+      '7-20': '🇨🇴 Independencia', '8-7': '⚔️ Batalla de Boyacá', '8-15': '⛪ Asunción',
+      '10-12': '🌎 Día de la Raza', '11-1': '🕯️ Todos los Santos', '12-8': '✨ Inmaculada',
+      '12-24': '🎄 Nochebuena', '12-25': '🎅 Navidad', '12-31': '🎆 Fin de Año'
+    };
+    return `${d} ${months[m - 1]}: ${celebrations[`${m}-${d}`] || '🌿 Día de nuestra gente'}`;
+  }
+
+  async function fetchPostsFromSupabase() {
+    if (!_supabase) return;
+    try {
+      const { data, error } = await _supabase.from('posts').select('*').eq('status', 'active').order('created_at', { ascending: false });
+      if (!error && data && data.length > 0) {
+        appState.posts = data.map(p => ({
+          id: p.id,
+          type: p.category || 'General',
+          title: p.title,
+          description: p.description,
+          price: p.price ? '$' + p.price : '',
+          owner: p.contact || 'Usuario',
+          zone: p.zone || '',
+          created: p.created_at,
+          status: p.status
+        }));
+      }
+    } catch(e) { console.warn('fetchPosts:', e); }
+  }
+
+  async function fetchChatFromSupabase() {
+    if (!_supabase) return;
+    try {
+      const { data, error } = await _supabase.from('chat_messages').select('*').order('created_at', { ascending: true });
+      if (!error && data && data.length > 0) appState.chatMessages = data;
+    } catch(e) {}
+  }
+
+  function esc(x){ return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function back(){ return '<button class="back" onclick="window.goHome()">← Volver al Inicio</button>'; }
+
+  function isProfileComplete(){
+    if(isUserAdmin()) return true;
+    const p = appState.profile;
+    const ageNum = parseInt(p.age);
+    return p.name && p.cedula && p.phone && p.address && p.email && !isNaN(ageNum) && ageNum >= 18 && p.gender && p.photo;
+  }
+
+  async function openScreen(key) {
+    switchView('viewScreen');
+    const s = document.getElementById('viewScreen');
+    
+    if(appState.isGuest) {
+      if(key === 'publicar') {
+        alert('🔒 Modo Invitado: Regístrate para poder publicar.');
+        goHome();
+        return;
+      }
+      if(key === 'perfil') {
+        s.innerHTML = `${back()}
+          <h2>👁️ MODO INVITADO</h2>
+          <div class="guest-banner">Estás navegando como Invitado (solo lectura).</div>
+          <div class="item">
+            <button class="primary" onclick="window.goToAuth()">🔐 Iniciar Sesión / Registrarse</button>
+          </div>`;
+        return;
+      }
+    }
+
+    if(key === 'comprar' || key === 'anuncios') {
+      await fetchPostsFromSupabase();
+      renderPosts();
+      return;
+    }
+
+    if(key === 'vender') key = 'publicar';
+
+    if(key === 'foro') {
+      await fetchChatFromSupabase();
+      renderForo();
+      return;
+    }
+
+    if(key === 'publicar') {
+      if(!isProfileComplete()){
+        s.innerHTML = `${back()}<h2>＋ PUBLICAR</h2><div class="status" style="margin-bottom:15px"><b>⚠️ Perfil incompleto</b><br>Completa tus datos en Mi Perfil (y sé mayor de 18 años).</div><button class="primary" onclick="window.openScreen('perfil')">Ir a mi Perfil</button>`;
+        return;
+      }
+      s.innerHTML = `${back()}<h2>＋ NUEVA PUBLICACIÓN</h2>
+        <form onsubmit="window.createPost(event)">
+          <label>Categoría</label>
+          <select class="form-field" id="postType">
+            <option>Compra / venta</option><option>Anuncios de Hoy</option><option>Empleo</option>
+            <option>Inmuebles</option><option>Vehículos</option><option>Servicios</option>
+            <option>Productos del campo</option><option>Eventos</option><option>Directorio comercial</option>
+          </select>
+          <label>Título *</label><input class="form-field" id="postTitle" required maxlength="80" placeholder="Ej. Se vende moto">
+          <label>Descripción *</label><textarea class="form-field" id="postDesc" required maxlength="700" rows="4" placeholder="Detalles de tu anuncio"></textarea>
+          <label>Precio (opcional)</label><input class="form-field" id="postPrice" maxlength="30" placeholder="Ej. 2500000">
+          <button class="primary" type="submit">Publicar Ahora</button>
+        </form>`;
+      return;
+    }
+
+    if(key === 'perfil') {
+      const p = appState.profile;
+      s.innerHTML = `${back()}<h2>♙ MI PERFIL Y AJUSTES</h2>
+        <div style="text-align:center;margin-bottom:12px">
+          <img id="profileAvatarPreview" src="${esc(p.photo || '')}" class="avatar-preview" style="${p.photo ? '' : 'display:none'}" onerror="this.style.display='none'">
+          <div id="profileAvatarPlaceholder" class="avatar-preview" style="display:${p.photo ? 'none' : 'grid'};place-items:center;font-size:32px;background:var(--border)">📷</div>
+        </div>
+        <form onsubmit="window.saveProfile(event)">
+          <label>📷 Foto de perfil (tomar o subir)</label>
+          <input class="form-field" type="file" id="profilePhotoFile" accept="image/*" capture="user" onchange="window.previewProfilePhoto(this)">
+          <input type="hidden" id="profilePhoto" value="${esc(p.photo || '')}">
+          <label>Nombres completos *</label><input class="form-field" id="profileName" required value="${esc(p.name)}">
+          <label>Cédula *</label><input class="form-field" id="profileCedula" required value="${esc(p.cedula)}">
+          <label>Celular *</label><input class="form-field" id="profilePhone" required value="${esc(p.phone)}">
+          <label>Dirección *</label><input class="form-field" id="profileAddress" required value="${esc(p.address)}">
+          <label>Correo electrónico *</label><input class="form-field" id="profileEmail" type="email" required value="${esc(p.email)}">
+          <label>Edad (≥ 18 años) *</label><input class="form-field" id="profileAge" type="number" min="18" required value="${esc(p.age)}">
+          <label>Sexo *</label>
+          <select class="form-field" id="profileGender" required>
+            <option value="Masculino" ${p.gender==='Masculino'?'selected':''}>Masculino</option>
+            <option value="Femenino" ${p.gender==='Femenino'?'selected':''}>Femenino</option>
+            <option value="Otro" ${p.gender==='Otro'?'selected':''}>Otro</option>
+          </select>
+          <button class="primary" type="submit">Guardar Perfil</button>
+        </form>
+        <div class="item" style="margin-top:15px">
+          <h3>⚙️ Opciones</h3>
+          <button class="primary" style="background:#444;margin-bottom:8px" onclick="window.toggleDarkMode()">🌓 Tema (${appState.settings.darkMode ? 'Oscuro 🌙' : 'Claro ☀️'})</button>
+          <button class="primary" style="background:#25d366;margin-bottom:8px" onclick="window.openScreen('whatsapp')">📱 Soporte WhatsApp</button>
+          <button class="danger" style="width:100%;padding:12px" onclick="window.closeAccount()">🚪 Cerrar Sesión</button>
+        </div>
+        ${isUserAdmin() ? `<div class="item" style="background:rgba(22,184,78,0.12)"><button class="primary" onclick="window.openScreen('admin')">👑 Abrir Panel de Gestión Total</button></div>` : ''}`;
+      return;
+    }
+
+    // ===== DIRECTORIO (estilo tabla Excel) =====
+    if (key === 'directorio') {
+      renderDirectorio();
+      return;
+    }
+
+    // ===== EMPEÑOS (flujo propio) =====
+    if (key === 'empenos') {
+      s.innerHTML = `${back()}<h2>💰 EMPEÑOS / PRENDERÍA</h2>
+        <div class="item"><p>Prende tus artículos con respaldo comunitario y recupéralos fácilmente.</p></div>
+        ${!appState.isGuest ? `
+          <button class="primary" style="margin-bottom:10px" onclick="window.openEmpenoForm()">＋ Registrar un Empeño</button>
+          <div id="empenoFormBox" style="display:none" class="item">
+            <form onsubmit="window.createEmpeno(event)">
+              <label>Artículo *</label><input class="form-field" id="empArticulo" required placeholder="Ej. TV Samsung 43">
+              <label>Descripción</label><textarea class="form-field" id="empDesc" rows="3" placeholder="Estado, marca, modelo..."></textarea>
+              <label>Valor estimado (COP)</label><input class="form-field" id="empValor" type="number" placeholder="500000">
+              <label>Contacto *</label><input class="form-field" id="empContacto" required value="${esc(appState.profile.phone||'')}" placeholder="Celular">
+              <button class="primary" type="submit">Publicar Empeño</button>
+            </form>
+          </div>` : '<div class="guest-banner">Modo invitado · solo lectura</div>'}
+        <div id="empenoList">${renderCategoryPostsHtml('empenos')}</div>`;
+      return;
+    }
+
+    // ===== SUBASTAS (flujo propio) =====
+    if (key === 'subastas') {
+      s.innerHTML = `${back()}<h2>🔨 SUBASTAS</h2>
+        <div class="item"><p>Compra y vende al mejor postor con la gente de La Cruz.</p></div>
+        ${!appState.isGuest ? `
+          <button class="primary" style="margin-bottom:10px" onclick="window.openSubastaForm()">＋ Crear Subasta</button>
+          <div id="subastaFormBox" style="display:none" class="item">
+            <form onsubmit="window.createSubasta(event)">
+              <label>Artículo en subasta *</label><input class="form-field" id="subArticulo" required placeholder="Ej. Bicicleta de montaña">
+              <label>Descripción</label><textarea class="form-field" id="subDesc" rows="3"></textarea>
+              <label>Precio base (COP)</label><input class="form-field" id="subBase" type="number" placeholder="100000">
+              <label>Contacto *</label><input class="form-field" id="subContacto" required value="${esc(appState.profile.phone||'')}">
+              <button class="primary" type="submit">Publicar Subasta</button>
+            </form>
+          </div>` : '<div class="guest-banner">Modo invitado · solo lectura</div>'}
+        <div id="subastaList">${renderCategoryPostsHtml('subastas')}</div>`;
+      return;
+    }
+
+    if(key === 'admin') {
+      if(!isUserAdmin()) { alert('⛔ Acceso denegado.'); goHome(); return; }
+      renderAdmin();
+      return;
+    }
+
+    if(key === 'menu') {
+      s.innerHTML = `${back()}<h2>☰ MENÚ GENERAL</h2>
+        ${appState.isGuest ? `<div class="guest-banner">👁️ Estás en Modo Invitado</div>` : ''}
+        ${isUserAdmin() ? `<div class="item" onclick="window.openScreen('admin')" style="cursor:pointer;background:rgba(22,184,78,0.15);font-weight:bold;color:var(--green)">👑 PANEL DE GESTIÓN TOTAL →</div>` : ''}
+        <div class="item" onclick="window.openScreen('anuncios')" style="cursor:pointer">📣 Anuncios de Hoy →</div>
+        <div class="item" onclick="window.openScreen('foro')" style="cursor:pointer">💬 Foro y Chat Comunitario →</div>
+        ${!appState.isGuest ? `<div class="item" onclick="window.openScreen('publicar')" style="cursor:pointer">＋ Publicar Anuncio →</div>` : ''}
+        ${!appState.isGuest ? `<div class="item" onclick="window.openScreen('perfil')" style="cursor:pointer">♙ Mi Perfil y Ajustes →</div>` : `<div class="item" onclick="window.goToAuth()" style="cursor:pointer;color:var(--green);font-weight:bold">🔐 Iniciar Sesión / Registrarse →</div>`}
+        <div class="item" onclick="window.openScreen('directorio')" style="cursor:pointer">🏪 Directorio Comercial →</div>
+        <div class="item" onclick="window.openScreen('empenos')" style="cursor:pointer">💰 Empeños / Prendería →</div>
+        <div class="item" onclick="window.openScreen('subastas')" style="cursor:pointer">🔨 Subastas →</div>
+        <div class="item" onclick="window.openScreen('mototaxi')" style="cursor:pointer">🏍️ Mototaxi →</div>
+        <div class="item" onclick="window.openScreen('domicilios')" style="cursor:pointer">📦 Domicilios →</div>
+        <div class="item" onclick="window.openScreen('whatsapp')" style="cursor:pointer">📱 Contactos WhatsApp →</div>
+        <div class="item" onclick="window.switchView('viewSplash')" style="cursor:pointer;color:#a31822">🚪 Salir a Pantalla Principal →</div>`;
+      return;
+    }
+
+    if(key === 'whatsapp') {
+      s.innerHTML = `${back()}<h2>📱 CONTACTO WHATSAPP</h2><div class="item"><h3>Línea Oficial La Cruz</h3><p>Soporte directo con administración:</p><a href="https://wa.me/57${MASTER_ADMIN_PHONE}?text=Hola%20Vértice%20Vivo" target="_blank" class="primary" style="display:block;text-align:center;text-decoration:none">💬 Escribir al ${MASTER_ADMIN_PHONE}</a></div>`;
+      return;
+    }
+
+    if(key === 'alertas') {
+      s.innerHTML = `${back()}<h2>♧ ALERTAS</h2><div class="item">Hay <b>${appState.posts.length}</b> publicaciones activas en La Cruz.</div>`;
+      return;
+    }
+
+    const descriptions = {
+      mototaxi: 'Servicio rápido de transporte y mandados seguros en todo el casco urbano y veredas de La Cruz.',
+      domicilios: 'Tus pedidos de restaurantes, tiendas y farmacias hasta la puerta de tu casa.',
+      subastas: 'Compra y vende artículos al mejor postor en tiempo real con nuestra gente.',
+      empenos: 'Prendería comunitaria: empeña tus artículos con respaldo y recupéralos fácilmente.',
+      directorio: 'Encuentra los mejores comercios, almacenes, ferreterías y servicios de La Cruz.',
+      empleo: 'Ofertas laborales y búsqueda de talento local en nuestro municipio.',
+      inmuebles: 'Arriendo y venta de casas, lotes, fincas y locales comerciales.',
+      vehiculos: 'Compra y venta de motos, carros y maquinaria en La Cruz.',
+      campo: 'Productos agrícolas frescos directamente de nuestras veredas y productores.',
+      eventos: 'Calendario de fiestas, ferias, actividades culturales y deportivas.',
+      info: 'Datos útiles, clima, turismo y líneas de emergencia de La Cruz, Nariño.'
+    };
+
+    s.innerHTML = `${back()}<h2>${names[key] || 'MÓDULO'}</h2>
+      <div class="item"><p>${descriptions[key] || 'Módulo comunitario de Vértice Vivo.'}</p></div>
+      ${!appState.isGuest ? `<button class="primary" onclick="window.openScreen('publicar')">＋ Publicar en esta sección</button>` : ''}`;
+  }
+
+  function renderPosts() {
+    const cards = appState.posts.map(p => `
+      <div class="item" style="border-left:4px solid var(--green)">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <small style="color:var(--green);font-weight:bold;text-transform:uppercase;letter-spacing:0.5px">${esc(p.type || 'Anuncio')}</small>
+          ${p.price ? `<b style="font-size:16px;color:var(--green)">${esc(p.price)}</b>` : ''}
+        </div>
+        <h3 style="margin:8px 0 4px;font-size:17px">${esc(p.title)}</h3>
+        <p style="margin:0;font-size:14px;line-height:1.4;color:var(--muted)">${esc(p.description || '')}</p>
+        <p class="muted" style="margin-top:10px;font-size:12px">📍 ${esc(p.zone || 'La Cruz')} · ${esc(p.owner || 'Usuario')}</p>
+        ${isUserAdmin() ? `<button class="danger" style="margin-top:8px" onclick="window.deletePost('${p.id}')">🗑️ Eliminar</button>` : ''}
+      </div>`).join('') || '<div class="item">No hay anuncios disponibles.</div>';
+
+    document.getElementById('viewScreen').innerHTML = `${back()}
+      <h2>📣 TABLOIDE DE ANUNCIOS</h2>
+      <p class="muted" style="margin-bottom:12px">Lo que se mueve hoy en La Cruz</p>
+      ${!appState.isGuest ? `<button class="primary" style="margin-bottom:12px" onclick="window.openScreen('publicar')">＋ Publicar anuncio</button>` : `<div class="guest-banner">👁️ Modo Invitado</div>`}
+      ${cards}`;
+  }
+
+  async function createPost(e) {
+    e.preventDefault();
+    const title = document.getElementById('postTitle').value.trim();
+    const description = document.getElementById('postDesc').value.trim();
+    const categoryUi = document.getElementById('postType').value;
+    const category = CATEGORY_MAP[categoryUi] || categoryUi.toLowerCase().replace(/\s+/g, '_');
+    const priceRaw = document.getElementById('postPrice').value.trim();
+    const priceNum = priceRaw ? parseFloat(priceRaw.replace(/[^0-9.]/g,'')) || 0 : 0;
+
+    appState.posts.unshift({
+      id: 'p_' + Date.now(), type: categoryUi, title, description,
+      price: priceRaw ? '$' + priceRaw : '', owner: appState.profile.name || 'Usuario', status: 'active'
+    });
+
+    if (_supabase) {
+      try {
+        const row = {
+          category,
+          title,
+          description,
+          price: priceNum,
+          contact: appState.profile.phone || '',
+          zone: appState.profile.zone || 'La Cruz',
+          status: 'active'
+        };
+        // owner_id solo si hay sesión autenticada real
+        if (appState.currentUserId) row.owner_id = appState.currentUserId;
+        const { error } = await _supabase.from('posts').insert([row]);
+        if (error) console.warn('Insert posts:', error.message);
+      } catch(err) { console.warn(err); }
+    }
+    alert('¡Anuncio publicado con éxito!');
+    openScreen('anuncios');
+  }
+
+  async function deletePost(id) {
+    if(!confirm('¿Eliminar este anuncio?')) return;
+    appState.posts = appState.posts.filter(p => p.id !== id);
+    if (_supabase) {
+      try { await _supabase.from('posts').delete().eq('id', id); } catch(e) {}
+    }
+    renderPosts();
+  }
+
+  function previewProfilePhoto(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const data = ev.target.result;
+      document.getElementById('profilePhoto').value = data;
+      const img = document.getElementById('profileAvatarPreview');
+      const ph = document.getElementById('profileAvatarPlaceholder');
+      if (img) { img.src = data; img.style.display = 'block'; }
+      if (ph) ph.style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function saveProfile(e) {
+    e.preventDefault();
+    appState.profile.name = document.getElementById('profileName').value.trim();
+    appState.profile.cedula = document.getElementById('profileCedula').value.trim();
+    appState.profile.phone = document.getElementById('profilePhone').value.trim();
+    appState.profile.address = document.getElementById('profileAddress').value.trim();
+    appState.profile.email = document.getElementById('profileEmail').value.trim();
+    appState.profile.age = parseInt(document.getElementById('profileAge').value);
+    appState.profile.gender = document.getElementById('profileGender').value;
+    appState.profile.photo = document.getElementById('profilePhoto').value.trim();
+
+    for (let k in appState.profile) lsSet('vv_' + k, appState.profile[k]);
+    alert('¡Perfil guardado correctamente!');
+    openScreen('perfil');
+  }
+
+  // ===== DIRECTORIO =====
+  function renderDirectorio() {
+    const list = appState.directory || [];
+    const rows = list.map((d, i) => `
+      <tr>
+        <td style="padding:8px;border-bottom:1px solid var(--border)">${esc(d.nombre)}</td>
+        <td style="padding:8px;border-bottom:1px solid var(--border)">${esc(d.actividad)}</td>
+        <td style="padding:8px;border-bottom:1px solid var(--border)">${esc(d.telefono)}</td>
+        <td style="padding:8px;border-bottom:1px solid var(--border)">${esc(d.correo || '—')}</td>
+        ${isUserAdmin() || !appState.isGuest ? `<td style="padding:8px;border-bottom:1px solid var(--border)"><button class="danger" style="padding:4px 8px;font-size:12px" onclick="window.deleteDirEntry(${i})">✕</button></td>` : ''}
+      </tr>`).join('') || `<tr><td colspan="5" style="padding:16px;text-align:center;color:var(--muted)">Sin comercios aún</td></tr>`;
+
+    document.getElementById('viewScreen').innerHTML = `${back()}
+      <h2>📒 DIRECTORIO COMERCIAL</h2>
+      <p class="muted" style="margin-bottom:10px">Estilo lista · Nombre · Actividad · Teléfono · Correo</p>
+      <div style="overflow-x:auto;background:var(--card);border-radius:14px;border:1px solid var(--border);margin-bottom:14px">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead>
+            <tr style="background:var(--green);color:#fff;text-align:left">
+              <th style="padding:10px 8px">Nombre</th>
+              <th style="padding:10px 8px">Actividad</th>
+              <th style="padding:10px 8px">Teléfono</th>
+              <th style="padding:10px 8px">Correo</th>
+              ${!appState.isGuest || isUserAdmin() ? '<th style="padding:10px 8px"></th>' : ''}
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      ${!appState.isGuest ? `
+        <div class="item">
+          <h3>＋ Agregar comercio</h3>
+          <form onsubmit="window.addDirEntry(event)">
+            <label>Nombre *</label><input class="form-field" id="dirNombre" required placeholder="Ej. Ferretería El Sol">
+            <label>Actividad *</label><input class="form-field" id="dirActividad" required placeholder="Ej. Ferretería y materiales">
+            <label>Teléfono / Celular *</label><input class="form-field" id="dirTelefono" required placeholder="311...">
+            <label>Correo (opcional)</label><input class="form-field" id="dirCorreo" type="email" placeholder="correo@...">
+            <button class="primary" type="submit">Agregar al Directorio</button>
+          </form>
+        </div>` : '<div class="guest-banner">Modo invitado · solo lectura</div>'}`;
+  }
+
+  function addDirEntry(e) {
+    e.preventDefault();
+    const entry = {
+      nombre: document.getElementById('dirNombre').value.trim(),
+      actividad: document.getElementById('dirActividad').value.trim(),
+      telefono: document.getElementById('dirTelefono').value.trim(),
+      correo: document.getElementById('dirCorreo').value.trim()
+    };
+    if (!entry.nombre || !entry.actividad || !entry.telefono) {
+      alert('Completa nombre, actividad y teléfono.');
+      return;
+    }
+    appState.directory = appState.directory || [];
+    appState.directory.push(entry);
+    // Orden alfabético por nombre
+    appState.directory.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
+    lsSet('vv_directory', JSON.stringify(appState.directory));
+    alert('Comercio agregado.');
+    renderDirectorio();
+  }
+
+  function deleteDirEntry(idx) {
+    if (!confirm('¿Eliminar este comercio del directorio?')) return;
+    appState.directory.splice(idx, 1);
+    lsSet('vv_directory', JSON.stringify(appState.directory));
+    renderDirectorio();
+  }
+
+  function renderCategoryPostsHtml(cat) {
+    const items = (appState.posts || []).filter(p =>
+      (p.type || '').toLowerCase().includes(cat === 'empenos' ? 'empe' : 'subasta') ||
+      (p.category || '') === cat
+    );
+    if (!items.length) return '<div class="item muted">No hay publicaciones en esta sección aún.</div>';
+    return items.map(p => `
+      <div class="item">
+        <h3 style="margin:0 0 6px">${esc(p.title)}</h3>
+        <p style="margin:0 0 6px">${esc(p.description || '')}</p>
+        ${p.price ? `<b>${esc(p.price)}</b>` : ''}
+        <p class="muted" style="margin-top:6px">${esc(p.owner || '')}</p>
+      </div>`).join('');
+  }
+
+  function openEmpenoForm() {
+    const box = document.getElementById('empenoFormBox');
+    if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  }
+  function openSubastaForm() {
+    const box = document.getElementById('subastaFormBox');
+    if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  }
+
+  async function createEmpeno(e) {
+    e.preventDefault();
+    const title = document.getElementById('empArticulo').value.trim();
+    const description = document.getElementById('empDesc').value.trim();
+    const valor = document.getElementById('empValor').value.trim();
+    const contact = document.getElementById('empContacto').value.trim();
+    appState.posts.unshift({
+      id: 'e_' + Date.now(), type: 'Empeños', title, description,
+      price: valor ? '$' + valor : '', owner: appState.profile.name || contact, status: 'active', category: 'empenos'
+    });
+    if (_supabase) {
+      try {
+        await _supabase.from('posts').insert([{
+          category: 'empenos', title, description,
+          price: valor ? parseFloat(valor) || 0 : 0,
+          contact, zone: 'La Cruz', status: 'active',
+          owner_id: appState.currentUserId || null
+        }]);
+      } catch (_) {}
+    }
+    alert('Empeño publicado.');
+    openScreen('empenos');
+  }
+
+  async function createSubasta(e) {
+    e.preventDefault();
+    const title = document.getElementById('subArticulo').value.trim();
+    const description = document.getElementById('subDesc').value.trim();
+    const base = document.getElementById('subBase').value.trim();
+    const contact = document.getElementById('subContacto').value.trim();
+    appState.posts.unshift({
+      id: 's_' + Date.now(), type: 'Subastas', title, description,
+      price: base ? 'Base $' + base : '', owner: appState.profile.name || contact, status: 'active', category: 'subastas'
+    });
+    if (_supabase) {
+      try {
+        await _supabase.from('posts').insert([{
+          category: 'subastas', title, description,
+          price: base ? parseFloat(base) || 0 : 0,
+          contact, zone: 'La Cruz', status: 'active',
+          owner_id: appState.currentUserId || null
+        }]);
+      } catch (_) {}
+    }
+    alert('Subasta publicada.');
+    openScreen('subastas');
+  }
+
+  function renderForo() {
+    const msgs = appState.chatMessages.map(m => `
+      <div class="chat-msg">
+        <img src="${esc(m.user_photo || '')}" class="chat-avatar" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22><rect fill=%22%2316b84e%22 width=%2240%22 height=%2240%22/><text x=%2250%25%22 y=%2255%25%22 fill=%22white%22 font-size=%2218%22 text-anchor=%22middle%22>👤</text></svg>'">
+        <div class="chat-bubble">
+          <b style="color:var(--green);font-size:13px">${esc(m.user_name || 'Vecino')}</b>
+          <p style="margin:4px 0;font-size:14px;line-height:1.35">${esc(m.message)}</p>
+          <small class="muted" style="font-size:10px">${new Date(m.created_at || Date.now()).toLocaleString('es-CO', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>
+        </div>
+      </div>`).join('') || '<div class="item muted" style="text-align:center">Sé el primero en escribir en el foro de La Cruz.</div>';
+
+    document.getElementById('viewScreen').innerHTML = `${back()}
+      <h2>💬 FORO COMUNITARIO</h2>
+      <p class="muted" style="margin-bottom:10px">Conversación de la gente de La Cruz</p>
+      <div style="max-height:52vh;overflow-y:auto;margin-bottom:12px;padding:4px;background:var(--card);border-radius:16px;border:1px solid var(--border)">${msgs}</div>
+      ${appState.isGuest ? 
+        `<div class="guest-banner">🔒 Estás como Invitado. <a href="#" onclick="window.goToAuth()" style="color:var(--green);font-weight:bold">Inicia sesión</a> para escribir.</div>` :
+        `<form onsubmit="window.sendChatMessage(event)" style="display:flex;flex-direction:column;gap:8px">
+          <textarea class="form-field" id="chatInput" required rows="2" placeholder="Escribe un mensaje para La Cruz..." style="margin:0"></textarea>
+          <button class="primary" type="submit">Enviar al foro</button>
+        </form>`}`;
+  }
+
+  async function sendChatMessage(e) {
+    e.preventDefault();
+    if(!isProfileComplete()) { alert('Completa tu perfil antes de escribir.'); openScreen('perfil'); return; }
+    const text = document.getElementById('chatInput').value.trim();
+    if(!text) return;
+
+    appState.chatMessages.push({
+      id: 'm_' + Date.now(), user_name: appState.profile.name,
+      user_photo: appState.profile.photo, message: text, created_at: new Date().toISOString()
+    });
+
+    if (_supabase) {
+      try {
+        await _supabase.from('chat_messages').insert([{
+          user_name: appState.profile.name, user_photo: appState.profile.photo, message: text
+        }]);
+      } catch(err) {}
+    }
+    renderForo();
+  }
+
+  function renderAdmin() {
+    const opacity = appState.settings.colorOpacity != null ? appState.settings.colorOpacity : 100;
+    document.getElementById('viewScreen').innerHTML = `${back()}
+      <h2>👑 PANEL DE GESTIÓN TOTAL</h2>
+      <div class="status">Control maestro activo · <b>${esc(MASTER_ADMIN_EMAIL)}</b></div>
+
+      <div class="item">
+        <h3>🎨 Colores e Intensidad</h3>
+        <label>Color Principal</label>
+        <input class="form-field" type="color" id="admColor" value="${appState.settings.primaryColor}">
+        <label>Intensidad del verde (0% = transparente · 100% = fuerte)</label>
+        <input class="form-field" type="range" id="admOpacity" min="0" max="100" value="${opacity}"
+          oninput="document.getElementById('admOpacityVal').innerText=this.value+'%'">
+        <p class="muted">Actual: <b id="admOpacityVal">${opacity}%</b></p>
+        <label>Degradado Hero 1</label><input class="form-field" type="color" id="admHero1" value="${appState.settings.heroBg1}">
+        <label>Degradado Hero 2</label><input class="form-field" type="color" id="admHero2" value="${appState.settings.heroBg2}">
+        <label>Slogan del día</label>
+        <input class="form-field" id="admSlogan" value="${esc(appState.settings.dailySlogan)}">
+        <label>Imagen de fondo Hero (URL)</label>
+        <input class="form-field" id="admHeroImg" value="${esc(appState.settings.heroImage)}" placeholder="https://...">
+        <label>Texto del subtítulo Splash</label>
+        <input class="form-field" id="admSplashSub" value="${esc(appState.settings.splashSub || 'Empecemos hoy, todo se mueve con nuestra gente')}">
+        <button class="primary" onclick="window.updateThemeAdmin()">💾 Guardar Diseño y Colores</button>
+      </div>
+
+      <div class="item">
+        <h3>🛡️ Credenciales del Gestor</h3>
+        <label>Correo Gestor</label><input class="form-field" id="admNewEmail" value="${esc(MASTER_ADMIN_EMAIL)}">
+        <label>WhatsApp Oficial</label><input class="form-field" id="admNewPhone" value="${esc(MASTER_ADMIN_PHONE)}">
+        <label>Contraseña Gestor</label><input class="form-field" type="text" id="admNewPass" value="${esc(MASTER_ADMIN_PASS)}">
+        <p class="muted">También puedes entrar siempre con la llave <b>coki</b> o la contraseña <b>123456</b>.</p>
+        <button class="primary" onclick="window.updateAdminCredentials()">Actualizar Credenciales</button>
+      </div>
+
+      <div class="item">
+        <h3>🗑️ Moderación de Anuncios (${appState.posts.length})</h3>
+        ${appState.posts.length === 0 ? '<p class="muted">No hay anuncios.</p>' :
+          appState.posts.map(p => `<div style="border-bottom:1px solid var(--border);padding:8px 0">
+            <b>${esc(p.title)}</b> <span class="muted">(${esc(p.owner||'')})</span><br>
+            <button class="danger" style="margin-top:4px" onclick="window.deletePost('${p.id}');setTimeout(window.renderAdmin,200)">Eliminar anuncio</button>
+          </div>`).join('')}
+        <button class="danger" style="width:100%;margin-top:10px" onclick="if(confirm('¿Borrar TODOS los anuncios?')){appState.posts=[];renderAdmin();}">Borrar todos los anuncios</button>
+      </div>
+
+      <div class="item">
+        <h3>💬 Moderación del Foro (${appState.chatMessages.length} mensajes)</h3>
+        ${appState.chatMessages.length === 0 ? '<p class="muted">No hay mensajes.</p>' :
+          appState.chatMessages.map(m => `<div style="border-bottom:1px solid var(--border);padding:8px 0">
+            <b>${esc(m.user_name)}</b>: ${esc((m.message||'').slice(0,80))}
+            <br><button class="danger" style="margin-top:4px" onclick="window.deleteChatMsg('${m.id}')">Eliminar mensaje</button>
+          </div>`).join('')}
+        <button class="danger" style="width:100%;margin-top:10px" onclick="if(confirm('¿Borrar TODO el chat?')){appState.chatMessages=[];renderAdmin();}">Vaciar foro completo</button>
+      </div>
+
+      <div class="item">
+        <h3>📒 Directorio comercial</h3>
+        <p class="muted">${(appState.directory||[]).length} comercios registrados</p>
+        <button class="primary" onclick="window.openScreen('directorio')">Ir al Directorio →</button>
+      </div>
+
+      <div class="item">
+        <h3>⚠️ Zona de peligro</h3>
+        <button class="danger" style="width:100%;margin-bottom:8px" onclick="if(confirm('¿Restablecer contraseña Gestor a 123456?')){MASTER_ADMIN_PASS='123456';lsSet('vv_admin_pass','123456');alert('Contraseña restablecida a 123456');renderAdmin();}">Restablecer contraseña Gestor a 123456</button>
+        <button class="danger" style="width:100%" onclick="if(confirm('¿Borrar TODOS los datos locales de la app?')){lsClear();location.reload();}">Borrar datos locales y reiniciar</button>
+      </div>`;
+  }
+
+  function deleteChatMsg(id) {
+    if (!confirm('¿Eliminar este mensaje del foro?')) return;
+    appState.chatMessages = appState.chatMessages.filter(m => m.id !== id);
+    renderAdmin();
+  }
+
+  function updateThemeAdmin() {
+    appState.settings.dailySlogan = document.getElementById('admSlogan').value.trim() || 'todo se mueve con nuestra gente';
+    appState.settings.heroImage = document.getElementById('admHeroImg').value.trim();
+    appState.settings.primaryColor = document.getElementById('admColor').value;
+    appState.settings.heroBg1 = document.getElementById('admHero1').value;
+    appState.settings.heroBg2 = document.getElementById('admHero2').value;
+    appState.settings.colorOpacity = parseInt(document.getElementById('admOpacity').value, 10);
+    appState.settings.splashSub = document.getElementById('admSplashSub').value.trim();
+
+    lsSet('vv_slogan', appState.settings.dailySlogan);
+    lsSet('vv_hero_img', appState.settings.heroImage);
+    lsSet('vv_color_primary', appState.settings.primaryColor);
+    lsSet('vv_hero1', appState.settings.heroBg1);
+    lsSet('vv_hero2', appState.settings.heroBg2);
+    lsSet('vv_opacity', String(appState.settings.colorOpacity));
+    lsSet('vv_splash_sub', appState.settings.splashSub || '');
+
+    applySettings();
+    const subEl = document.getElementById('splashSubText');
+    if (subEl && appState.settings.splashSub) subEl.innerText = '"' + appState.settings.splashSub + '"';
+    alert('¡Diseño y colores guardados!');
+  }
+
+  function updateAdminCredentials() {
+    const newEmail = document.getElementById('admNewEmail').value.trim();
+    const newPhone = document.getElementById('admNewPhone').value.trim();
+    const newPass = document.getElementById('admNewPass').value.trim();
+    if (!newEmail || !newPhone || !newPass) { alert('Completa todos los campos.'); return; }
+
+    MASTER_ADMIN_EMAIL = newEmail;
+    MASTER_ADMIN_PHONE = newPhone;
+    MASTER_ADMIN_PASS = newPass;
+
+    lsSet('vv_admin_email', newEmail);
+    lsSet('vv_admin_phone', newPhone);
+    lsSet('vv_admin_pass', newPass);
+    alert('¡Credenciales actualizadas!');
+  }
+
+  function toggleDarkMode() {
+    appState.settings.darkMode = !appState.settings.darkMode;
+    lsSet('vv_dark', appState.settings.darkMode);
+    applySettings();
+    openScreen('perfil');
+  }
+
+  function closeAccount() {
+    if(confirm('¿Cerrar sesión y limpiar datos locales?')) {
+      lsClear();
+      if (_supabase) { try { _supabase.auth.signOut(); } catch(e) {} }
+      location.reload();
+    }
+  }
+
+  // EXPOSICIÓN GLOBAL DE FUNCIONES PARA LOS BOTONES ONCLICK
+  window.switchView = switchView;
+  window.goHome = goHome;
+  window.goToAuth = goToAuth;
+  window.enterAsGuest = enterAsGuest;
+  window.checkAdminEmail = checkAdminEmail;
+  window.toggleAuthMode = toggleAuthMode;
+  window.handleAuthSubmit = handleAuthSubmit;
+  window.openScreen = openScreen;
+  window.createPost = createPost;
+  window.deletePost = deletePost;
+  window.saveProfile = saveProfile;
+  window.previewProfilePhoto = previewProfilePhoto;
+  window.sendChatMessage = sendChatMessage;
+  window.updateThemeAdmin = updateThemeAdmin;
+  window.updateAdminCredentials = updateAdminCredentials;
+  window.toggleDarkMode = toggleDarkMode;
+  window.closeAccount = closeAccount;
+  window.renderAdmin = renderAdmin;
+  window.deleteChatMsg = deleteChatMsg;
+  window.addDirEntry = addDirEntry;
+  window.deleteDirEntry = deleteDirEntry;
+  window.openEmpenoForm = openEmpenoForm;
+  window.openSubastaForm = openSubastaForm;
+  window.createEmpeno = createEmpeno;
+  window.createSubasta = createSubasta;
+
+  // INICIALIZACIÓN
+  document.getElementById('dateCelebration').innerText = getTodayCelebration();
+  applySettings();
+  fetchPostsFromSupabase();
+  fetchChatFromSupabase();
+})();
+</script>
+</body>
+</html>

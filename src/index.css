@@ -1,0 +1,223 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --vv-green: #16b84e;
+  --vv-green-bright: #20d85d;
+  --vv-yellow: #ef3340;
+  --vv-auction-yellow: #ffd62e;
+  --vv-red: #ef3340;
+  --vv-dark: #111820;
+  --vv-intensity: 1;
+}
+
+html, body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+body {
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, a, select, input {
+  touch-action: manipulation;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Global button casing controlled by Administrador Total (default: lowercase) */
+:root[data-btn-case="lowercase"] button,
+:root[data-btn-case="lowercase"] a[role="button"] {
+  text-transform: lowercase;
+}
+
+:root[data-btn-case="uppercase"] button,
+:root[data-btn-case="uppercase"] a[role="button"] {
+  text-transform: uppercase;
+}
+
+/* Global typography style & scale controlled by Gestor Total */
+:root[data-font-scale="small"] {
+  font-size: 14px;
+}
+:root[data-font-scale="normal"] {
+  font-size: 16px;
+}
+:root[data-font-scale="large"] {
+  font-size: 18px;
+}
+
+:root[data-font-style="editorial"] body,
+:root[data-font-style="editorial"] h1,
+:root[data-font-style="editorial"] h2,
+:root[data-font-style="editorial"] h3,
+:root[data-font-style="editorial"] .font-display {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+:root[data-font-style="classic"] body,
+:root[data-font-style="classic"] h1,
+:root[data-font-style="classic"] h2,
+:root[data-font-style="classic"] h3,
+:root[data-font-style="classic"] .font-display {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+:root[data-font-style="mono"] body,
+:root[data-font-style="mono"] h1,
+:root[data-font-style="mono"] h2,
+:root[data-font-style="mono"] h3,
+:root[data-font-style="mono"] .font-display {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Dynamic theme color & intensity controlled by Administrador Total */
+.bg-\[\#16b84e\]:not(:hover) {
+  background-color: var(--vv-green);
+}
+.text-\[\#16b84e\]:not(:hover) {
+  color: var(--vv-green);
+}
+.border-\[\#16b84e\]:not(:hover) {
+  border-color: var(--vv-green);
+}
+#root > div > header,
+#root > div > main,
+#root > div > nav {
+  filter: saturate(var(--vv-intensity, 1));
+}
+
+/* Global smooth button micro-animations (compositor-only) */
+button,
+a[role="button"] {
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease,
+    box-shadow 180ms ease;
+}
+
+button:not(:disabled):active,
+a[role="button"]:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  button:not(:disabled):hover,
+  a[role="button"]:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes vv-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.vv-pop-in {
+  animation: vv-pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vv-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vv-fade-up {
+  animation: vv-fade-up 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Smooth focus visibility */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--vv-green);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  button:not(:disabled):hover,
+  button:not(:disabled):active,
+  a[role="button"]:hover,
+  a[role="button"]:active {
+    transform: none !important;
+  }
+}
+
+.vv-wordmark {
+  font-family: 'Syne', 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.vv-wordmark-vivo {
+  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  letter-spacing: 0.08em;
+}
+
+@keyframes vv-logo-alive {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.035);
+  }
+}
+
+.vv-logo-alive {
+  animation: vv-logo-alive 3.6s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* Fullscreen game container fills entire screen smoothly on portrait & landscape */
+.vv-game-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  width: 100vw;
+  height: 100dvh;
+  background: #020617;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.vv-game-fullscreen canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+

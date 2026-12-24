@@ -1,0 +1,4495 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  ArrowDown,
+  ArrowUp,
+  Award,
+  BarChart3,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  DollarSign,
+  Edit3,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Landmark,
+  LayoutGrid,
+  Mail,
+  Megaphone,
+  MessageSquare,
+  Palette,
+  Pause,
+  PhoneCall,
+  Plus,
+  Radio,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Settings,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Sliders,
+  Star,
+  Trash2,
+  TrendingUp,
+  Trophy,
+  Type,
+  Upload,
+  UserCheck,
+  UserX,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
+import {
+  CATEGORY_LABELS,
+  DEFAULT_RADIO_STATIONS,
+  LA_CRUZ_ZONES,
+  STATUS_LABELS,
+} from '../constants/assets';
+import {
+  createStoredAccessKey,
+  GESTOR_FALLBACK_UID,
+  GESTOR_TOTAL_EMAIL,
+} from '../lib/gestorSecurity';
+import { readLifetimeCounters } from '../lib/lifetimeCounters';
+import { uploadMediaFile } from '../lib/media';
+import { encodePostDescription, formatCOP, parsePostRecord, parseStarComment } from '../lib/postMeta';
+import { supabase } from '../lib/supabase';
+import {
+  AppEventRecord,
+  AppVisualSettings,
+  CommentRecord,
+  DealRecord,
+  DealStatus,
+  ParsedPost,
+  PostRecord,
+  PostStatus,
+  ProfileRecord,
+  RadioStationItem,
+  UserSuspensionRecord,
+} from '../types';
+
+import type { ModuleCountBreakdownItem } from '../lib/moduleCounts';
+
+interface AdminViewProps {
+  currentUserId: string;
+  userEmail?: string | null;
+  hasDbAdminRole?: boolean;
+  visualSettings: AppVisualSettings;
+  moduleBreakdown?: ModuleCountBreakdownItem[];
+  totalAllModuleRecords?: number;
+  onSettingsUpdated: (next: AppVisualSettings) => void;
+  onRefreshPublicPosts: () => void;
+  onRefreshAdminStatus?: () => Promise<void>;
+}
+
+type AdminTab = 'stats' | 'posts' | 'users' | 'modules' | 'comments' | 'deals' | 'history' | 'settings';
+type StatsRange = 'hora' | 'hoy' | 'semana' | 'mes' | 'ano';
+
+const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+const ALL_HOME_MODULES: Array<{ id: string; label: string; group: 'Rápidos' | 'Comunidad' }> = [
+  { id: 'mototaxi', label: 'Mototaxi', group: 'Rápidos' },
+  { id: 'domicilios', label: 'Domicilios', group: 'Rápidos' },
+  { id: 'subastas', label: 'Subastas', group: 'Rápidos' },
+  { id: 'empenos', label: 'Empeños', group: 'Rápidos' },
+  { id: 'mall', label: 'Centro Comercial Virtual', group: 'Comunidad' },
+  { id: 'gps', label: 'GPS en vivo', group: 'Comunidad' },
+  { id: 'farmacias_turno', label: 'Farmacias de Turno', group: 'Comunidad' },
+  { id: 'directorio', label: 'Directorio', group: 'Comunidad' },
+  { id: 'marketplace', label: 'Anuncios', group: 'Comunidad' },
+  { id: 'mensajes', label: 'Bandeja', group: 'Comunidad' },
+  { id: 'juegos', label: 'Juegos online', group: 'Comunidad' },
+  { id: 'foro', label: 'Foro & Chat', group: 'Comunidad' },
+  { id: 'bolsa', label: 'Bolsa de Valores', group: 'Comunidad' },
+  { id: 'mascotas', label: 'Adopta Mascotas', group: 'Comunidad' },
+  { id: 'perdidos', label: 'Objetos Perdidos', group: 'Comunidad' },
+  { id: 'empleo', label: 'Empleo', group: 'Comunidad' },
+  { id: 'inmuebles', label: 'Inmuebles', group: 'Comunidad' },
+  { id: 'vehiculos', label: 'Vehículos', group: 'Comunidad' },
+  { id: 'campo', label: 'Campo', group: 'Comunidad' },
+  { id: 'eventos', label: 'Eventos', group: 'Comunidad' },
+  { id: 'calendario', label: 'Calendario', group: 'Comunidad' },
+  { id: 'lugares', label: 'Lugares y Fotos', group: 'Comunidad' },
+  { id: 'emisoras', label: 'Emisoras', group: 'Comunidad' },
+  { id: 'vertice_box', label: 'Vértice Box (Cine y Tocadisco)', group: 'Comunidad' },
+  { id: 'favoritos', label: 'Favoritos', group: 'Comunidad' },
+  { id: 'info', label: 'Info local', group: 'Comunidad' },
+];
+
+const DEFAULT_MODULE_IDS = ALL_HOME_MODULES.map((m) => m.id);
+
+const COLOR_PRESETS = [
+  { name: 'Verde La Cruz', hex: '#16b84e' },
+  { name: 'Esmeralda Profundo', hex: '#0d9488' },
+  { name: 'Azul Cordillera', hex: '#2563eb' },
+  { name: 'Dorado Café', hex: '#dc2626' },
+  { name: 'Rojo Feria', hex: '#dc2626' },
+];
+
+export const AdminView: React.FC<AdminViewProps> = ({
+  currentUserId,
+  userEmail,
+  hasDbAdminRole = true,
+  visualSettings,
+  moduleBreakdown = [],
+  totalAllModuleRecords = 0,
+  onSettingsUpdated,
+  onRefreshPublicPosts,
+  onRefreshAdminStatus,
+}) => {
+  const [sqlCopied, setSqlCopied] = useState(false);
+  const [checkingSync, setCheckingSync] = useState(false);
+  const [tab, setTab] = useState<AdminTab>('stats');
+  const [statsRange, setStatsRange] = useState<StatsRange>('hoy');
+  const [showUniqueVisitorsModal, setShowUniqueVisitorsModal] = useState(false);
+  const [postFilter, setPostFilter] = useState<'all' | PostStatus>('all');
+  const [postCategoryFilter, setPostCategoryFilter] = useState<
+    'all' | 'subastas' | 'empenos' | 'eventos' | 'mototaxi'
+  >('all');
+  const [postQuery, setPostQuery] = useState('');
+  const [userQuery, setUserQuery] = useState('');
+
+  const [allPosts, setAllPosts] = useState<ParsedPost[]>([]);
+  const [comments, setComments] = useState<CommentRecord[]>([]);
+  const [deals, setDeals] = useState<DealRecord[]>([]);
+  const [events, setEvents] = useState<AppEventRecord[]>([]);
+  const [profiles, setProfiles] = useState<ProfileRecord[]>([]);
+  const [suspensions, setSuspensions] = useState<UserSuspensionRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Direct post / date / announcement / auction / pawn publisher for Gestor Total
+  const [showDirectPublish, setShowDirectPublish] = useState(false);
+  const [newPostCategory, setNewPostCategory] = useState('anuncios');
+  const [newPostTitle, setNewPostTitle] = useState('');
+  const [newPostDesc, setNewPostDesc] = useState('');
+  const [newPostPrice, setNewPostPrice] = useState('');
+  const [newPostZone, setNewPostZone] = useState<string>(LA_CRUZ_ZONES[0]);
+  const [newPostDate, setNewPostDate] = useState('');
+  const [newPostTime, setNewPostTime] = useState('');
+  const [newPostImageUrl, setNewPostImageUrl] = useState('');
+  const [publishingDirect, setPublishingDirect] = useState(false);
+
+  // Inline post editor
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editPostTitle, setEditPostTitle] = useState('');
+  const [editPostPrice, setEditPostPrice] = useState('');
+  const [editPostCategory, setEditPostCategory] = useState('compra_venta');
+  const [editPostZone, setEditPostZone] = useState('La Cruz');
+
+  // Inline user editor / suspension / password help / delete confirmation state
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserPhone, setEditUserPhone] = useState('');
+  const [editUserZone, setEditUserZone] = useState('');
+  const [suspendTargetId, setSuspendTargetId] = useState<string | null>(null);
+  const [suspendReason, setSuspendReason] = useState('Incumplimiento de normas comunitarias');
+  const [passwordHelpUserId, setPasswordHelpUserId] = useState<string | null>(null);
+  const [passwordHelpEmail, setPasswordHelpEmail] = useState('');
+  const [deleteUserConfirmId, setDeleteUserConfirmId] = useState<string | null>(null);
+  const [showDeletedProfiles, setShowDeletedProfiles] = useState(false);
+
+  // Per-lot auction date & schedule drafts
+  const [auctionScheduleDrafts, setAuctionScheduleDrafts] = useState<
+    Record<string, { date: string; schedule: string }>
+  >({});
+
+  // Manual accounting entry inside deals
+  const [manualDealNotes, setManualDealNotes] = useState('');
+  const [manualDealAmount, setManualDealAmount] = useState('');
+  const [manualDealCategory, setManualDealCategory] = useState('compra_venta');
+  const [savingManualDeal, setSavingManualDeal] = useState(false);
+
+  // Global settings + texts + modules + pawn days + access key rotation state
+  const [brandTitle, setBrandTitle] = useState(visualSettings.brandTitle || 'Vértice Vivo');
+  const [homeKicker, setHomeKicker] = useState(visualSettings.homeKicker || 'Hoy en nuestra tierra');
+  const [slogan, setSlogan] = useState(visualSettings.dailySlogan);
+  const [splashSub, setSplashSub] = useState(visualSettings.splashSubtitle);
+  const [footerTagline, setFooterTagline] = useState(
+    visualSettings.footerTagline ||
+      'Su tierra, su fuerza, su gente · Más que una app, nuestra comunidad conectada.'
+  );
+  const [waOfficial, setWaOfficial] = useState(visualSettings.whatsappOfficial);
+  const [contactEmail, setContactEmail] = useState(
+    visualSettings.contactEmail || ''
+  );
+  const [socialFacebook, setSocialFacebook] = useState(
+    visualSettings.socialFacebook || 'https://www.facebook.com'
+  );
+  const [socialInstagram, setSocialInstagram] = useState(
+    visualSettings.socialInstagram || 'https://www.instagram.com'
+  );
+  const [socialTiktok, setSocialTiktok] = useState(
+    visualSettings.socialTiktok || 'https://www.tiktok.com'
+  );
+  const [socialYoutube, setSocialYoutube] = useState(visualSettings.socialYoutube || '');
+  const [socialX, setSocialX] = useState(visualSettings.socialX || '');
+  const [socialThreads, setSocialThreads] = useState(visualSettings.socialThreads || '');
+  const [bolsaManagerName, setBolsaManagerName] = useState(
+    visualSettings.bolsaManagerName || ''
+  );
+  const [bolsaManagerEmail, setBolsaManagerEmail] = useState(
+    visualSettings.bolsaManagerEmail || ''
+  );
+  const [bolsaManagerPassword, setBolsaManagerPassword] = useState(
+    visualSettings.bolsaManagerPassword || ''
+  );
+  const [auctionSched, setAuctionSched] = useState(visualSettings.auctionScheduleText);
+  const [pawnServiceEnabled, setPawnServiceEnabled] = useState(
+    visualSettings.pawnServiceEnabled ?? true
+  );
+  const [pawnActiveDays, setPawnActiveDays] = useState<string[]>(
+    visualSettings.pawnActiveDays || ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+  );
+  const [pawnSched, setPawnSched] = useState(
+    visualSettings.pawnScheduleText || 'Atención de lunes a sábado · Plazos de 15, 30 y 60 días'
+  );
+  const [primaryColor, setPrimaryColor] = useState(visualSettings.primaryColor || '#16b84e');
+  const [colorIntensity, setColorIntensity] = useState(visualSettings.colorIntensity ?? 100);
+  const [buttonCase, setButtonCase] = useState<'lowercase' | 'normal' | 'uppercase'>(
+    visualSettings.buttonCase || 'lowercase'
+  );
+  const [fontStyle, setFontStyle] = useState<'modern' | 'editorial' | 'classic' | 'mono'>(
+    visualSettings.fontStyle || 'modern'
+  );
+  const [fontScale, setFontScale] = useState<'small' | 'normal' | 'large'>(
+    visualSettings.fontScale || 'normal'
+  );
+  const [ctaStartLabel, setCtaStartLabel] = useState(visualSettings.ctaStartLabel || 'comenzar');
+  const [ctaBuyLabel, setCtaBuyLabel] = useState(visualSettings.ctaBuyLabel || 'compro');
+  const [ctaSellLabel, setCtaSellLabel] = useState(visualSettings.ctaSellLabel || 'vendo');
+  const [locationLabel, setLocationLabel] = useState(
+    visualSettings.locationLabel || 'La Cruz, Nariño · 18°C'
+  );
+  const [heroBgUrl, setHeroBgUrl] = useState(visualSettings.heroBgUrl || '');
+  const [splashBgUrl, setSplashBgUrl] = useState(visualSettings.splashBgUrl || '');
+  const [appBgColor, setAppBgColor] = useState(visualSettings.appBgColor || '');
+  const [appBgImageUrl, setAppBgImageUrl] = useState(visualSettings.appBgImageUrl || '');
+  const [adminNoticeBanner, setAdminNoticeBanner] = useState(visualSettings.adminNoticeBanner || '');
+  const [disabledModules, setDisabledModules] = useState<string[]>(
+    visualSettings.disabledModules || []
+  );
+  const [moduleOrder, setModuleOrder] = useState<string[]>(() => {
+    const saved = visualSettings.moduleOrder || [];
+    const missing = DEFAULT_MODULE_IDS.filter((id) => !saved.includes(id));
+    return [...saved.filter((id) => DEFAULT_MODULE_IDS.includes(id)), ...missing];
+  });
+  const [radioStations, setRadioStations] = useState<RadioStationItem[]>(
+    visualSettings.radioStations && visualSettings.radioStations.length > 0
+      ? visualSettings.radioStations
+      : DEFAULT_RADIO_STATIONS
+  );
+  const [newStationName, setNewStationName] = useState('');
+  const [newStationDial, setNewStationDial] = useState('');
+  const [newStationWebUrl, setNewStationWebUrl] = useState('');
+  const [newStationStreamUrl, setNewStationStreamUrl] = useState('');
+  const [newStationTagline, setNewStationTagline] = useState('');
+  const [statsDetailModal, setStatsDetailModal] = useState<
+    null | 'revenue' | 'contacts' | 'deals' | 'profiles' | 'visitors' | 'posts'
+  >(null);
+  const [statsResetAt, setStatsResetAt] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('vv_stats_reset_at_v1') || null;
+    } catch {
+      return null;
+    }
+  });
+  const [confirmResetStats, setConfirmResetStats] = useState(false);
+  const [confirmDeleteDealId, setConfirmDeleteDealId] = useState<string | null>(null);
+  const [confirmDeleteAllDeals, setConfirmDeleteAllDeals] = useState(false);
+  const [deletingDeals, setDeletingDeals] = useState(false);
+  const [newAccessKey, setNewAccessKey] = useState('');
+  const [confirmNewAccessKey, setConfirmNewAccessKey] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Media uploaders & extra Gestor Total repair/chat controls
+  const [uploadingDirectMedia, setUploadingDirectMedia] = useState(false);
+  const [uploadingHeroBg, setUploadingHeroBg] = useState(false);
+  const [uploadingSplashBg, setUploadingSplashBg] = useState(false);
+  const [uploadingAppBg, setUploadingAppBg] = useState(false);
+  const [restoreUserId, setRestoreUserId] = useState('');
+  const [restoreUserName, setRestoreUserName] = useState('');
+  const [forumChatMessages, setForumChatMessages] = useState<
+    Array<{ id: string; senderName: string; zone?: string; text: string; createdAt: string }>
+  >(() => {
+    try {
+      const raw = localStorage.getItem('vv_latinchat_msgs_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const loadAdminData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
+
+    const [postsRes, commentsRes, dealsRes, eventsRes, profilesRes, suspRes] = await Promise.all([
+      supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(300),
+      supabase.from('comments').select('*').order('created_at', { ascending: false }).limit(150),
+      supabase.from('deals').select('*').order('created_at', { ascending: false }).limit(300),
+      supabase.from('app_events').select('*').order('created_at', { ascending: false }).limit(1000),
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(2000),
+      supabase.from('user_suspensions').select('*'),
+    ]);
+
+    if (postsRes.data) {
+      setAllPosts((postsRes.data as PostRecord[]).map(parsePostRecord));
+    }
+    if (commentsRes.data) setComments(commentsRes.data as CommentRecord[]);
+    if (dealsRes.data) setDeals(dealsRes.data as DealRecord[]);
+    if (eventsRes.data) setEvents(eventsRes.data as AppEventRecord[]);
+    if (profilesRes.data) setProfiles(profilesRes.data as ProfileRecord[]);
+    if (suspRes.data) setSuspensions(suspRes.data as UserSuspensionRecord[]);
+
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
+  useEffect(() => {
+    loadAdminData();
+    const timer = setInterval(() => {
+      loadAdminData(true);
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [loadAdminData]);
+
+  const notify = (msg: string, isError = false) => {
+    if (isError) {
+      setErrorMsg(msg);
+      setActionMsg(null);
+    } else {
+      setActionMsg(msg);
+      setErrorMsg(null);
+    }
+  };
+
+  // Posts actions
+  const updatePostStatus = async (postId: string, status: PostStatus) => {
+    const { error } = await supabase.from('posts').update({ status }).eq('id', postId);
+    if (error) {
+      notify(`Error actualizando publicación: ${error.message}`, true);
+      return;
+    }
+    notify(`Publicación actualizada a "${STATUS_LABELS[status] || status}".`);
+    await loadAdminData(true);
+    onRefreshPublicPosts();
+  };
+
+  const getAuctionDraft = (post: ParsedPost) => {
+    const draft = auctionScheduleDrafts[post.id];
+    return {
+      date: draft?.date ?? post.meta.auctionDate ?? '',
+      schedule: draft?.schedule ?? post.meta.auctionSchedule ?? '',
+    };
+  };
+
+  const setAuctionDraftField = (post: ParsedPost, field: 'date' | 'schedule', value: string) => {
+    setAuctionScheduleDrafts((prev) => {
+      const current = prev[post.id] ?? {
+        date: post.meta.auctionDate ?? '',
+        schedule: post.meta.auctionSchedule ?? '',
+      };
+      return {
+        ...prev,
+        [post.id]: {
+          ...current,
+          [field]: value,
+        },
+      };
+    });
+  };
+
+  const saveAuctionSchedule = async (post: ParsedPost) => {
+    const draft = getAuctionDraft(post);
+    const updatedDesc = encodePostDescription(post.cleanDescription, {
+      ...post.meta,
+      auctionDate: draft.date.trim() || undefined,
+      auctionSchedule: draft.schedule.trim() || undefined,
+    });
+    const { error } = await supabase
+      .from('posts')
+      .update({
+        description: updatedDesc,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', post.id);
+    if (error) {
+      notify(`Error guardando fecha/horario de subasta: ${error.message}`, true);
+      return;
+    }
+    notify(`Fecha y horario guardados para "${post.title}".`);
+    await loadAdminData(true);
+    onRefreshPublicPosts();
+  };
+
+  const activateAuctionOneHour = async (post: ParsedPost) => {
+    const nowIso = new Date().toISOString();
+    const endIso = new Date(Date.now() + 60 * 60000).toISOString();
+    const draft = getAuctionDraft(post);
+    const updatedDesc = encodePostDescription(post.cleanDescription, {
+      ...post.meta,
+      auctionDate: draft.date.trim() || undefined,
+      auctionSchedule: draft.schedule.trim() || undefined,
+      auctionActivatedAt: nowIso,
+      auctionEnd: endIso,
+    });
+    const { error } = await supabase
+      .from('posts')
+      .update({
+        status: 'published',
+        description: updatedDesc,
+        updated_at: nowIso,
+      })
+      .eq('id', post.id);
+    if (error) {
+      notify(`Error al comenzar subasta 1 hora: ${error.message}`, true);
+      return;
+    }
+    notify(`Subasta "${post.title}" iniciada: reloj de 1 hora (60 min) en vivo.`);
+    await loadAdminData(true);
+    onRefreshPublicPosts();
+  };
+
+  const closeAuctionNow = async (post: ParsedPost) => {
+    const nowIso = new Date().toISOString();
+    const updatedDesc = encodePostDescription(post.cleanDescription, {
+      ...post.meta,
+      auctionEnd: nowIso,
+    });
+    const { error } = await supabase
+      .from('posts')
+      .update({
+        status: 'paused',
+        description: updatedDesc,
+        updated_at: nowIso,
+      })
+      .eq('id', post.id);
+    if (error) {
+      notify(`Error cerrando subasta: ${error.message}`, true);
+      return;
+    }
+    notify(`Subasta "${post.title}" cerrada correctamente.`);
+    await loadAdminData(true);
+    onRefreshPublicPosts();
+  };
+
+  const handleUploadAdminMedia = async (
+    file: File,
+    onDone: (url: string) => void,
+    setBusy: (v: boolean) => void
+  ) => {
+    setBusy(true);
+    const { url, error } = await uploadMediaFile(file, 'posts', currentUserId, {
+      allowVideo: true,
+    });
+    setBusy(false);
+    if (url) {
+      onDone(url);
+      notify('Archivo multimedia subido correctamente.');
+      return;
+    }
+    // Local DataURL fallback for images/GIFs under 2.5MB if storage RLS isn't active
+    if (file.type.startsWith('image/') && file.size <= 2.5 * 1024 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onDone(reader.result);
+          notify('Imagen / GIF cargado para guardar en la configuración.');
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+    notify(error || 'No se pudo subir el archivo.', true);
+  };
+
+  const startEditPost = (p: ParsedPost) => {
+    setEditingPostId(p.id);
+    setEditPostTitle(p.title);
+    setEditPostPrice(p.price || '');
+    setEditPostCategory(p.category);
+    setEditPostZone(p.zone);
+  };
+
+  const saveEditPost = async (postId: string) => {
+    const { error } = await supabase
+      .from('posts')
+      .update({
+        title: editPostTitle.trim(),
+        price: editPostPrice.trim() || null,
+        category: editPostCategory,
+        zone: editPostZone,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', postId);
+
+    if (error) {
+      notify(`Error editando publicación: ${error.message}`, true);
+      return;
+    }
+    setEditingPostId(null);
+    notify('Publicación editada correctamente.');
+    await loadAdminData(true);
+    onRefreshPublicPosts();
+  };
+
+  const deletePost = async (postId: string) => {
+    await supabase.from('comments').delete().eq('post_id', postId);
+    await supabase.from('deals').delete().eq('post_id', postId);
+    const { error } = await supabase.from('posts').delete().eq('id', postId);
+    if (error) {
+      notify(`Error eliminando publicación: ${error.message}`, true);
+      return;
+    }
+    setAllPosts((prev) => prev.filter((item) => item.id !== postId));
+    notify('Publicación / artículo eliminado definitivamente.');
+    await loadAdminData(true);
+    onRefreshPublicPosts();
+  };
+
+  // Direct publish (insert as pending, then auto-approve to published for clean RLS)
+  const handleDirectPublish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPostTitle.trim() || !newPostDesc.trim()) return;
+    setPublishingDirect(true);
+
+    const specs: Record<string, string> = {};
+    if (newPostDate.trim()) specs['Fecha del evento'] = newPostDate.trim();
+    if (newPostTime.trim()) specs['Hora'] = newPostTime.trim();
+
+    const encoded = encodePostDescription(newPostDesc.trim(), {
+      images: newPostImageUrl.trim() ? [newPostImageUrl.trim()] : [],
+      specs,
+      authorName: 'Gestor Total · La Cruz',
+      auctionDate: newPostCategory === 'subastas' && newPostDate.trim() ? newPostDate.trim() : undefined,
+      auctionSchedule:
+        newPostCategory === 'subastas' && newPostTime.trim() ? newPostTime.trim() : undefined,
+    });
+
+    const { data: created, error } = await supabase
+      .from('posts')
+      .insert({
+        owner_id: currentUserId,
+        category: newPostCategory,
+        title: newPostTitle.trim().slice(0, 120),
+        description: encoded,
+        price: newPostPrice.trim() || null,
+        contact: waOfficial.trim() || null,
+        zone: newPostZone,
+        status: 'pending',
+      })
+      .select('id')
+      .single();
+
+    if (error) {
+      setPublishingDirect(false);
+      notify(`No se pudo publicar: ${error.message}`, true);
+      return;
+    }
+
+    if (created?.id && newPostCategory !== 'subastas') {
+      await supabase.from('posts').update({ status: 'published' }).eq('id', created.id);
+    }
+
+    setPublishingDirect(false);
+    setNewPostTitle('');
+    setNewPostDesc('');
+    setNewPostPrice('');
+    setNewPostDate('');
+    setNewPostTime('');
+    setNewPostImageUrl('');
+    setShowDirectPublish(false);
+    notify(
+      newPostCategory === 'subastas'
+        ? 'Subasta registrada. Programa fecha/horario y presiona "comenzar" cuando esté lista.'
+        : 'Publicación / fecha subida y activada en la plataforma.'
+    );
+    await loadAdminData(true);
+    onRefreshPublicPosts();
+  };
+
+  // Users & suspensions actions
+  const startEditUser = (u: ProfileRecord) => {
+    setEditingUserId(u.id);
+    setEditUserName(u.display_name || '');
+    setEditUserPhone(u.phone || '');
+    setEditUserZone(u.zone || 'La Cruz');
+  };
+
+  const saveEditUser = async (userId: string) => {
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        display_name: editUserName.trim() || 'Usuario',
+        phone: editUserPhone.trim() || null,
+        zone: editUserZone.trim() || 'La Cruz',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', userId);
+
+    if (error) {
+      notify(`Error actualizando usuario: ${error.message}`, true);
+      return;
+    }
+    setEditingUserId(null);
+    notify('Datos de usuario actualizados.');
+    await loadAdminData(true);
+  };
+
+  const toggleUserSuspension = async (userId: string, shouldSuspend: boolean, reasonText: string) => {
+    const safeActorId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+    const { error } = await supabase.from('user_suspensions').upsert({
+      user_id: userId,
+      suspended: shouldSuspend,
+      reason: reasonText.trim() || 'Moderación administrativa',
+      suspended_by: safeActorId,
+      suspended_at: new Date().toISOString(),
+      expires_at: null,
+    });
+
+    if (error) {
+      notify(`Error cambiando estado del usuario: ${error.message}`, true);
+      return;
+    }
+    setSuspendTargetId(null);
+    notify(shouldSuspend ? 'Cuenta bloqueada/suspendida correctamente.' : 'Cuenta activada.');
+    await loadAdminData(true);
+  };
+
+  const sendUserPasswordReset = async (emailTarget: string) => {
+    const cleaned = emailTarget.trim().toLowerCase();
+    if (!cleaned || !cleaned.includes('@')) {
+      notify('Ingresa un correo electrónico válido para enviar el enlace de cambio de clave.', true);
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(cleaned, {
+      redirectTo: window.location.origin,
+    });
+    if (error) {
+      notify(`No se pudo enviar el enlace de contraseña: ${error.message}`, true);
+      return;
+    }
+    setPasswordHelpUserId(null);
+    notify(`Enlace seguro para cambiar contraseña enviado a ${cleaned}.`);
+  };
+
+  const removeUserProfile = async (userId: string) => {
+    if (userId === currentUserId) {
+      notify('No puedes eliminar tu propia cuenta exclusiva de Gestor Total.', true);
+      return;
+    }
+
+    const safeActorId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+
+    // Remove comments, deals/chats, and posts owned by the profile
+    await supabase.from('comments').delete().eq('owner_id', userId);
+    await supabase.from('deals').delete().or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
+    await supabase.from('posts').delete().eq('owner_id', userId);
+
+    // Attempt profile row deletion; if RLS keeps row, neutralize & suspend so user must recreate
+    const { error: delErr } = await supabase.from('profiles').delete().eq('id', userId);
+    if (delErr) {
+      await supabase
+        .from('profiles')
+        .update({
+          display_name: '[Cuenta eliminada]',
+          phone: null,
+          cedula: null,
+          address: null,
+          avatar_url: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', userId);
+
+      await supabase.from('user_suspensions').upsert({
+        user_id: userId,
+        suspended: true,
+        reason: 'Perfil eliminado por Gestor Total (debe volver a registrarse)',
+        suspended_by: safeActorId,
+        suspended_at: new Date().toISOString(),
+        expires_at: null,
+      });
+    } else {
+      await supabase.from('user_suspensions').delete().eq('user_id', userId);
+      setProfiles((prev) => prev.filter((item) => item.id !== userId));
+    }
+
+    setDeleteUserConfirmId(null);
+    notify('Cuenta, perfil, publicaciones y chats del usuario eliminados.');
+    await loadAdminData(true);
+    onRefreshPublicPosts();
+  };
+
+  const repairOrRestoreUser = async (u: ProfileRecord) => {
+    const safeActorId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+    const cleanName =
+      !u.display_name || u.display_name.includes('eliminada')
+        ? userEmailMap.get(u.id)?.split('@')[0] || 'Usuario Restaurado'
+        : u.display_name;
+
+    await supabase.from('user_suspensions').upsert({
+      user_id: u.id,
+      suspended: false,
+      reason: 'Cuenta reparada y restaurada por Gestor Total',
+      suspended_by: safeActorId,
+      suspended_at: new Date().toISOString(),
+      expires_at: null,
+    });
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        display_name: cleanName,
+        zone: u.zone || 'La Cruz',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', u.id);
+
+    if (error) {
+      notify(`No se pudo reparar el perfil: ${error.message}`, true);
+      return;
+    }
+    notify(`Cuenta y perfil de "${cleanName}" reparados y restaurados.`);
+    await loadAdminData(true);
+  };
+
+  const restoreProfileById = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const uid = restoreUserId.trim();
+    if (!uid || uid.length < 10) {
+      notify('Ingresa el UUID completo del usuario a restaurar.', true);
+      return;
+    }
+    const safeActorId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+    const cleanName = restoreUserName.trim() || 'Vecino Restaurado';
+    await supabase.from('user_suspensions').upsert({
+      user_id: uid,
+      suspended: false,
+      reason: 'Restaurado por Gestor Total',
+      suspended_by: safeActorId,
+      suspended_at: new Date().toISOString(),
+      expires_at: null,
+    });
+    const { error } = await supabase.from('profiles').upsert({
+      id: uid,
+      display_name: cleanName,
+      zone: 'La Cruz',
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      notify(`Error restaurando perfil: ${error.message}`, true);
+      return;
+    }
+    setRestoreUserId('');
+    setRestoreUserName('');
+    notify(`Perfil "${cleanName}" restaurado y reactivado.`);
+    await loadAdminData(true);
+  };
+
+  // Comments actions
+  const updateCommentStatus = async (
+    commentId: string,
+    status: 'published' | 'hidden' | 'removed'
+  ) => {
+    const safeActorId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+    const { error } = await supabase
+      .from('comments')
+      .update({
+        status,
+        moderated_by: safeActorId,
+        moderated_at: new Date().toISOString(),
+      })
+      .eq('id', commentId);
+    if (error) {
+      notify(`Error moderando comentario: ${error.message}`, true);
+      return;
+    }
+    notify('Comentario actualizado.');
+    await loadAdminData(true);
+  };
+
+  const deleteComment = async (commentId: string) => {
+    const { error } = await supabase.from('comments').delete().eq('id', commentId);
+    if (error) {
+      notify(`Error eliminando comentario: ${error.message}`, true);
+      return;
+    }
+    setComments((prev) => prev.filter((item) => item.id !== commentId));
+    notify('Comentario eliminado.');
+    await loadAdminData(true);
+  };
+
+  const deletePrivateDeal = async (dealId: string) => {
+    const { error } = await supabase.from('deals').delete().eq('id', dealId);
+    if (error) {
+      notify(`Error eliminando chat privado: ${error.message}`, true);
+      return;
+    }
+    setDeals((prev) => prev.filter((item) => item.id !== dealId));
+    notify('Mensaje / chat privado eliminado.');
+    await loadAdminData(true);
+  };
+
+  const clearAllPrivateChats = async () => {
+    const { error } = await supabase.from('deals').delete().eq('category', 'mensaje');
+    if (error) {
+      notify(`Error eliminando todos los chats privados: ${error.message}`, true);
+      return;
+    }
+    setDeals((prev) => prev.filter((item) => item.category !== 'mensaje'));
+    notify('Todos los chats privados han sido eliminados.');
+    await loadAdminData(true);
+  };
+
+  const deleteForumChatMessage = async (msgId: string) => {
+    const next = forumChatMessages.filter((m) => m.id !== msgId);
+    setForumChatMessages(next);
+    try {
+      localStorage.setItem('vv_latinchat_msgs_v1', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    const ch = supabase.channel('vv:foro:latinchat');
+    await ch.subscribe();
+    await ch.send({
+      type: 'broadcast',
+      event: 'latinchat:delete',
+      payload: { id: msgId },
+    });
+    await supabase.removeChannel(ch);
+    notify('Mensaje eliminado del Foro en tiempo real.');
+  };
+
+  const clearForumChatMessages = async () => {
+    setForumChatMessages([]);
+    try {
+      localStorage.removeItem('vv_latinchat_msgs_v1');
+    } catch {
+      // ignore
+    }
+    const ch = supabase.channel('vv:foro:latinchat');
+    await ch.subscribe();
+    await ch.send({
+      type: 'broadcast',
+      event: 'latinchat:clear',
+      payload: {},
+    });
+    await supabase.removeChannel(ch);
+    notify('Sala de Foro Chat limpiada completamente.');
+  };
+
+  // Deals & accounting actions
+  const updateDealStatus = async (dealId: string, status: DealStatus) => {
+    const { error } = await supabase
+      .from('deals')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', dealId);
+    if (error) {
+      notify(`Error actualizando negocio: ${error.message}`, true);
+      return;
+    }
+    notify('Estado contable del negocio actualizado.');
+    await loadAdminData(true);
+  };
+
+  const deleteDeal = async (dealId: string) => {
+    const { error } = await supabase.from('deals').delete().eq('id', dealId);
+    if (error) {
+      notify(`Error eliminando registro: ${error.message}`, true);
+      return;
+    }
+    setDeals((prev) => prev.filter((item) => item.id !== dealId));
+    setConfirmDeleteDealId(null);
+    notify('Registro eliminado del historial contable.');
+  };
+
+  const deleteAllBusinessDeals = async () => {
+    setDeletingDeals(true);
+    const { error } = await supabase.from('deals').delete().neq('category', 'mensaje');
+    setDeletingDeals(false);
+    if (error) {
+      notify(`Error eliminando registros: ${error.message}`, true);
+      return;
+    }
+    setDeals((prev) => prev.filter((item) => item.category === 'mensaje'));
+    setConfirmDeleteAllDeals(false);
+    notify('Todos los registros de ingresos y negocios fueron eliminados. Los contadores históricos acumulados siguen intactos.');
+  };
+
+  const handleAddManualDeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericVal = Number(manualDealAmount.replace(/[^0-9]/g, ''));
+    if (!manualDealNotes.trim() || !numericVal) {
+      notify('Indica concepto y valor en COP.', true);
+      return;
+    }
+    setSavingManualDeal(true);
+    const { error } = await supabase.from('deals').insert({
+      buyer_id: currentUserId,
+      seller_id: currentUserId,
+      agreed_value: numericVal,
+      category: manualDealCategory,
+      status: 'completed',
+      notes: manualDealNotes.trim(),
+    });
+    setSavingManualDeal(false);
+    if (error) {
+      notify(`No se pudo registrar el ingreso: ${error.message}`, true);
+      return;
+    }
+    setManualDealNotes('');
+    setManualDealAmount('');
+    notify('Ingreso registrado en el libro contable.');
+    await loadAdminData(true);
+  };
+
+  // Module ordering & visibility
+  const moveModule = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= moduleOrder.length) return;
+    setModuleOrder((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const toggleModuleVisibility = (moduleId: string) => {
+    setDisabledModules((prev) =>
+      prev.includes(moduleId) ? prev.filter((id) => id !== moduleId) : [...prev, moduleId]
+    );
+  };
+
+  const togglePawnDay = (day: string) => {
+    setPawnActiveDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
+    );
+  };
+
+  // Save all visual / texts / pawn days / module / button / radio settings
+  const saveGlobalSettings = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setSavingSettings(true);
+
+    const nextSettings: AppVisualSettings = {
+      ...visualSettings,
+      brandTitle: brandTitle.trim() || 'Vértice Vivo',
+      homeKicker: homeKicker.trim() || 'Hoy en nuestra tierra',
+      dailySlogan: slogan.trim() || visualSettings.dailySlogan,
+      splashSubtitle: splashSub.trim() || visualSettings.splashSubtitle,
+      footerTagline:
+        footerTagline.trim() ||
+        'Su tierra, su fuerza, su gente · Más que una app, nuestra comunidad conectada.',
+      whatsappOfficial: waOfficial.trim() || visualSettings.whatsappOfficial,
+      contactEmail: contactEmail.trim() || undefined,
+      socialFacebook: socialFacebook.trim() || undefined,
+      socialInstagram: socialInstagram.trim() || undefined,
+      socialTiktok: socialTiktok.trim() || undefined,
+      socialYoutube: socialYoutube.trim() || undefined,
+      socialX: socialX.trim() || undefined,
+      socialThreads: socialThreads.trim() || undefined,
+      bolsaManagerName: bolsaManagerName.trim() || undefined,
+      bolsaManagerEmail: bolsaManagerEmail.trim() || undefined,
+      bolsaManagerPassword: bolsaManagerPassword.trim() || undefined,
+      auctionScheduleText: auctionSched.trim() || visualSettings.auctionScheduleText,
+      pawnServiceEnabled,
+      pawnActiveDays,
+      pawnScheduleText: pawnSched.trim() || 'Atención de lunes a sábado · Plazos de 15, 30 y 60 días',
+      primaryColor: primaryColor.trim() || '#16b84e',
+      colorIntensity: Number(colorIntensity) || 100,
+      buttonCase,
+      fontStyle,
+      fontScale,
+      ctaStartLabel: ctaStartLabel.trim() || 'comenzar',
+      ctaBuyLabel: ctaBuyLabel.trim() || 'compro',
+      ctaSellLabel: ctaSellLabel.trim() || 'vendo',
+      locationLabel: locationLabel.trim() || 'La Cruz, Nariño · 18°C',
+      heroBgUrl: heroBgUrl.trim() || undefined,
+      splashBgUrl: splashBgUrl.trim() || undefined,
+      appBgColor: appBgColor.trim() || undefined,
+      appBgImageUrl: appBgImageUrl.trim() || undefined,
+      adminNoticeBanner: adminNoticeBanner.trim() || undefined,
+      disabledModules,
+      moduleOrder,
+      radioStations: radioStations.map((st) => ({
+        ...st,
+        streamUrl: st.streamUrl?.trim() || undefined,
+      })),
+    };
+
+    try {
+      localStorage.setItem('vv_visual_config_backup', JSON.stringify(nextSettings));
+    } catch {
+      // ignore storage errors
+    }
+
+    const safeUpdaterId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+    const { error } = await supabase.from('app_settings').upsert({
+      setting_key: 'visual_config',
+      setting_value: nextSettings,
+      updated_by: safeUpdaterId,
+      updated_at: new Date().toISOString(),
+    });
+
+    setSavingSettings(false);
+    onSettingsUpdated(nextSettings);
+    if (error) {
+      notify(`Aplicado localmente (aviso Supabase: ${error.message}).`, false);
+      return;
+    }
+
+    notify('Configuración total guardada y aplicada en toda la plataforma.');
+  };
+
+  const handleRotateAccessKey = async () => {
+    if (!newAccessKey.trim() || newAccessKey.trim().length < 3) {
+      notify('La nueva llave de acceso debe tener al menos 3 caracteres.', true);
+      return;
+    }
+    if (newAccessKey.trim() !== confirmNewAccessKey.trim()) {
+      notify('Las dos llaves de acceso no coinciden.', true);
+      return;
+    }
+    const digest = await createStoredAccessKey(newAccessKey);
+    try {
+      localStorage.setItem('vv_gestor_security_cache', JSON.stringify(digest));
+    } catch {
+      // ignore
+    }
+    const safeUpdaterId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+    const { error } = await supabase.from('app_settings').upsert({
+      setting_key: 'gestor_security',
+      setting_value: digest,
+      updated_by: safeUpdaterId,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      notify(`No se pudo actualizar la llave en Supabase: ${error.message}`, true);
+      return;
+    }
+    setNewAccessKey('');
+    setConfirmNewAccessKey('');
+    notify('Subcontraseña / llave de acceso de Gestor Total actualizada correctamente.');
+  };
+
+  // Statistics calculations by range (hora, hoy, semana, mes, año)
+  const statsSummary = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    let cutoffMs = startOfToday;
+    if (statsRange === 'hora') cutoffMs = now.getTime() - 60 * 60 * 1000;
+    else if (statsRange === 'hoy') cutoffMs = startOfToday;
+    else if (statsRange === 'semana') cutoffMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+    else if (statsRange === 'mes') cutoffMs = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+    else if (statsRange === 'ano') cutoffMs = now.getTime() - 365 * 24 * 60 * 60 * 1000;
+
+    const resetMs = statsResetAt ? new Date(statsResetAt).getTime() : 0;
+    const isAfterReset = (iso?: string) => {
+      if (!resetMs || Number.isNaN(resetMs)) return true;
+      if (!iso) return false;
+      const ms = new Date(iso).getTime();
+      return !Number.isNaN(ms) && ms >= resetMs;
+    };
+
+    const inRange = (iso?: string) => {
+      if (!iso) return false;
+      const ms = new Date(iso).getTime();
+      return !Number.isNaN(ms) && ms >= Math.max(cutoffMs, resetMs || 0);
+    };
+
+    const activeEvents = events.filter((ev) => isAfterReset(ev.created_at));
+    const activePosts = allPosts.filter((p) => isAfterReset(p.created_at));
+    const activeDeals = deals.filter((d) => isAfterReset(d.created_at));
+
+    const periodEvents = activeEvents.filter((ev) => inRange(ev.created_at));
+    const periodPosts = activePosts.filter((p) => inRange(p.created_at));
+    const periodProfiles = profiles.filter((u) => inRange(u.created_at));
+    const periodDeals = activeDeals.filter((d) => inRange(d.created_at));
+
+    const businessDeals = activeDeals.filter((d) => d.category !== 'mensaje');
+    const messageDeals = activeDeals.filter((d) => d.category === 'mensaje');
+    const periodBusinessDeals = periodDeals.filter((d) => d.category !== 'mensaje');
+    const periodMessageDeals = periodDeals.filter((d) => d.category === 'mensaje');
+
+    const uniqueActors = new Set(
+      periodEvents.map((e) => e.actor_id || e.session_id || `ev-${e.id}`)
+    ).size;
+
+    // Chart buckets
+    let buckets: Array<{ label: string; events: number; posts: number }> = [];
+
+    if (statsRange === 'hora' || statsRange === 'hoy') {
+      buckets = Array.from({ length: 24 }, (_, hour) => ({
+        label: `${String(hour).padStart(2, '0')}h`,
+        events: 0,
+        posts: 0,
+      }));
+      activeEvents
+        .filter((e) => new Date(e.created_at).getTime() >= startOfToday)
+        .forEach((e) => {
+          const h = new Date(e.created_at).getHours();
+          if (buckets[h]) buckets[h].events += 1;
+        });
+      activePosts
+        .filter((p) => new Date(p.created_at).getTime() >= startOfToday)
+        .forEach((p) => {
+          const h = new Date(p.created_at).getHours();
+          if (buckets[h]) buckets[h].posts += 1;
+        });
+    } else if (statsRange === 'semana') {
+      const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+      buckets = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - i));
+        return {
+          label: `${dayNames[d.getDay()]} ${d.getDate()}`,
+          events: 0,
+          posts: 0,
+          dayKey: `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`,
+        };
+      }).map(({ label, events: ev, posts: po }) => ({ label, events: ev, posts: po }));
+
+      const keyMap = new Map<string, number>();
+      for (let i = 0; i < 7; i += 1) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - i));
+        keyMap.set(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`, i);
+      }
+      periodEvents.forEach((e) => {
+        const d = new Date(e.created_at);
+        const idx = keyMap.get(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+        if (idx !== undefined) buckets[idx].events += 1;
+      });
+      periodPosts.forEach((p) => {
+        const d = new Date(p.created_at);
+        const idx = keyMap.get(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+        if (idx !== undefined) buckets[idx].posts += 1;
+      });
+    } else if (statsRange === 'mes') {
+      // 15 2-day buckets across last 30 days
+      buckets = Array.from({ length: 15 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (28 - i * 2));
+        return {
+          label: `${d.getDate()}/${d.getMonth() + 1}`,
+          events: 0,
+          posts: 0,
+        };
+      });
+      periodEvents.forEach((e) => {
+        const diffDays = Math.floor((now.getTime() - new Date(e.created_at).getTime()) / 86400000);
+        const idx = Math.max(0, Math.min(14, 14 - Math.floor(diffDays / 2)));
+        buckets[idx].events += 1;
+      });
+      periodPosts.forEach((p) => {
+        const diffDays = Math.floor((now.getTime() - new Date(p.created_at).getTime()) / 86400000);
+        const idx = Math.max(0, Math.min(14, 14 - Math.floor(diffDays / 2)));
+        buckets[idx].posts += 1;
+      });
+    } else {
+      const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+      buckets = Array.from({ length: 12 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - (11 - i), 1);
+        return {
+          label: monthNames[d.getMonth()],
+          events: 0,
+          posts: 0,
+        };
+      });
+      const mMap = new Map<string, number>();
+      for (let i = 0; i < 12; i += 1) {
+        const d = new Date(now.getFullYear(), now.getMonth() - (11 - i), 1);
+        mMap.set(`${d.getFullYear()}-${d.getMonth()}`, i);
+      }
+      periodEvents.forEach((e) => {
+        const d = new Date(e.created_at);
+        const idx = mMap.get(`${d.getFullYear()}-${d.getMonth()}`);
+        if (idx !== undefined) buckets[idx].events += 1;
+      });
+      periodPosts.forEach((p) => {
+        const d = new Date(p.created_at);
+        const idx = mMap.get(`${d.getFullYear()}-${d.getMonth()}`);
+        if (idx !== undefined) buckets[idx].posts += 1;
+      });
+    }
+
+    const maxBucket = Math.max(1, ...buckets.map((b) => b.events + b.posts));
+
+    // Top modules/categories breakdown
+    const moduleCounts = new Map<string, number>();
+    activePosts.forEach((p) => {
+      moduleCounts.set(p.category, (moduleCounts.get(p.category) || 0) + 1);
+    });
+    periodEvents.forEach((ev) => {
+      const key =
+        (typeof ev.metadata?.category === 'string' && ev.metadata.category) ||
+        (ev.entity_type === 'screen' && ev.entity_id) ||
+        ev.event_type;
+      if (key) {
+        moduleCounts.set(key, (moduleCounts.get(key) || 0) + 1);
+      }
+    });
+    const topModules = Array.from(moduleCounts.entries())
+      .map(([key, count]) => ({
+        key,
+        label: CATEGORY_LABELS[key] || key,
+        count,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
+    const maxModuleCount = Math.max(1, ...topModules.map((m) => m.count));
+
+    const contactEventsAll = activeEvents.filter((e) =>
+      ['contact_whatsapp', 'contact_whatsapp_copy', 'contact_phone'].includes(e.event_type)
+    );
+    const periodContactEvents = periodEvents.filter((e) =>
+      ['contact_whatsapp', 'contact_whatsapp_copy', 'contact_phone'].includes(e.event_type)
+    );
+
+    const confirmedDealsAll = businessDeals.filter(
+      (d) => d.status === 'completed' || d.status === 'confirmed'
+    );
+    const completedRevenueAll = confirmedDealsAll.reduce(
+      (sum, d) => sum + (Number(d.agreed_value) || 0),
+      0
+    );
+    const periodRevenue = periodBusinessDeals
+      .filter((d) => d.status === 'completed' || d.status === 'confirmed')
+      .reduce((sum, d) => sum + (Number(d.agreed_value) || 0), 0);
+    const pipelineVolumeAll = businessDeals
+      .filter((d) => d.status === 'reported')
+      .reduce((sum, d) => sum + (Number(d.agreed_value) || 0), 0);
+
+    return {
+      totalUsers: profiles.length,
+      newUsersInPeriod: periodProfiles.length,
+      suspendedUsers: suspensions.filter((s) => s.suspended).length,
+      periodEventsCount: periodEvents.length,
+      uniqueActors,
+      totalPosts: activePosts.length,
+      activePostsList: activePosts,
+      newPostsInPeriod: periodPosts.length,
+      publishedPosts: activePosts.filter((p) => p.status === 'published').length,
+      pendingPosts: activePosts.filter((p) => p.status === 'pending').length,
+      totalBusinessDeals: businessDeals.length,
+      businessDealsList: businessDeals,
+      confirmedDealsList: confirmedDealsAll,
+      periodBusinessDeals: periodBusinessDeals.length,
+      totalMessages: messageDeals.length,
+      periodMessages: periodMessageDeals.length,
+      contactEventsList: contactEventsAll,
+      messageDealsList: messageDeals,
+      totalContacts: contactEventsAll.length + messageDeals.length,
+      periodContacts: periodContactEvents.length + periodMessageDeals.length,
+      completedRevenueAll,
+      periodRevenue,
+      pipelineVolumeAll,
+      buckets,
+      maxBucket,
+      topModules,
+      maxModuleCount,
+    };
+  }, [allPosts, deals, events, profiles, statsRange, statsResetAt, suspensions]);
+
+  // Cumulative independent counters that keep growing even if posts or auctions are deleted
+  const lifetimeTotals = useMemo(() => {
+    const cached = readLifetimeCounters();
+    const evAuctions = events.filter((e) => e.event_type === 'lifetime_auction').length;
+    const evPawns = events.filter((e) => e.event_type === 'lifetime_pawn').length;
+    const evSales = events.filter((e) => e.event_type === 'lifetime_sale').length;
+
+    const currentAuctions = allPosts.filter((p) => p.category === 'subastas').length;
+    const currentPawns = allPosts.filter((p) => p.category === 'empenos').length;
+    const currentSales = deals.filter(
+      (d) =>
+        d.category === 'venta_registrada' ||
+        (d.category !== 'mensaje' && (d.status === 'completed' || d.status === 'confirmed'))
+    ).length;
+
+    return {
+      subastas: Math.max(cached.subastas, evAuctions, currentAuctions),
+      empenos: Math.max(cached.empenos, evPawns, currentPawns),
+      ventas: Math.max(cached.ventas, evSales, currentSales),
+    };
+  }, [allPosts, deals, events]);
+
+  const audienceStats = useMemo(() => {
+    const resetMs = statsResetAt ? new Date(statsResetAt).getTime() : 0;
+    const afterResetEvents =
+      resetMs && !Number.isNaN(resetMs)
+        ? events.filter((e) => new Date(e.created_at).getTime() >= resetMs)
+        : events;
+    const uniqueVisits = afterResetEvents.filter((e) => e.event_type === 'unique_visit');
+    const fallbackVisits =
+      uniqueVisits.length > 0 ? uniqueVisits : afterResetEvents.filter((e) => e.event_type === 'app_visit');
+    const observerVisits = fallbackVisits.filter((e) => !e.actor_id).length;
+
+    let women = 0;
+    let men = 0;
+    let otherGender = 0;
+    const ageBuckets: Record<string, number> = {
+      '18–25': 0,
+      '26–35': 0,
+      '36–45': 0,
+      '46–60': 0,
+      '60+': 0,
+      'Sin dato': 0,
+    };
+
+    profiles.forEach((p) => {
+      const g = (p.gender || '').toLowerCase();
+      if (g.includes('femen') || g.includes('mujer') || g === 'f') women += 1;
+      else if (g.includes('mascul') || g.includes('hombre') || g === 'm') men += 1;
+      else otherGender += 1;
+
+      const a = typeof p.age === 'number' ? p.age : 0;
+      if (a >= 18 && a <= 25) ageBuckets['18–25'] += 1;
+      else if (a >= 26 && a <= 35) ageBuckets['26–35'] += 1;
+      else if (a >= 36 && a <= 45) ageBuckets['36–45'] += 1;
+      else if (a >= 46 && a <= 60) ageBuckets['46–60'] += 1;
+      else if (a > 60) ageBuckets['60+'] += 1;
+      else ageBuckets['Sin dato'] += 1;
+    });
+
+    return {
+      uniqueVisitsCount: fallbackVisits.length,
+      visitLog: fallbackVisits.slice(0, 120),
+      observerVisits,
+      women,
+      men,
+      otherGender,
+      ageBuckets,
+    };
+  }, [events, profiles, statsResetAt]);
+
+  const userNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    profiles.forEach((p) => {
+      if (p.id && p.display_name) map.set(p.id, p.display_name);
+    });
+    return map;
+  }, [profiles]);
+
+  const userEmailMap = useMemo(() => {
+    const map = new Map<string, string>();
+    events.forEach((ev) => {
+      if (ev.actor_id && ev.event_type === 'user_directory_sync') {
+        const em = typeof ev.metadata?.email === 'string' ? ev.metadata.email : '';
+        if (em && !map.has(ev.actor_id)) {
+          map.set(ev.actor_id, em);
+        }
+      }
+    });
+    return map;
+  }, [events]);
+
+  const suspensionMap = useMemo(() => {
+    const map = new Map<string, UserSuspensionRecord>();
+    suspensions.forEach((s) => map.set(s.user_id, s));
+    return map;
+  }, [suspensions]);
+
+  const userPostCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    allPosts.forEach((p) => {
+      if (p.owner_id) map.set(p.owner_id, (map.get(p.owner_id) || 0) + 1);
+    });
+    return map;
+  }, [allPosts]);
+
+  const visiblePosts = useMemo(() => {
+    const q = postQuery.trim().toLowerCase();
+    return allPosts.filter((p) => {
+      const statusOk = postFilter === 'all' || p.status === postFilter;
+      if (!statusOk) return false;
+      const catOk = postCategoryFilter === 'all' || p.category === postCategoryFilter;
+      if (!catOk) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.cleanDescription.toLowerCase().includes(q) ||
+        p.zone.toLowerCase().includes(q) ||
+        (CATEGORY_LABELS[p.category] || p.category).toLowerCase().includes(q)
+      );
+    });
+  }, [allPosts, postCategoryFilter, postFilter, postQuery]);
+
+  const deletedProfileCount = useMemo(
+    () => profiles.filter((u) => u.display_name === '[Cuenta eliminada]').length,
+    [profiles]
+  );
+
+  const visibleUsers = useMemo(() => {
+    const q = userQuery.trim().toLowerCase();
+    return profiles.filter((u) => {
+      if (!showDeletedProfiles && u.display_name === '[Cuenta eliminada]' && !q.includes('eliminad')) {
+        return false;
+      }
+      if (!q) return true;
+      const em = userEmailMap.get(u.id) || '';
+      return (
+        u.display_name.toLowerCase().includes(q) ||
+        (u.phone || '').toLowerCase().includes(q) ||
+        (u.zone || '').toLowerCase().includes(q) ||
+        (u.cedula || '').toLowerCase().includes(q) ||
+        em.toLowerCase().includes(q)
+      );
+    });
+  }, [profiles, showDeletedProfiles, userEmailMap, userQuery]);
+
+  const businessDealsOnly = useMemo(
+    () => deals.filter((d) => d.category !== 'mensaje'),
+    [deals]
+  );
+
+  const pendingAuctionsCount = allPosts.filter(
+    (p) => p.category === 'subastas' && p.status === 'pending'
+  ).length;
+  const activeProfileCount = profiles.length - deletedProfileCount;
+
+  const DRIVER_AWARD_GOAL = 50;
+  const STORE_AWARD_GOAL = 30;
+
+  const adminDriverRanking = useMemo(() => {
+    const seen = new Set<string>();
+    return allPosts
+      .filter((p) => {
+        if (p.category !== 'mototaxi' || !p.meta.driverProfile) return false;
+        const k = p.owner_id || p.id;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .map((drv) => {
+        const rides = drv.meta.completedRides || 0;
+        const pct = Math.min(100, Math.round((rides / DRIVER_AWARD_GOAL) * 100));
+        return {
+          id: drv.id,
+          name: drv.meta.authorName || drv.title,
+          zone: drv.zone,
+          plate: drv.meta.driverProfile?.plate || '',
+          rides,
+          pct,
+          awardReady: rides >= DRIVER_AWARD_GOAL,
+        };
+      })
+      .sort((a, b) => b.rides - a.rides || a.name.localeCompare(b.name, 'es'));
+  }, [allPosts]);
+
+  const adminSalesRanking = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        typeLabel: 'Comercio' | 'Vendedor';
+        zone: string;
+        salesCount: number;
+        salesTotal: number;
+      }
+    >();
+    for (const p of allPosts) {
+      if (p.category === 'mototaxi') continue;
+      const count = p.meta.salesCount || 0;
+      const isBusiness = p.category === 'directorio';
+      if (!isBusiness && count <= 0) continue;
+      const key = p.owner_id || p.id;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          key,
+          name: isBusiness ? p.title : p.meta.authorName || p.title,
+          typeLabel: isBusiness ? 'Comercio' : 'Vendedor',
+          zone: p.zone,
+          salesCount: count,
+          salesTotal: p.meta.salesTotal || 0,
+        });
+      } else {
+        existing.salesCount += count;
+        existing.salesTotal += p.meta.salesTotal || 0;
+        if (isBusiness && existing.typeLabel !== 'Comercio') {
+          existing.name = p.title;
+          existing.typeLabel = 'Comercio';
+        }
+      }
+    }
+    return Array.from(map.values())
+      .map((item) => ({
+        ...item,
+        pct: Math.min(100, Math.round((item.salesCount / STORE_AWARD_GOAL) * 100)),
+        awardReady: item.salesCount >= STORE_AWARD_GOAL,
+      }))
+      .sort(
+        (a, b) =>
+          b.salesCount - a.salesCount ||
+          b.salesTotal - a.salesTotal ||
+          a.name.localeCompare(b.name, 'es')
+      );
+  }, [allPosts]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <Shield className="w-6 h-6 text-[#16b84e]" />
+            <span>Gestor Total · Acceso Único</span>
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Cuenta exclusiva: <b>{userEmail || GESTOR_TOTAL_EMAIL}</b> · Control absoluto de ingresos, usuarios, textos, subastas, empeños y diseño.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => loadAdminData(true)}
+          disabled={refreshing}
+          className="min-h-[42px] px-4 py-2 rounded-xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-[#16b84e] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+        >
+          <RefreshCw className={`w-4 h-4 text-[#16b84e] ${refreshing ? 'animate-spin' : ''}`} />
+          <span>{refreshing ? 'actualizando...' : 'actualizar datos'}</span>
+        </button>
+      </div>
+
+      {!hasDbAdminRole && (() => {
+        const isFallback = currentUserId === GESTOR_FALLBACK_UID;
+        const targetEmail = userEmail || GESTOR_TOTAL_EMAIL;
+        const syncSql = `UPDATE auth.users\nSET email_confirmed_at = COALESCE(email_confirmed_at, now())\nWHERE email = '${targetEmail}';\n\nINSERT INTO public.admin_users (user_id)\nSELECT id FROM auth.users\nWHERE email = '${targetEmail}'\nON CONFLICT (user_id) DO NOTHING;`;
+
+        return (
+          <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800 space-y-2.5 text-xs text-red-950 dark:text-red-100">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold text-sm">
+                {isFallback
+                  ? `Falta confirmar o sincronizar la sesión real de ${targetEmail} en Supabase`
+                  : 'Falta habilitar permisos totales en la tabla admin_users de Supabase'}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(syncSql);
+                      setSqlCopied(true);
+                      setTimeout(() => setSqlCopied(false), 2500);
+                    } catch {
+                      notify('Copia el bloque SQL manualmente.', true);
+                    }
+                  }}
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-red-900 dark:bg-red-200 text-white dark:text-red-950 font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  {sqlCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{sqlCopied ? 'SQL copiado' : 'Copiar SQL para Supabase'}</span>
+                </button>
+                {onRefreshAdminStatus && (
+                  <button
+                    type="button"
+                    disabled={checkingSync}
+                    onClick={async () => {
+                      setCheckingSync(true);
+                      await onRefreshAdminStatus();
+                      await loadAdminData(true);
+                      setCheckingSync(false);
+                    }}
+                    className="min-h-[34px] px-3 py-1.5 rounded-lg border border-red-400 dark:border-red-700 font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingSync ? 'animate-spin' : ''}`} />
+                    <span>{checkingSync ? 'Verificando...' : 'Verificar permisos'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="leading-relaxed">
+              {isFallback
+                ? `Actualmente estás en sesión local porque Supabase no inició sesión con ${targetEmail} (puede faltar crear la cuenta con ese correo en "crear cuenta" o confirmar el correo). Pega este SQL en Supabase → SQL Editor, luego cierra sesión y vuelve a entrar:`
+                : `Tu ID real en Supabase es ${currentUserId}. Pega y ejecuta este SQL en Supabase → SQL Editor para activar escritura total en toda la base de datos:`}
+            </p>
+            <pre className="p-2.5 rounded-xl bg-white/80 dark:bg-black/40 border border-red-200 dark:border-red-800/70 font-mono text-[11px] overflow-x-auto select-all">
+              {syncSql}
+            </pre>
+          </div>
+        );
+      })()}
+
+      {actionMsg && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{actionMsg}</span>
+          </div>
+          <button type="button" onClick={() => setActionMsg(null)} className="cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+          <button type="button" onClick={() => setErrorMsg(null)} className="cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Admin Navigation Tabs */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {[
+          { id: 'stats' as const, label: 'contabilidad y estadísticas', icon: BarChart3 },
+          {
+            id: 'posts' as const,
+            label: `subastas y publicaciones (${pendingAuctionsCount} sub. pend.)`,
+            icon: Megaphone,
+          },
+          { id: 'users' as const, label: `perfiles y usuarios (${activeProfileCount})`, icon: Users },
+          { id: 'modules' as const, label: 'módulos y botones', icon: LayoutGrid },
+          { id: 'comments' as const, label: `comentarios y chats (${comments.length})`, icon: MessageSquare },
+          { id: 'deals' as const, label: `ingresos y negocios (${businessDealsOnly.length})`, icon: DollarSign },
+          { id: 'history' as const, label: `registro histórico (${events.length})`, icon: Clock },
+          { id: 'settings' as const, label: 'textos, colores y llave', icon: Palette },
+        ].map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                tab === t.id
+                  ? 'bg-[#16b84e] text-white shadow-sm'
+                  : 'bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#16b84e]/50'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {loading ? (
+        <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
+          Cargando datos administrativos desde Supabase...
+        </div>
+      ) : (
+        <>
+          {/* 1. REAL-TIME STATISTICS & ACCOUNTING */}
+          {tab === 'stats' && (
+            <div className="space-y-5">
+              {/* Time-range selector */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <Clock className="w-4 h-4 text-[#16b84e]" />
+                  <span>Periodo de análisis:</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'hora', label: 'última hora' },
+                      { id: 'hoy', label: 'hoy (por horas)' },
+                      { id: 'semana', label: 'semana (7 días)' },
+                      { id: 'mes', label: 'mes (30 días)' },
+                      { id: 'ano', label: 'año (12 meses)' },
+                    ] as const
+                  ).map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setStatsRange(r.id)}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                        statsRange === r.id
+                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => loadAdminData(true)}
+                    disabled={refreshing}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[#117a36] dark:text-[#16b84e] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                    <span>Refrescar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetStats(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-700 text-red-800 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Poner cifras en cero</span>
+                  </button>
+                </div>
+              </div>
+
+              {confirmResetStats && (
+                <div className="rounded-2xl bg-red-50 dark:bg-red-950/40 border-2 border-red-400 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-red-950 dark:text-red-100 space-y-0.5">
+                    <p className="font-extrabold">¿Seguro que deseas poner las cifras y contabilidad en cero?</p>
+                    <p>Esto reinicia los contadores de ingresos, negocios, contactos y visitas desde hoy. Los perfiles de usuarios registrados NO se eliminan.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetStats(false)}
+                      className="min-h-[36px] px-3 rounded-xl border border-red-300 dark:border-red-700 text-xs font-bold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const iso = new Date().toISOString();
+                        setStatsResetAt(iso);
+                        try {
+                          localStorage.setItem('vv_stats_reset_at_v1', iso);
+                        } catch {
+                          // ignore
+                        }
+                        setConfirmResetStats(false);
+                        notify('Cifras reiniciadas en cero desde ahora. Perfiles intactos.');
+                      }}
+                      className="min-h-[36px] px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Sí, reiniciar cifras
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {statsResetAt && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300">
+                  <span>
+                    Contadores contando desde el último reinicio: {new Date(statsResetAt).toLocaleString('es-CO')} (perfiles registrados intactos).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatsResetAt(null);
+                      try {
+                        localStorage.removeItem('vv_stats_reset_at_v1');
+                      } catch {
+                        // ignore
+                      }
+                      notify('Mostrando historial completo nuevamente.');
+                    }}
+                    className="font-bold text-[#16b84e] hover:underline cursor-pointer"
+                  >
+                    Ver historial completo
+                  </button>
+                </div>
+              )}
+
+              {/* Financial + Operational KPI Cards (All 6 clickable!) */}
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setStatsDetailModal('revenue')}
+                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-[#16b84e] p-4 space-y-1 cursor-pointer transition-colors"
+                >
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                    <DollarSign className="w-4 h-4 text-[#16b84e]" />
+                    <span>Ingresos confirmados (ver)</span>
+                  </p>
+                  <p className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums text-[#16b84e]">
+                    {formatCOP(statsSummary.completedRevenueAll)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    +{formatCOP(statsSummary.periodRevenue)} en periodo · Toca para ver quién pagó
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStatsDetailModal('contacts')}
+                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-[#16b84e] p-4 space-y-1 cursor-pointer transition-colors"
+                >
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                    <PhoneCall className="w-4 h-4 text-[#16b84e]" />
+                    <span>Contactos y llamadas (ver)</span>
+                  </p>
+                  <p className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums">
+                    {statsSummary.totalContacts}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    +{statsSummary.periodContacts} en periodo · Toca para ver detalle
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStatsDetailModal('deals')}
+                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-[#ef3340] p-4 space-y-1 cursor-pointer transition-colors"
+                >
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4 text-[#ef3340]" />
+                    <span>Transacciones / negocios (ver)</span>
+                  </p>
+                  <p className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums">
+                    {statsSummary.totalBusinessDeals}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    +{statsSummary.periodBusinessDeals} nuevas · Toca para abrir lista
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStatsDetailModal('profiles')}
+                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-[#16b84e] p-4 space-y-1 cursor-pointer transition-colors"
+                >
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#16b84e]" />
+                    <span>Perfiles registrados (ver correos)</span>
+                  </p>
+                  <p className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums">
+                    {statsSummary.totalUsers}
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#16b84e] tabular-nums">
+                    +{statsSummary.newUsersInPeriod} nuevos · {statsSummary.suspendedUsers} bloqueados
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStatsDetailModal('visitors')}
+                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-sky-200 dark:border-sky-800/70 hover:border-[#16b84e] p-4 space-y-1 cursor-pointer transition-colors"
+                >
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                    <Activity className="w-4 h-4 text-sky-500" />
+                    <span>Visitantes únicos (ver nombres)</span>
+                  </p>
+                  <p className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums text-sky-600 dark:text-sky-400">
+                    {audienceStats.uniqueVisitsCount}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    {statsSummary.periodEventsCount} eventos · Toca para ver día y hora
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStatsDetailModal('posts')}
+                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-red-400 p-4 space-y-1 cursor-pointer transition-colors"
+                >
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                    <Megaphone className="w-4 h-4 text-red-500" />
+                    <span>Publicaciones (ver todas)</span>
+                  </p>
+                  <p className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums text-[#16b84e]">
+                    {statsSummary.totalPosts}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    +{statsSummary.newPostsInPeriod} en periodo · Toca para ver lista
+                  </p>
+                </button>
+              </div>
+
+              {/* Total de registros independientes por módulo */}
+              {moduleBreakdown.length > 0 && (
+                <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-emerald-200 dark:border-emerald-900/60 p-5 space-y-4 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
+                        Registros por módulo (suma total)
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Conteo independiente de publicaciones, fotos y chats diarios de hoy en cada botón.
+                      </p>
+                    </div>
+                    <div className="px-4 py-2 rounded-2xl bg-[#16b84e] text-white text-right shrink-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">
+                        Total general
+                      </p>
+                      <p className="font-display text-2xl font-extrabold leading-none tabular-nums">
+                        {totalAllModuleRecords}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                    {moduleBreakdown.map((item) => (
+                      <div
+                        key={item.screen}
+                        className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 px-3 py-2.5 flex flex-col justify-between gap-1"
+                      >
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 leading-tight truncate">
+                          {item.label}
+                        </span>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="font-display text-lg font-extrabold text-slate-900 dark:text-white tabular-nums">
+                            {item.count}
+                          </span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {item.unit}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Audience & Demographics */}
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
+                  Audiencia: observadores, género y rangos de edad
+                </h2>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3">
+                    <p className="text-[11px] text-slate-500">Observadores (invitados)</p>
+                    <p className="font-display text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      {audienceStats.observerVisits}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-800/60 p-3">
+                    <p className="text-[11px] text-rose-700 dark:text-rose-300">Mujeres</p>
+                    <p className="font-display text-xl font-extrabold tabular-nums text-rose-600 dark:text-rose-400">
+                      {audienceStats.women}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-800/60 p-3">
+                    <p className="text-[11px] text-sky-700 dark:text-sky-300">Hombres</p>
+                    <p className="font-display text-xl font-extrabold tabular-nums text-sky-600 dark:text-sky-400">
+                      {audienceStats.men}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3">
+                    <p className="text-[11px] text-slate-500">Otro / sin dato</p>
+                    <p className="font-display text-xl font-extrabold tabular-nums">
+                      {audienceStats.otherGender}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  {Object.entries(audienceStats.ageBuckets).map(([range, count]) => (
+                    <div
+                      key={range}
+                      className="rounded-xl bg-emerald-50/50 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-800/50 px-3 py-2 text-center"
+                    >
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{range}</p>
+                      <p className="font-display font-extrabold text-base text-[#16b84e] tabular-nums">
+                        {count}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Unified KPI Detail Modal */}
+              {(statsDetailModal || showUniqueVisitorsModal) && (
+                <div
+                  className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+                  role="dialog"
+                  aria-modal="true"
+                  onClick={() => {
+                    setStatsDetailModal(null);
+                    setShowUniqueVisitorsModal(false);
+                  }}
+                >
+                  <div
+                    className="w-full max-w-2xl max-h-[82vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-2xl vv-pop-in"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                      <h3 className="font-display font-extrabold text-base">
+                        {statsDetailModal === 'profiles' && `Perfiles registrados (${profiles.length}) · Nombres y correos`}
+                        {statsDetailModal === 'posts' && `Publicaciones (${statsSummary.activePostsList.length})`}
+                        {statsDetailModal === 'deals' && `Transacciones y negocios (${statsSummary.businessDealsList.length})`}
+                        {statsDetailModal === 'revenue' && `Ingresos confirmados (${statsSummary.confirmedDealsList.length})`}
+                        {statsDetailModal === 'contacts' && `Contactos, llamadas y mensajes (${statsSummary.totalContacts})`}
+                        {(statsDetailModal === 'visitors' || (!statsDetailModal && showUniqueVisitorsModal)) &&
+                          `Visitantes únicos (${audienceStats.uniqueVisitsCount}) · Nombres, día y hora`}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStatsDetailModal(null);
+                          setShowUniqueVisitorsModal(false);
+                        }}
+                        className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {statsDetailModal === 'profiles' && (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                        {profiles.length === 0 ? (
+                          <p className="py-4 text-center text-slate-500">Aún no hay perfiles registrados.</p>
+                        ) : (
+                          profiles.map((u) => (
+                            <div key={u.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 dark:text-white truncate">{u.display_name}</p>
+                                <p className="text-slate-500 truncate">
+                                  {userEmailMap.get(u.id) || 'Correo protegido / no sincronizado'} · {u.zone || 'La Cruz'}
+                                </p>
+                              </div>
+                              <span className="text-[11px] text-slate-400 tabular-nums">
+                                {u.created_at
+                                  ? new Date(u.created_at).toLocaleDateString('es-CO')
+                                  : '—'}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {(statsDetailModal === 'visitors' || (!statsDetailModal && showUniqueVisitorsModal)) && (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                        {audienceStats.visitLog.length === 0 ? (
+                          <p className="py-4 text-center text-slate-500">Aún no hay registros de ingreso único.</p>
+                        ) : (
+                          audienceStats.visitLog.map((v) => (
+                            <div key={v.id} className="py-2.5 flex items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                {v.actor_id
+                                  ? userNameMap.get(v.actor_id) || `Usuario (${v.actor_id.slice(0, 8)})`
+                                  : 'Observador / invitado'}
+                              </span>
+                              <span className="text-slate-500 tabular-nums shrink-0">
+                                {new Date(v.created_at).toLocaleString('es-CO', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {statsDetailModal === 'posts' && (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                        {statsSummary.activePostsList.length === 0 ? (
+                          <p className="py-4 text-center text-slate-500">Sin publicaciones en este periodo.</p>
+                        ) : (
+                          statsSummary.activePostsList.slice(0, 120).map((p) => (
+                            <div key={p.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 dark:text-white truncate">{p.title}</p>
+                                <p className="text-slate-500 truncate">
+                                  {CATEGORY_LABELS[p.category] || p.category} · {userNameMap.get(p.owner_id || '') || 'Vecino'} · {p.zone}
+                                </p>
+                              </div>
+                              <span className="text-[11px] text-slate-400 tabular-nums">
+                                {new Date(p.created_at).toLocaleDateString('es-CO')}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {statsDetailModal === 'deals' && (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                        {statsSummary.businessDealsList.length === 0 ? (
+                          <p className="py-4 text-center text-slate-500">Sin transacciones registradas en este periodo.</p>
+                        ) : (
+                          statsSummary.businessDealsList.map((d) => (
+                            <div key={d.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 dark:text-white truncate">
+                                  {d.notes || CATEGORY_LABELS[d.category || ''] || 'Transacción'}
+                                </p>
+                                <p className="text-slate-500 truncate">
+                                  {userNameMap.get(d.buyer_id || '') || 'Comprador'} ↔ {userNameMap.get(d.seller_id || '') || 'Vendedor'} · Estado: {d.status}
+                                </p>
+                              </div>
+                              <span className="font-extrabold text-[#16b84e] tabular-nums">
+                                {formatCOP(Number(d.agreed_value) || 0)}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {statsDetailModal === 'revenue' && (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                        {statsSummary.confirmedDealsList.length === 0 ? (
+                          <p className="py-4 text-center text-slate-500">Aún no hay ingresos confirmados en este periodo.</p>
+                        ) : (
+                          statsSummary.confirmedDealsList.map((d) => (
+                            <div key={d.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 dark:text-white truncate">
+                                  {userNameMap.get(d.buyer_id || '') || 'Cliente registrado'} → {userNameMap.get(d.seller_id || '') || 'Vendedor'}
+                                </p>
+                                <p className="text-slate-500 truncate">
+                                  {d.notes || 'Ingreso confirmado'} · {new Date(d.created_at).toLocaleString('es-CO')}
+                                </p>
+                              </div>
+                              <span className="font-extrabold text-[#16b84e] tabular-nums">
+                                {formatCOP(Number(d.agreed_value) || 0)}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {statsDetailModal === 'contacts' && (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                        {statsSummary.contactEventsList.length === 0 && statsSummary.messageDealsList.length === 0 ? (
+                          <p className="py-4 text-center text-slate-500">Sin contactos o llamadas en este periodo.</p>
+                        ) : (
+                          <>
+                            {statsSummary.contactEventsList.slice(0, 80).map((e) => (
+                              <div key={e.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                  {e.event_type === 'contact_phone' ? 'Llamada' : 'WhatsApp'} ·{' '}
+                                  {e.actor_id ? userNameMap.get(e.actor_id) || `Usuario (${e.actor_id.slice(0, 8)})` : 'Invitado'}
+                                </span>
+                                <span className="text-slate-500 tabular-nums">
+                                  {new Date(e.created_at).toLocaleString('es-CO')}
+                                </span>
+                              </div>
+                            ))}
+                            {statsSummary.messageDealsList.slice(0, 60).map((m) => (
+                              <div key={m.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                  Mensaje privado · {userNameMap.get(m.buyer_id || '') || 'Usuario'} → {userNameMap.get(m.seller_id || '') || 'Destinatario'}
+                                </span>
+                                <span className="text-slate-500 tabular-nums">
+                                  {new Date(m.created_at).toLocaleString('es-CO')}
+                                </span>
+                              </div>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Activity Bar Chart + Top Modules */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="lg:col-span-2 rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display font-bold text-base">
+                        Curva de actividad ({statsRange === 'ano' ? 'últimos 12 meses' : statsRange === 'mes' ? 'últimos 30 días' : statsRange === 'semana' ? 'últimos 7 días' : 'hoy por hora'})
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Visitas, clics de módulos y nuevas publicaciones registradas.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-[#16b84e]" /> Eventos
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-[#ef3340]" /> Anuncios
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="h-48 flex items-end gap-1 sm:gap-1.5 pt-4 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto">
+                    {statsSummary.buckets.map((b, idx) => {
+                      const total = b.events + b.posts;
+                      const heightPct = total === 0 ? 3 : Math.max(8, Math.round((total / statsSummary.maxBucket) * 100));
+                      const postsPct = total === 0 ? 0 : Math.round((b.posts / total) * 100);
+                      return (
+                        <div
+                          key={`${b.label}-${idx}`}
+                          title={`${b.label}: ${b.events} eventos, ${b.posts} anuncios`}
+                          className="flex-1 min-w-[14px] h-full flex flex-col items-center justify-end gap-1 group"
+                        >
+                          <span className="text-[10px] font-bold text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                            {total}
+                          </span>
+                          <div
+                            style={{ height: `${heightPct}%` }}
+                            className="w-full max-w-[26px] rounded-t-md bg-[#16b84e] overflow-hidden flex flex-col justify-start transition-all"
+                          >
+                            {postsPct > 0 && (
+                              <div
+                                style={{ height: `${postsPct}%` }}
+                                className="w-full bg-[#ef3340]"
+                              />
+                            )}
+                          </div>
+                          <span className="text-[9px] text-slate-500 dark:text-slate-400 tabular-nums truncate max-w-full">
+                            {b.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Top Modules Breakdown */}
+                <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                  <h2 className="font-display font-bold text-base">Módulos con más movimiento</h2>
+                  {statsSummary.topModules.length === 0 ? (
+                    <p className="text-xs text-slate-500">Aún no hay actividad categorizada.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {statsSummary.topModules.map((m) => (
+                        <div key={m.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                              {m.label}
+                            </span>
+                            <span className="font-bold text-[#16b84e] tabular-nums">{m.count}</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              style={{
+                                width: `${Math.max(8, Math.round((m.count / statsSummary.maxModuleCount) * 100))}%`,
+                              }}
+                              className="h-full rounded-full bg-[#16b84e]"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Rankings & Award Readiness (Mototaxis + Comercios/Vendedores) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display font-bold text-base flex items-center gap-2">
+                      <Trophy className="w-4 h-4 text-red-500" />
+                      <span>Ranking Mototaxis (meta {DRIVER_AWARD_GOAL} carreras)</span>
+                    </h2>
+                    <span className="text-xs font-bold text-slate-500 tabular-nums">
+                      {adminDriverRanking.filter((d) => d.awardReady).length} listos
+                    </span>
+                  </div>
+                  {adminDriverRanking.length === 0 ? (
+                    <p className="text-xs text-slate-500">Aún no hay mototaxistas registrados.</p>
+                  ) : (
+                    <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                      {adminDriverRanking.slice(0, 10).map((d, i) => (
+                        <div key={d.id} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              #{i + 1} {d.name}
+                              {d.plate ? ` · ${d.plate}` : ''}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums font-bold">
+                              {d.awardReady && (
+                                <span className="px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 text-[10px] inline-flex items-center gap-1">
+                                  <Award className="w-3 h-3" /> Premiar
+                                </span>
+                              )}
+                              <span className="text-[#16b84e]">{d.rides} carr.</span>
+                              <span className="text-slate-500">({d.pct}%)</span>
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              style={{ width: `${d.pct}%` }}
+                              className={`h-full rounded-full ${
+                                d.awardReady ? 'bg-red-400' : 'bg-[#16b84e]'
+                              }`}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display font-bold text-base flex items-center gap-2">
+                      <Trophy className="w-4 h-4 text-red-500" />
+                      <span>Ranking Comercios y Ventas (meta {STORE_AWARD_GOAL})</span>
+                    </h2>
+                    <span className="text-xs font-bold text-slate-500 tabular-nums">
+                      {adminSalesRanking.filter((s) => s.awardReady).length} listos
+                    </span>
+                  </div>
+                  {adminSalesRanking.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      Aún no hay ventas ni comercios en el ranking.
+                    </p>
+                  ) : (
+                    <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                      {adminSalesRanking.slice(0, 10).map((s, i) => (
+                        <div key={s.key} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              #{i + 1} {s.name}{' '}
+                              <span className="text-slate-400 font-normal">({s.typeLabel})</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums font-bold">
+                              {s.awardReady && (
+                                <span className="px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 text-[10px] inline-flex items-center gap-1">
+                                  <Award className="w-3 h-3" /> Premiar
+                                </span>
+                              )}
+                              <span className="text-[#16b84e]">{s.salesCount} v.</span>
+                              {s.salesTotal > 0 && (
+                                <span className="text-slate-600 dark:text-slate-300">
+                                  {formatCOP(s.salesTotal)}
+                                </span>
+                              )}
+                              <span className="text-slate-500">({s.pct}%)</span>
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              style={{ width: `${s.pct}%` }}
+                              className={`h-full rounded-full ${
+                                s.awardReady ? 'bg-red-400' : 'bg-[#16b84e]'
+                              }`}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Recent Live App Events */}
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                <h2 className="font-display font-bold text-base">Últimos eventos en vivo (app_events)</h2>
+                {events.length === 0 ? (
+                  <p className="text-xs text-slate-500">Sin eventos recientes registrados.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
+                    {events.slice(0, 20).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e] font-bold">
+                            {ev.event_type}
+                          </span>
+                          <span className="text-slate-600 dark:text-slate-300 truncate">
+                            {ev.entity_type || 'general'} {ev.entity_id ? `· ${ev.entity_id}` : ''}
+                          </span>
+                        </div>
+                        <span className="text-slate-400 tabular-nums">
+                          {new Date(ev.created_at).toLocaleString('es-CO')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 2. POSTS, DATES, AUCTIONS & PAWN CONTROL */}
+          {tab === 'posts' && (
+            <div className="space-y-4">
+              {/* Pawn Days & Direct Publish Action Bar */}
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                      <Landmark className="w-4 h-4 text-[#16b84e]" />
+                      <span>Días de empeño, subastas y carga directa</span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Activa o pausa el servicio de empeño, habilita días de atención o sube anuncios y fechas al calendario.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPawnServiceEnabled((v) => !v)}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                        pawnServiceEnabled
+                          ? 'bg-[#16b84e] text-white'
+                          : 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300'
+                      }`}
+                    >
+                      {pawnServiceEnabled ? 'empeños activos' : 'empeños pausados'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowDirectPublish((v) => !v)}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>subir anuncio / fecha</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Toggle Active Pawn Days */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 mr-1">
+                    Días de empeño:
+                  </span>
+                  {WEEKDAYS.map((day) => {
+                    const active = pawnActiveDays.includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => togglePawnDay(day)}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#16b84e] text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => saveGlobalSettings()}
+                    disabled={savingSettings}
+                    className="ml-auto min-h-[32px] px-3 py-1 rounded-lg border border-[#16b84e] text-[#16b84e] hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-xs font-bold cursor-pointer"
+                  >
+                    {savingSettings ? 'guardando...' : 'guardar días de empeño'}
+                  </button>
+                </div>
+
+                {/* Direct Publish Form (Announcements, Dates, Auctions, Pawn, Products) */}
+                {showDirectPublish && (
+                  <form
+                    onSubmit={handleDirectPublish}
+                    className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3"
+                  >
+                    <p className="text-xs font-bold text-[#16b84e] flex items-center gap-1.5">
+                      <CalendarDays className="w-4 h-4" />
+                      <span>Publicación directa aprobada (sale al aire y en el Calendario de inmediato)</span>
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <select
+                        value={newPostCategory}
+                        onChange={(e) => setNewPostCategory(e.target.value)}
+                        className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      >
+                        <option value="anuncios">Anuncio oficial / portada</option>
+                        <option value="eventos">Evento / fecha de calendario</option>
+                        <option value="subastas">Subasta</option>
+                        <option value="empenos">Empeño</option>
+                        <option value="compra_venta">Producto / Compra y venta</option>
+                        <option value="directorio">Tienda en Directorio</option>
+                        <option value="empleo">Empleo</option>
+                        <option value="foro">Aviso en Foro</option>
+                      </select>
+                      <select
+                        value={newPostZone}
+                        onChange={(e) => setNewPostZone(e.target.value)}
+                        className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      >
+                        {LA_CRUZ_ZONES.map((z) => (
+                          <option key={z} value={z}>
+                            {z}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={newPostPrice}
+                        onChange={(e) => setNewPostPrice(e.target.value)}
+                        placeholder="Precio COP (opcional)"
+                        className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={newPostTitle}
+                      onChange={(e) => setNewPostTitle(e.target.value)}
+                      placeholder="Título del anuncio, evento o fecha"
+                      className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                    <textarea
+                      required
+                      rows={2}
+                      value={newPostDesc}
+                      onChange={(e) => setNewPostDesc(e.target.value)}
+                      placeholder="Descripción completa..."
+                      className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="date"
+                        value={newPostDate}
+                        onChange={(e) => setNewPostDate(e.target.value)}
+                        className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <input
+                        type="time"
+                        value={newPostTime}
+                        onChange={(e) => setNewPostTime(e.target.value)}
+                        className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="url"
+                          value={newPostImageUrl}
+                          onChange={(e) => setNewPostImageUrl(e.target.value)}
+                          placeholder="URL foto / GIF / video"
+                          className="flex-1 min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        />
+                        <label className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-[#16b84e] inline-flex items-center gap-1 cursor-pointer shrink-0">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{uploadingDirectMedia ? '...' : 'subir'}</span>
+                          <input
+                            type="file"
+                            accept="image/*,.gif,video/*"
+                            className="hidden"
+                            disabled={uploadingDirectMedia}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (file) {
+                                handleUploadAdminMedia(file, setNewPostImageUrl, setUploadingDirectMedia);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowDirectPublish(false)}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
+                      >
+                        cerrar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={publishingDirect}
+                        className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer"
+                      >
+                        {publishingDirect ? 'publicando...' : 'publicar ahora'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#16b84e] shrink-0 mt-0.5" />
+                <span>
+                  <b>Publicación libre para anuncios y artículos:</b> los anuncios, empleos, transporte, empeños, directorio y comentarios salen en vivo automáticamente sin pedir tu aprobación. <b>Solo las Subastas</b> esperan tu revisión: define la <b>fecha</b> y el <b>horario</b> de cada artículo (sábados y domingos) y presiona <b>comenzar</b> para arrancar su reloj de 1 hora. Puedes editar o eliminar cualquier publicación aquí.
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {(['all', 'pending', 'published', 'paused', 'rejected'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setPostFilter(st)}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        postFilter === st
+                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {st === 'all' ? 'todos' : (STATUS_LABELS[st] || st).toLowerCase()}
+                    </button>
+                  ))}
+                  {(['all', 'subastas', 'empenos', 'eventos', 'mototaxi'] as const).map((cat) => (
+                    <button
+                      key={`cat-${cat}`}
+                      type="button"
+                      onClick={() => setPostCategoryFilter(cat)}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        postCategoryFilter === cat
+                          ? 'bg-[#16b84e] text-white'
+                          : 'bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {cat === 'all' ? 'todas cat.' : cat}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={postQuery}
+                    onChange={(e) => setPostQuery(e.target.value)}
+                    placeholder="Buscar anuncio o zona..."
+                    className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                </div>
+              </div>
+
+              {visiblePosts.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+                  No hay publicaciones con este filtro.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {visiblePosts.map((p) => {
+                    const isEditing = editingPostId === p.id;
+                    const isAuction = p.category === 'subastas';
+                    const auctionDraft = isAuction ? getAuctionDraft(p) : null;
+                    const auctionRunning =
+                      isAuction &&
+                      p.meta.auctionEnd &&
+                      new Date(p.meta.auctionEnd).getTime() > Date.now() &&
+                      p.status === 'published';
+
+                    return (
+                      <div
+                        key={p.id}
+                        className={`rounded-2xl bg-white dark:bg-[#161f27] border p-4 space-y-3 ${
+                          isAuction && p.status === 'pending'
+                            ? 'border-red-300 dark:border-red-700'
+                            : 'border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="space-y-1 min-w-0">
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {CATEGORY_LABELS[p.category] || p.category} · {p.zone} ·{' '}
+                              <b>{STATUS_LABELS[p.status] || p.status}</b>
+                              {auctionRunning && (
+                                <span className="ml-2 px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-[#16b84e] font-bold">
+                                  En vivo hasta {new Date(p.meta.auctionEnd!).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              )}
+                            </p>
+                            <h3 className="font-display font-bold text-base truncate">{p.title}</h3>
+                            <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
+                              {p.cleanDescription}
+                            </p>
+                            <p className="text-xs font-semibold text-[#16b84e] tabular-nums">
+                              {formatCOP(p.price)} {p.contact ? `· Tel: ${p.contact}` : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {isAuction && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => activateAuctionOneHour(p)}
+                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                                >
+                                  <Clock className="w-3.5 h-3.5" />
+                                  <span>comenzar (1 hora)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => closeAuctionNow(p)}
+                                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                  <span>cerrar subasta</span>
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => updatePostStatus(p.id, 'paused')}
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Pause className="w-3.5 h-3.5" />
+                              <span>pausar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => (isEditing ? setEditingPostId(null) : startEditPost(p))}
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>editar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deletePost(p.id)}
+                              aria-label="Eliminar publicación o artículo"
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>eliminar</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {isAuction && auctionDraft && (
+                          <div className="pt-3 border-t border-red-200/70 dark:border-red-800/50 grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                                Fecha de subasta (sáb/dom)
+                              </label>
+                              <input
+                                type="date"
+                                value={auctionDraft.date}
+                                onChange={(e) => setAuctionDraftField(p, 'date', e.target.value)}
+                                className="w-full min-h-[36px] px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                                Horario asignado al artículo
+                              </label>
+                              <input
+                                type="text"
+                                value={auctionDraft.schedule}
+                                onChange={(e) => setAuctionDraftField(p, 'schedule', e.target.value)}
+                                placeholder="Ej: Sábado 2:00 PM - 3:00 PM"
+                                className="w-full min-h-[36px] px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => saveAuctionSchedule(p)}
+                              className="min-h-[36px] px-3 py-1.5 rounded-xl border border-red-400 dark:border-red-700 bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-200 text-xs font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              guardar fecha y horario
+                            </button>
+                          </div>
+                        )}
+
+                        {isEditing && (
+                          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                            <input
+                              type="text"
+                              value={editPostTitle}
+                              onChange={(e) => setEditPostTitle(e.target.value)}
+                              placeholder="Título"
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:col-span-2"
+                            />
+                            <input
+                              type="text"
+                              value={editPostPrice}
+                              onChange={(e) => setEditPostPrice(e.target.value)}
+                              placeholder="Precio COP"
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                            <select
+                              value={editPostCategory}
+                              onChange={(e) => setEditPostCategory(e.target.value)}
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            >
+                              {Object.entries(CATEGORY_LABELS).map(([k, lbl]) => (
+                                <option key={k} value={k}>
+                                  {lbl}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={editPostZone}
+                              onChange={(e) => setEditPostZone(e.target.value)}
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:col-span-2"
+                            >
+                              {LA_CRUZ_ZONES.map((z) => (
+                                <option key={z} value={z}>
+                                  {z}
+                                </option>
+                              ))}
+                            </select>
+                            <div className="sm:col-span-2 flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingPostId(null)}
+                                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                              >
+                                cancelar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => saveEditPost(p.id)}
+                                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer"
+                              >
+                                guardar cambios
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 3. USERS MANAGEMENT, PASSWORD RESET & ACCOUNT REMOVAL */}
+          {tab === 'users' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs text-slate-500">
+                    Todos los perfiles registrados en la app: bloquea, suspende con motivo, edita o elimina cuentas y todo su contenido.
+                  </p>
+                  {deletedProfileCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDeletedProfiles((v) => !v)}
+                      className="min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                    >
+                      {showDeletedProfiles
+                        ? 'ocultar cuentas eliminadas'
+                        : `ver cuentas eliminadas (${deletedProfileCount})`}
+                    </button>
+                  )}
+                </div>
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={userQuery}
+                    onChange={(e) => setUserQuery(e.target.value)}
+                    placeholder="Buscar por nombre, correo, cédula, tel..."
+                    className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                </div>
+              </div>
+
+              <form
+                onSubmit={restoreProfileById}
+                className="rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60 p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+              >
+                <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5 shrink-0">
+                  <RotateCcw className="w-3.5 h-3.5 text-[#16b84e]" />
+                  <span>Restaurar cuenta por ID:</span>
+                </span>
+                <input
+                  type="text"
+                  value={restoreUserId}
+                  onChange={(e) => setRestoreUserId(e.target.value)}
+                  placeholder="UUID del usuario"
+                  className="flex-1 min-h-[36px] px-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
+                />
+                <input
+                  type="text"
+                  value={restoreUserName}
+                  onChange={(e) => setRestoreUserName(e.target.value)}
+                  placeholder="Nombre para restaurar"
+                  className="sm:w-44 min-h-[36px] px-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="min-h-[36px] px-3.5 py-1 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer shrink-0"
+                >
+                  restaurar perfil
+                </button>
+              </form>
+
+              {visibleUsers.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+                  No se encontraron usuarios registrados.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {visibleUsers.map((u) => {
+                    const susp = suspensionMap.get(u.id);
+                    const isSuspended = Boolean(susp?.suspended);
+                    const postCount = userPostCounts.get(u.id) || 0;
+                    const syncedEmail = userEmailMap.get(u.id) || '';
+                    const isEditing = editingUserId === u.id;
+                    const isSuspending = suspendTargetId === u.id;
+                    const isPasswordHelp = passwordHelpUserId === u.id;
+                    const isDeleteConfirm = deleteUserConfirmId === u.id;
+
+                    return (
+                      <div
+                        key={u.id}
+                        className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-11 h-11 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e] font-bold flex items-center justify-center shrink-0">
+                              {(u.display_name || 'U').slice(0, 1).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <h3 className="font-display font-bold text-sm truncate">
+                                  {u.display_name}
+                                </h3>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                    isSuspended
+                                      ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                                      : 'bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e]'
+                                  }`}
+                                >
+                                  {isSuspended ? 'Bloqueado / Suspendido' : 'Activo'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-500 truncate">
+                                {syncedEmail ? `${syncedEmail} · ` : ''}
+                                {u.zone || 'La Cruz'} · Tel: {u.phone || 'Sin teléfono'}
+                                {u.cedula ? ` · C.C. ${u.cedula}` : ''} · {postCount} anuncios
+                              </p>
+                              <p className="text-[10px] font-mono text-slate-400 truncate">
+                                ID: {u.id}{u.address ? ` · Dir: ${u.address}` : ''}
+                              </p>
+                              {isSuspended && susp?.reason && (
+                                <p className="text-[11px] text-red-600 dark:text-red-400">
+                                  Motivo: {susp.reason}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => repairOrRestoreUser(u)}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[#16b84e] text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>reparar</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => (isEditing ? setEditingUserId(null) : startEditUser(u))}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>editar</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isPasswordHelp) {
+                                  setPasswordHelpUserId(null);
+                                } else {
+                                  setPasswordHelpUserId(u.id);
+                                  setPasswordHelpEmail(syncedEmail);
+                                }
+                              }}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800/60 text-[#16b84e] text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                              <span>clave</span>
+                            </button>
+
+                            {u.id !== currentUserId && (
+                              <>
+                                {isSuspended ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleUserSuspension(u.id, false, 'Activado por Gestor Total')}
+                                    className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                  >
+                                    <UserCheck className="w-3.5 h-3.5" />
+                                    <span>activar</span>
+                                  </button>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        toggleUserSuspension(u.id, true, 'Cuenta bloqueada por Gestor Total')
+                                      }
+                                      className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                    >
+                                      <UserX className="w-3.5 h-3.5" />
+                                      <span>bloquear</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSuspendTargetId(isSuspending ? null : u.id)
+                                      }
+                                      className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-red-100 dark:bg-red-950/40 text-red-800 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                    >
+                                      <Pause className="w-3.5 h-3.5" />
+                                      <span>suspender</span>
+                                    </button>
+                                  </>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteUserConfirmId(isDeleteConfirm ? null : u.id)
+                                  }
+                                  aria-label="Eliminar perfil"
+                                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>eliminar</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {isEditing && (
+                          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                            <input
+                              type="text"
+                              value={editUserName}
+                              onChange={(e) => setEditUserName(e.target.value)}
+                              placeholder="Nombre visible"
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={editUserPhone}
+                              onChange={(e) => setEditUserPhone(e.target.value)}
+                              placeholder="Teléfono"
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={editUserZone}
+                              onChange={(e) => setEditUserZone(e.target.value)}
+                              placeholder="Zona / vereda"
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => saveEditUser(u.id)}
+                              className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer"
+                            >
+                              guardar usuario
+                            </button>
+                          </div>
+                        )}
+
+                        {isPasswordHelp && (
+                          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                              Por privacidad, ninguna contraseña se muestra en texto. Envía un enlace seguro al correo del usuario para que defina una nueva clave:
+                            </p>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="email"
+                                value={passwordHelpEmail}
+                                onChange={(e) => setPasswordHelpEmail(e.target.value)}
+                                placeholder="Correo electrónico del usuario"
+                                className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => sendUserPasswordReset(passwordHelpEmail)}
+                                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <Mail className="w-3.5 h-3.5" />
+                                <span>enviar enlace de nueva clave</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {isSuspending && (
+                          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={suspendReason}
+                              onChange={(e) => setSuspendReason(e.target.value)}
+                              placeholder="Motivo del bloqueo..."
+                              className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => toggleUserSuspension(u.id, true, suspendReason)}
+                              className="min-h-[38px] px-4 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              confirmar bloqueo
+                            </button>
+                          </div>
+                        )}
+
+                        {isDeleteConfirm && (
+                          <div className="pt-3 border-t border-red-200 dark:border-red-900/50 flex flex-wrap items-center justify-between gap-2 text-xs text-red-700 dark:text-red-300">
+                            <span>
+                              ¿Eliminar perfil y publicaciones de <b>{u.display_name}</b> para que vuelva a registrarse?
+                            </span>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setDeleteUserConfirmId(null)}
+                                className="min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+                              >
+                                cancelar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeUserProfile(u.id)}
+                                className="min-h-[34px] px-3 rounded-lg bg-red-600 text-white font-bold cursor-pointer"
+                              >
+                                sí, eliminar perfil
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 4. MODULES ORDER, VISIBILITY & BUTTONS ("MOVER TODO") */}
+          {tab === 'modules' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* Reorder & Show/Hide Modules */}
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display font-bold text-base flex items-center gap-2">
+                      <LayoutGrid className="w-4 h-4 text-[#16b84e]" />
+                      <span>Mover y activar módulos del inicio</span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Cambia el orden con las flechas o oculta módulos temporalmente.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModuleOrder(DEFAULT_MODULE_IDS);
+                      setDisabledModules([]);
+                    }}
+                    className="text-xs font-bold text-[#16b84e] hover:underline cursor-pointer"
+                  >
+                    restablecer
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+                  {moduleOrder.map((modId, index) => {
+                    const info = ALL_HOME_MODULES.find((m) => m.id === modId);
+                    if (!info) return null;
+                    const isHidden = disabledModules.includes(modId);
+
+                    return (
+                      <div
+                        key={modId}
+                        className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                          isHidden
+                            ? 'bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-65'
+                            : 'bg-white dark:bg-[#111920] border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {info.label}
+                          </p>
+                          <p className="text-[10px] text-slate-500">{info.group}</p>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => moveModule(index, -1)}
+                            disabled={index === 0}
+                            aria-label={`Subir ${info.label}`}
+                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveModule(index, 1)}
+                            disabled={index === moduleOrder.length - 1}
+                            aria-label={`Bajar ${info.label}`}
+                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleModuleVisibility(modId)}
+                            className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                              isHidden
+                                ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                : 'bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e]'
+                            }`}
+                          >
+                            {isHidden ? (
+                              <>
+                                <EyeOff className="w-3.5 h-3.5" />
+                                <span>oculto</span>
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>visible</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Buttons, Labels & Notice Banner */}
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                <h2 className="font-display font-bold text-base flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-[#16b84e]" />
+                  <span>Botones, textos y aviso global</span>
+                </h2>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                    Formato de letras en todos los botones
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'lowercase' as const, label: 'minúsculas' },
+                      { id: 'normal' as const, label: 'Normal' },
+                      { id: 'uppercase' as const, label: 'MAYÚSCULAS' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setButtonCase(opt.id)}
+                        className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                          buttonCase === opt.id
+                            ? 'bg-[#16b84e] text-white border-[#16b84e]'
+                            : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Botón portada
+                    </label>
+                    <input
+                      type="text"
+                      value={ctaStartLabel}
+                      onChange={(e) => setCtaStartLabel(e.target.value)}
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Botón comprar
+                    </label>
+                    <input
+                      type="text"
+                      value={ctaBuyLabel}
+                      onChange={(e) => setCtaBuyLabel(e.target.value)}
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Botón vender
+                    </label>
+                    <input
+                      type="text"
+                      value={ctaSellLabel}
+                      onChange={(e) => setCtaSellLabel(e.target.value)}
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    Aviso destacado del administrador en Inicio (opcional)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={adminNoticeBanner}
+                    onChange={(e) => setAdminNoticeBanner(e.target.value)}
+                    placeholder="Ej: Hoy jornada especial de subastas ganaderas desde las 2:00 PM..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => saveGlobalSettings()}
+                  disabled={savingSettings}
+                  className="w-full min-h-[46px] px-6 py-2.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-bold text-sm cursor-pointer"
+                >
+                  {savingSettings ? 'guardando cambios...' : 'guardar módulos y botones'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 5. COMMENTS MODERATION */}
+          {tab === 'comments' && (
+            <div className="space-y-3">
+              {comments.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+                  No hay comentarios registrados.
+                </div>
+              ) : (
+                comments.map((c) => {
+                  const parsed = parseStarComment(c.body);
+                  return (
+                    <div
+                      key={c.id}
+                      className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <span>
+                            Estado: <b>{c.status}</b> · {new Date(c.created_at).toLocaleString('es-CO')}
+                          </span>
+                          {parsed.stars !== null && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-bold tabular-nums">
+                              <Star className="w-3 h-3 fill-[#ef3340] text-[#ff5a66]" />
+                              {parsed.stars}/5
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm mt-1">{parsed.text || 'Valoración con estrellas'}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => updateCommentStatus(c.id, 'published')}
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>publicar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateCommentStatus(c.id, 'hidden')}
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>ocultar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteComment(c.id)}
+                          aria-label="Eliminar comentario"
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>eliminar</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+
+              {/* Forum Live LatinChat Moderation */}
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3 mt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                      Foro en Vivo (LatinChat) · Moderación en tiempo real ({forumChatMessages.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Elimina mensajes individuales o limpia la sala en vivo para todos los conectados.
+                    </p>
+                  </div>
+                  {forumChatMessages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearForumChatMessages}
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      limpiar foro chat
+                    </button>
+                  )}
+                </div>
+                {forumChatMessages.length === 0 ? (
+                  <p className="text-xs text-slate-500">No hay mensajes guardados en el Foro Chat.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-64 overflow-y-auto">
+                    {forumChatMessages.slice(-40).reverse().map((fm) => (
+                      <div key={fm.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-800 dark:text-slate-200">
+                            {fm.senderName} {fm.zone ? `· ${fm.zone}` : ''}
+                          </p>
+                          <p className="text-slate-600 dark:text-slate-400 truncate">
+                            {fm.text || '[Imagen adjunta]'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => deleteForumChatMessage(fm.id)}
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          eliminar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Private Chats Moderation */}
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                    Chats Privados entre usuarios ({deals.filter((d) => d.category === 'mensaje').length})
+                  </h3>
+                  {deals.filter((d) => d.category === 'mensaje').length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllPrivateChats}
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      eliminar todos los chats privados
+                    </button>
+                  )}
+                </div>
+                {deals.filter((d) => d.category === 'mensaje').length === 0 ? (
+                  <p className="text-xs text-slate-500">Sin mensajes privados registrados.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-64 overflow-y-auto">
+                    {deals
+                      .filter((d) => d.category === 'mensaje')
+                      .slice(0, 40)
+                      .map((m) => (
+                        <div key={m.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                          <div className="min-w-0">
+                            <p className="font-mono text-[10px] text-slate-400 truncate">
+                              De: {m.buyer_id || '-'} → Para: {m.seller_id || '-'} ·{' '}
+                              {new Date(m.created_at).toLocaleString('es-CO')}
+                            </p>
+                            <p className="text-slate-700 dark:text-slate-200 truncate">{m.notes}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => deletePrivateDeal(m.id)}
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                          >
+                            eliminar chat
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 6. DEALS, ACCOUNTING & MANUAL INCOME ENTRY */}
+          {tab === 'deals' && (
+            <div className="space-y-4">
+              {/* Cumulative lifetime counters independent of deletions */}
+              <div className="rounded-2xl bg-gradient-to-br from-[#0d3b20] to-[#135c31] text-white p-4 space-y-3 border border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#ff5a66]">
+                      Contadores históricos acumulados
+                    </p>
+                    <p className="text-[11px] text-emerald-100/90">
+                      Siguen sumando aunque elimines una publicación, subasta o empeño.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const iso = new Date().toISOString();
+                        setStatsResetAt(iso);
+                        try {
+                          localStorage.setItem('vv_stats_reset_at_v1', iso);
+                        } catch {
+                          // ignore
+                        }
+                        notify('Cifras contables reiniciadas en cero desde ahora. Perfiles y contadores históricos intactos.');
+                      }}
+                      className="min-h-[34px] px-3 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Poner cifras en cero</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteAllDeals(true)}
+                      disabled={businessDealsOnly.length === 0}
+                      className="min-h-[34px] px-3 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Eliminar todos</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-xl bg-white/10 backdrop-blur-sm border border-white/15 p-3 text-center">
+                    <p className="text-[11px] text-emerald-100 font-semibold">Subastas hechas</p>
+                    <p className="font-display text-2xl sm:text-3xl font-black text-[#ff5a66] tabular-nums">
+                      {lifetimeTotals.subastas}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/10 backdrop-blur-sm border border-white/15 p-3 text-center">
+                    <p className="text-[11px] text-emerald-100 font-semibold">Empeños hechos</p>
+                    <p className="font-display text-2xl sm:text-3xl font-black text-white tabular-nums">
+                      {lifetimeTotals.empenos}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/10 backdrop-blur-sm border border-white/15 p-3 text-center">
+                    <p className="text-[11px] text-emerald-100 font-semibold">Ventas cerradas</p>
+                    <p className="font-display text-2xl sm:text-3xl font-black text-[#7df9a8] tabular-nums">
+                      {lifetimeTotals.ventas}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {confirmDeleteAllDeals && (
+                <div className="rounded-2xl bg-red-50 dark:bg-red-950/40 border-2 border-red-400 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-red-900 dark:text-red-100">
+                    <p className="font-extrabold">¿Eliminar todos los {businessDealsOnly.length} registros de ingresos y negocios?</p>
+                    <p>Los mensajes privados, perfiles y contadores históricos acumulados NO se borran.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteAllDeals(false)}
+                      className="min-h-[34px] px-3 rounded-xl border border-red-300 text-xs font-bold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingDeals}
+                      onClick={deleteAllBusinessDeals}
+                      className="min-h-[34px] px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      {deletingDeals ? 'Eliminando...' : 'Sí, eliminar todos'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4">
+                  <p className="text-xs text-slate-500">Ingresos completados / confirmados</p>
+                  <p className="font-display text-2xl font-extrabold text-[#16b84e] tabular-nums">
+                    {formatCOP(statsSummary.completedRevenueAll)}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4">
+                  <p className="text-xs text-slate-500">En negociación / pujas abiertas</p>
+                  <p className="font-display text-2xl font-extrabold tabular-nums">
+                    {formatCOP(statsSummary.pipelineVolumeAll)}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4">
+                  <p className="text-xs text-slate-500">Mensajes privados registrados</p>
+                  <p className="font-display text-2xl font-extrabold tabular-nums">
+                    {statsSummary.totalMessages}
+                  </p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleAddManualDeal}
+                className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 space-y-2.5"
+              >
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  Registrar ingreso o movimiento contable manual
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={manualDealNotes}
+                    onChange={(e) => setManualDealNotes(e.target.value)}
+                    placeholder="Concepto (ej. Comisión subasta, pauta comercial)"
+                    className="sm:col-span-2 min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  <input
+                    type="number"
+                    required
+                    value={manualDealAmount}
+                    onChange={(e) => setManualDealAmount(e.target.value)}
+                    placeholder="Valor COP"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
+                  />
+                  <div className="flex gap-2">
+                    <select
+                      value={manualDealCategory}
+                      onChange={(e) => setManualDealCategory(e.target.value)}
+                      className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    >
+                      <option value="compra_venta">Comercio</option>
+                      <option value="subastas">Subastas</option>
+                      <option value="empenos">Empeños</option>
+                      <option value="anuncios">Pauta</option>
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={savingManualDeal}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      {savingManualDeal ? '...' : 'registrar'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {businessDealsOnly.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+                  No hay negocios u ofertas registradas.
+                </div>
+              ) : (
+                businessDealsOnly.map((d) => (
+                  <div
+                    key={d.id}
+                    className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-slate-500">
+                        {CATEGORY_LABELS[d.category] || d.category} · Estado: <b>{d.status}</b> ·{' '}
+                        {new Date(d.created_at).toLocaleDateString('es-CO')}
+                      </p>
+                      <p className="text-sm mt-1">{d.notes || 'Sin notas'}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <p className="font-display font-bold text-base text-[#16b84e] tabular-nums">
+                        {d.agreed_value ? formatCOP(d.agreed_value) : 'A convenir'}
+                      </p>
+                      <select
+                        value={d.status}
+                        onChange={(e) => updateDealStatus(d.id, e.target.value as DealStatus)}
+                        className="min-h-[36px] px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                      >
+                        <option value="reported">reportado</option>
+                        <option value="confirmed">confirmado</option>
+                        <option value="completed">completado</option>
+                        <option value="disputed">en disputa</option>
+                        <option value="cancelled">cancelado</option>
+                      </select>
+                      {confirmDeleteDealId === d.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => deleteDeal(d.id)}
+                            className="min-h-[34px] px-2.5 rounded-xl bg-red-600 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Sí
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteDealId(null)}
+                            className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-bold cursor-pointer"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteDealId(d.id)}
+                          aria-label="Eliminar registro"
+                          title="Eliminar este registro"
+                          className="min-h-[36px] px-2.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Eliminar</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* 6B. FULL HISTORICAL RECORD (Eventos, domicilios, negocios y acciones) */}
+          {tab === 'history' && (
+            <div className="space-y-4">
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-[#16b84e]" />
+                      <span>Registro histórico de actividad en la app</span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Movimientos ordenados por fecha y hora: negocios, domicilios, reportes y eventos registrados.
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-[#16b84e] tabular-nums">
+                    {events.length + deals.length} registro(s)
+                  </span>
+                </div>
+
+                {events.length === 0 && deals.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-6 text-center">
+                    Todavía no hay registros históricos guardados.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs min-w-[640px]">
+                      <thead className="text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                        <tr>
+                          <th className="py-2 pr-3">Fecha y hora</th>
+                          <th className="py-2 pr-3">Tipo</th>
+                          <th className="py-2 pr-3">Detalle</th>
+                          <th className="py-2">Estado / Valor</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                        {[
+                          ...events.slice(0, 100).map((ev) => ({
+                            id: `ev-${ev.id}`,
+                            ts: ev.created_at,
+                            kind: ev.event_type,
+                            detail: ev.metadata ? JSON.stringify(ev.metadata).slice(0, 120) : ev.entity_type || 'Evento del sistema',
+                            badge: ev.actor_id ? `ID ${ev.actor_id.slice(0, 6)}` : 'Visitante',
+                          })),
+                          ...deals.slice(0, 100).map((d) => ({
+                            id: `dl-${d.id}`,
+                            ts: d.created_at,
+                            kind: `Negocio / ${d.category || 'general'}`,
+                            detail: (d.notes || 'Sin nota adicional').slice(0, 120),
+                            badge: d.agreed_value ? formatCOP(String(d.agreed_value)) : d.status || 'registrado',
+                          })),
+                        ]
+                          .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())
+                          .slice(0, 120)
+                          .map((row) => (
+                            <tr key={row.id}>
+                              <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-slate-500">
+                                {new Date(row.ts).toLocaleString('es-CO', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </td>
+                              <td className="py-2.5 pr-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                                {row.kind}
+                              </td>
+                              <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300 max-w-md truncate">
+                                {row.detail}
+                              </td>
+                              <td className="py-2.5 font-semibold text-[#16b84e] whitespace-nowrap">
+                                {row.badge}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 7. VISUAL DESIGN, ALL MAIN TEXTS, IMAGES, SCHEDULES & ACCESS KEY */}
+          {tab === 'settings' && (
+            <div className="max-w-3xl space-y-5">
+              <form
+                onSubmit={saveGlobalSettings}
+                className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5 shadow-sm"
+              >
+                <h2 className="font-display font-bold text-base flex items-center gap-2">
+                  <Settings className="w-4 h-4 text-[#16b84e]" />
+                  <span>Diseño, colores, textos globales, horarios y emisoras</span>
+                </h2>
+
+                {/* Primary color + intensity */}
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Color principal e intensidad
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {COLOR_PRESETS.map((cp) => (
+                        <button
+                          key={cp.hex}
+                          type="button"
+                          onClick={() => setPrimaryColor(cp.hex)}
+                          title={cp.name}
+                          className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
+                            primaryColor.toLowerCase() === cp.hex.toLowerCase()
+                              ? 'border-slate-900 dark:border-white scale-110'
+                              : 'border-white/60'
+                          }`}
+                          style={{ backgroundColor: cp.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={primaryColor}
+                        onChange={(e) => setPrimaryColor(e.target.value)}
+                        className="w-11 h-10 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        value={primaryColor}
+                        onChange={(e) => setPrimaryColor(e.target.value)}
+                        className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="font-semibold text-slate-600 dark:text-slate-400">
+                          Intensidad visual
+                        </span>
+                        <span className="font-bold text-[#16b84e] tabular-nums">{colorIntensity}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={50}
+                        max={130}
+                        value={colorIntensity}
+                        onChange={(e) => setColorIntensity(Number(e.target.value))}
+                        className="w-full accent-[#16b84e] cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Typography Style & Scale */}
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <Type className="w-4 h-4 text-[#16b84e]" />
+                    <span>Estilo y tamaño de letra en toda la plataforma</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1.5">
+                        Estilo tipográfico
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          { id: 'modern' as const, label: 'Moderna' },
+                          { id: 'editorial' as const, label: 'Editorial Serif' },
+                          { id: 'classic' as const, label: 'Clásica' },
+                          { id: 'mono' as const, label: 'Monospace' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFontStyle(opt.id)}
+                            className={`min-h-[36px] px-2.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                              fontStyle === opt.id
+                                ? 'bg-[#16b84e] text-white border-[#16b84e]'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1.5">
+                        Tamaño de letra global
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { id: 'small' as const, label: 'Pequeño' },
+                          { id: 'normal' as const, label: 'Normal' },
+                          { id: 'large' as const, label: 'Grande' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFontScale(opt.id)}
+                            className={`min-h-[36px] px-2.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                              fontScale === opt.id
+                                ? 'bg-[#16b84e] text-white border-[#16b84e]'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* All Editable Main Texts */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Nombre de la plataforma (barra y portada)
+                    </label>
+                    <input
+                      type="text"
+                      value={brandTitle}
+                      onChange={(e) => setBrandTitle(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Etiqueta superior de portada (Kicker)
+                    </label>
+                    <input
+                      type="text"
+                      value={homeKicker}
+                      onChange={(e) => setHomeKicker(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Eslogan principal del día en portada
+                    </label>
+                    <input
+                      type="text"
+                      value={slogan}
+                      onChange={(e) => setSlogan(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Ubicación y clima cabecera
+                    </label>
+                    <input
+                      type="text"
+                      value={locationLabel}
+                      onChange={(e) => setLocationLabel(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Frase de pantalla de bienvenida (Splash)
+                    </label>
+                    <input
+                      type="text"
+                      value={splashSub}
+                      onChange={(e) => setSplashSub(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Frase banner inferior La Cruz
+                    </label>
+                    <input
+                      type="text"
+                      value={footerTagline}
+                      onChange={(e) => setFooterTagline(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Banner portada Inicio (foto, GIF o video)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        value={heroBgUrl}
+                        onChange={(e) => setHeroBgUrl(e.target.value)}
+                        placeholder="Por defecto: Iglesia de La Cruz"
+                        className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <label className="min-h-[42px] px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-[#16b84e] inline-flex items-center gap-1 cursor-pointer shrink-0">
+                        <Video className="w-3.5 h-3.5" />
+                        <span>{uploadingHeroBg ? '...' : 'subir'}</span>
+                        <input
+                          type="file"
+                          accept="image/*,.gif,video/*"
+                          className="hidden"
+                          disabled={uploadingHeroBg}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (f) handleUploadAdminMedia(f, setHeroBgUrl, setUploadingHeroBg);
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Fondo pantalla Splash (foto, GIF o video)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        value={splashBgUrl}
+                        onChange={(e) => setSplashBgUrl(e.target.value)}
+                        placeholder="Por defecto: Panorámica del pueblo"
+                        className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <label className="min-h-[42px] px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-[#16b84e] inline-flex items-center gap-1 cursor-pointer shrink-0">
+                        <Video className="w-3.5 h-3.5" />
+                        <span>{uploadingSplashBg ? '...' : 'subir'}</span>
+                        <input
+                          type="file"
+                          accept="image/*,.gif,video/*"
+                          className="hidden"
+                          disabled={uploadingSplashBg}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (f) handleUploadAdminMedia(f, setSplashBgUrl, setUploadingSplashBg);
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Color de fondo general de la app (opcional)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={appBgColor || '#f4f7f5'}
+                        onChange={(e) => setAppBgColor(e.target.value)}
+                        className="w-11 h-10 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        value={appBgColor}
+                        onChange={(e) => setAppBgColor(e.target.value)}
+                        placeholder="Por defecto (vacío)"
+                        className="flex-1 min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Fondo general de toda la app (foto o GIF)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        value={appBgImageUrl}
+                        onChange={(e) => setAppBgImageUrl(e.target.value)}
+                        placeholder="https://... (tapiz de fondo)"
+                        className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <label className="min-h-[42px] px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-[#16b84e] inline-flex items-center gap-1 cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingAppBg ? '...' : 'subir'}</span>
+                        <input
+                          type="file"
+                          accept="image/*,.gif"
+                          className="hidden"
+                          disabled={uploadingAppBg}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (f) handleUploadAdminMedia(f, setAppBgImageUrl, setUploadingAppBg);
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Correo oficial de contacto
+                    </label>
+                    <input
+                      type="email"
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                      placeholder="correo@ejemplo.com"
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      WhatsApp oficial de soporte
+                    </label>
+                    <input
+                      type="text"
+                      value={waOfficial}
+                      onChange={(e) => setWaOfficial(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Horario de subastas
+                    </label>
+                    <input
+                      type="text"
+                      value={auctionSched}
+                      onChange={(e) => setAuctionSched(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Horario y condiciones de empeños
+                    </label>
+                    <input
+                      type="text"
+                      value={pawnSched}
+                      onChange={(e) => setPawnSched(e.target.value)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Official Social Network Links */}
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                    Enlaces oficiales de redes sociales (pie de página)
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Facebook
+                      </label>
+                      <input
+                        type="url"
+                        value={socialFacebook}
+                        onChange={(e) => setSocialFacebook(e.target.value)}
+                        placeholder="https://facebook.com/..."
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Instagram
+                      </label>
+                      <input
+                        type="url"
+                        value={socialInstagram}
+                        onChange={(e) => setSocialInstagram(e.target.value)}
+                        placeholder="https://instagram.com/..."
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        TikTok
+                      </label>
+                      <input
+                        type="url"
+                        value={socialTiktok}
+                        onChange={(e) => setSocialTiktok(e.target.value)}
+                        placeholder="https://tiktok.com/@..."
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        YouTube
+                      </label>
+                      <input
+                        type="url"
+                        value={socialYoutube}
+                        onChange={(e) => setSocialYoutube(e.target.value)}
+                        placeholder="https://youtube.com/@..."
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        X (Twitter)
+                      </label>
+                      <input
+                        type="url"
+                        value={socialX}
+                        onChange={(e) => setSocialX(e.target.value)}
+                        placeholder="https://x.com/..."
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Threads
+                      </label>
+                      <input
+                        type="url"
+                        value={socialThreads}
+                        onChange={(e) => setSocialThreads(e.target.value)}
+                        placeholder="https://threads.net/@..."
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Gestor de Bolsa Credentials (scoped exclusively to BolsaView) */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  <div>
+                    <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-[#16b84e]" />
+                      <span>Doble gestor · Módulo Bolsa de Valores</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Asigna las 3 credenciales (usuario, correo y contraseña) para que únicamente el encargado designado administre el módulo de Bolsa e inversiones.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Nombre / Usuario gestor
+                      </label>
+                      <input
+                        type="text"
+                        value={bolsaManagerName}
+                        onChange={(e) => setBolsaManagerName(e.target.value)}
+                        placeholder="Ej: Nombre Completo"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Correo del gestor de bolsa
+                      </label>
+                      <input
+                        type="email"
+                        value={bolsaManagerEmail}
+                        onChange={(e) => setBolsaManagerEmail(e.target.value)}
+                        placeholder="correo@ejemplo.com"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Contraseña de acceso
+                      </label>
+                      <input
+                        type="password"
+                        value={bolsaManagerPassword}
+                        onChange={(e) => setBolsaManagerPassword(e.target.value)}
+                        placeholder="Asigna una clave segura"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  <h3 className="font-display font-bold text-sm flex items-center gap-2 text-slate-900 dark:text-white">
+                    <Radio className="w-4 h-4 text-[#16b84e]" />
+                    <span>Emisoras de La Cruz en línea (añadir, enlaces y stream directo)</span>
+                  </h3>
+
+                  {/* Add New Station Form for Gestor Total */}
+                  <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/70 p-3.5 space-y-2.5">
+                    <p className="text-xs font-bold text-[#0d3b20] dark:text-[#16b84e] flex items-center gap-1.5">
+                      <Plus className="w-4 h-4" />
+                      <span>Añadir nueva emisora</span>
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        value={newStationName}
+                        onChange={(e) => setNewStationName(e.target.value)}
+                        placeholder="Nombre de la emisora"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={newStationDial}
+                        onChange={(e) => setNewStationDial(e.target.value)}
+                        placeholder="Dial (ej: 102.5 FM)"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={newStationTagline}
+                        onChange={(e) => setNewStationTagline(e.target.value)}
+                        placeholder="Descripción corta"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <input
+                        type="url"
+                        value={newStationWebUrl}
+                        onChange={(e) => setNewStationWebUrl(e.target.value)}
+                        placeholder="URL página web (https://...)"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <input
+                        type="url"
+                        value={newStationStreamUrl}
+                        onChange={(e) => setNewStationStreamUrl(e.target.value)}
+                        placeholder="URL stream audio MP3/AAC"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newStationName.trim()) {
+                            notify('Escribe el nombre de la nueva emisora.', true);
+                            return;
+                          }
+                          const created: RadioStationItem = {
+                            id: `st-${Date.now()}`,
+                            name: newStationName.trim(),
+                            dial: newStationDial.trim() || 'Online',
+                            tagline: newStationTagline.trim() || 'Señal comunitaria en vivo',
+                            genres: 'Variada · Comunitaria',
+                            webUrl: newStationWebUrl.trim() || newStationStreamUrl.trim() || '',
+                            streamUrl: newStationStreamUrl.trim() || '',
+                            whatsapp: waOfficial || '',
+                          };
+                          setRadioStations((prev) => [...prev, created]);
+                          setNewStationName('');
+                          setNewStationDial('');
+                          setNewStationTagline('');
+                          setNewStationWebUrl('');
+                          setNewStationStreamUrl('');
+                          notify(`Emisora "${created.name}" añadida. Pulsa "guardar configuración total" para publicarla.`);
+                        }}
+                        className="min-h-[38px] px-4 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Agregar emisora</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {radioStations.map((st, idx) => (
+                      <div
+                        key={st.id}
+                        className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                            {st.name} · {st.dial}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRadioStations((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="min-h-[30px] px-2.5 rounded-lg bg-red-50 dark:bg-red-950/35 text-[#ef3340] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Quitar</span>
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                              URL de página oficial
+                            </label>
+                            <input
+                              type="url"
+                              value={st.webUrl}
+                              onChange={(e) =>
+                                setRadioStations((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, webUrl: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                              URL stream audio directo (MP3/AAC)
+                            </label>
+                            <input
+                              type="url"
+                              value={st.streamUrl || ''}
+                              placeholder="https://... (para sonar dentro de la app)"
+                              onChange={(e) =>
+                                setRadioStations((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, streamUrl: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingSettings}
+                  className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-bold text-sm cursor-pointer inline-flex items-center gap-2"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>{savingSettings ? 'guardando...' : 'guardar configuración total'}</span>
+                </button>
+              </form>
+
+              {/* Rotate Gestor Total Access Key */}
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-3 shadow-sm">
+                <h3 className="font-display font-bold text-sm flex items-center gap-2 text-slate-900 dark:text-white">
+                  <KeyRound className="w-4 h-4 text-[#16b84e]" />
+                  <span>Cambiar subcontraseña / llave de acceso de Gestor Total</span>
+                </h3>
+                <p className="text-xs text-slate-500">
+                  La llave se cifra de forma irreversible antes de guardarse en Supabase. Úsala junto con tu correo exclusivo y contraseña.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="password"
+                    value={newAccessKey}
+                    onChange={(e) => setNewAccessKey(e.target.value)}
+                    placeholder="Nueva llave de acceso"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  <input
+                    type="password"
+                    value={confirmNewAccessKey}
+                    onChange={(e) => setConfirmNewAccessKey(e.target.value)}
+                    placeholder="Confirmar nueva llave"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleRotateAccessKey}
+                    className="min-h-[40px] px-4 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
+                  >
+                    actualizar llave
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};

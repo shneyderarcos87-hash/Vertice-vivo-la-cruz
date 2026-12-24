@@ -1,0 +1,6 @@
+{
+  "name": "Vértice Vivo — La Cruz, Nariño",
+  "description": "Plataforma comunitaria de comercio, movilidad, servicios y oportunidades para La Cruz, Nariño.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

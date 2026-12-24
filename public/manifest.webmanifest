@@ -1,0 +1,27 @@
+{
+  "name": "Vértice Vivo — La Cruz, Nariño",
+  "short_name": "Vértice Vivo",
+  "description": "Plataforma comunitaria de comercio, tiendas, movilidad, juegos online y pagos para La Cruz, Nariño.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e1419",
+  "theme_color": "#16b84e",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/logo-preview.png",
+      "sizes": "1024x1024 512x512 192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/aistudio/50b6e00c-d4c1-42bd-90f2-7180be46c968__1_.png_23382e91.webp",
+      "sizes": "512x512 192x192",
+      "type": "image/webp"
+    },
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 48x48 32x32 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

@@ -1,0 +1,1115 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Camera,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Gamepad2,
+  Heart,
+  Landmark,
+  LogOut,
+  Mail,
+  MessageCircle,
+  Moon,
+  PauseCircle,
+  PlayCircle,
+  Shield,
+  ShoppingBag,
+  Smartphone,
+  Sun,
+  Trash2,
+  TrendingUp,
+  User,
+} from 'lucide-react';
+import { CATEGORY_LABELS, LA_CRUZ_ZONES, STATUS_LABELS } from '../constants/assets';
+import { uploadMediaFile } from '../lib/media';
+import { encodePostDescription, formatCOP, parsePriceNumber } from '../lib/postMeta';
+import { supabase } from '../lib/supabase';
+import { buildUserWhatsAppLink } from '../lib/whatsappLink';
+import {
+  DealRecord,
+  FavoriteSellerItem,
+  ParsedPost,
+  PaymentMethodsMeta,
+  PresenceStatus,
+  ProfileRecord,
+} from '../types';
+import { PaymentTransferCard } from './PaymentTransferCard';
+import { StarRatingDisplay } from './StarRating';
+
+interface ProfileViewProps {
+  currentUserId: string | null;
+  userEmail: string | null;
+  profile: ProfileRecord | null;
+  myPosts: ParsedPost[];
+  allPublishedPosts: ParsedPost[];
+  favorites: string[];
+  favoriteSellers?: FavoriteSellerItem[];
+  savedPaymentMethods?: PaymentMethodsMeta;
+  userRating?: { avg: number; count: number };
+  isAdmin: boolean;
+  isGuest: boolean;
+  darkMode: boolean;
+  presence: PresenceStatus;
+  unreadMessagesCount?: number;
+  onChangePresence: (p: PresenceStatus) => void;
+  onToggleDark: () => void;
+  onProfileUpdated: (p: ProfileRecord) => void;
+  onSavePaymentMethods?: (pm: PaymentMethodsMeta) => Promise<void>;
+  onRefreshPosts: () => void;
+  onToggleFavorite: (postId: string) => void;
+  onToggleFavoriteSeller?: (seller: FavoriteSellerItem) => void;
+  onSelectPost: (post: ParsedPost) => void;
+  onOpenAdmin: () => void;
+  onOpenMessages?: () => void;
+  onOpenGames?: () => void;
+  onLogout: () => void;
+  onRequireAuth: () => void;
+}
+
+export const ProfileView: React.FC<ProfileViewProps> = ({
+  currentUserId,
+  userEmail,
+  profile,
+  myPosts,
+  allPublishedPosts,
+  favorites,
+  favoriteSellers = [],
+  savedPaymentMethods,
+  userRating,
+  isAdmin,
+  isGuest,
+  darkMode,
+  presence,
+  unreadMessagesCount = 0,
+  onChangePresence,
+  onToggleDark,
+  onProfileUpdated,
+  onSavePaymentMethods,
+  onRefreshPosts,
+  onToggleFavorite,
+  onToggleFavoriteSeller,
+  onSelectPost,
+  onOpenAdmin,
+  onOpenMessages,
+  onOpenGames,
+  onLogout,
+  onRequireAuth,
+}) => {
+  const [tab, setTab] = useState<'datos' | 'anuncios' | 'negocios' | 'favoritos'>('datos');
+  const [deals, setDeals] = useState<DealRecord[]>([]);
+
+  const [displayName, setDisplayName] = useState(profile?.display_name || '');
+  const [phone, setPhone] = useState(profile?.phone || '');
+  const [zone, setZone] = useState(profile?.zone || LA_CRUZ_ZONES[0]);
+  const [cedula, setCedula] = useState(profile?.cedula || '');
+  const [address, setAddress] = useState(profile?.address || '');
+  const [age, setAge] = useState(profile?.age ? String(profile.age) : '');
+  const [gender, setGender] = useState(profile?.gender || '');
+  const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || '');
+
+  const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
+  const [recordingPostId, setRecordingPostId] = useState<string | null>(null);
+  const [statFeedback, setStatFeedback] = useState<string | null>(null);
+
+  // Payment methods (Nequi / Bank generator)
+  const [nequiNumber, setNequiNumber] = useState(savedPaymentMethods?.nequiNumber || '');
+  const [nequiHolder, setNequiHolder] = useState(savedPaymentMethods?.nequiHolder || '');
+  const [bankName, setBankName] = useState(savedPaymentMethods?.bankName || 'Bancolombia');
+  const [bankAccountType, setBankAccountType] = useState(
+    savedPaymentMethods?.bankAccountType || 'Ahorros'
+  );
+  const [bankAccountNumber, setBankAccountNumber] = useState(
+    savedPaymentMethods?.bankAccountNumber || ''
+  );
+  const [bankHolder, setBankHolder] = useState(savedPaymentMethods?.bankHolder || '');
+  const [breBKey, setBreBKey] = useState(savedPaymentMethods?.breBKey || '');
+  const [savingPayments, setSavingPayments] = useState(false);
+  const [paymentFeedback, setPaymentFeedback] = useState<string | null>(null);
+  const [waCustomNote, setWaCustomNote] = useState('Ventas, servicios y contacto directo');
+  const [waCopiedMode, setWaCopiedMode] = useState<'url' | 'all' | null>(null);
+
+  useEffect(() => {
+    if (profile) {
+      setDisplayName(profile.display_name || '');
+      setPhone(profile.phone || '');
+      setZone(profile.zone || LA_CRUZ_ZONES[0]);
+      setCedula(profile.cedula || '');
+      setAddress(profile.address || '');
+      setAge(profile.age ? String(profile.age) : '');
+      setGender(profile.gender || '');
+      setAvatarUrl(profile.avatar_url || '');
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    if (savedPaymentMethods) {
+      setNequiNumber(savedPaymentMethods.nequiNumber || '');
+      setNequiHolder(savedPaymentMethods.nequiHolder || '');
+      setBankName(savedPaymentMethods.bankName || 'Bancolombia');
+      setBankAccountType(savedPaymentMethods.bankAccountType || 'Ahorros');
+      setBankAccountNumber(savedPaymentMethods.bankAccountNumber || '');
+      setBankHolder(savedPaymentMethods.bankHolder || '');
+      setBreBKey(savedPaymentMethods.breBKey || '');
+    }
+  }, [savedPaymentMethods]);
+
+  useEffect(() => {
+    if (!currentUserId) return;
+    supabase
+      .from('deals')
+      .select('*')
+      .neq('category', 'mensaje')
+      .or(`buyer_id.eq.${currentUserId},seller_id.eq.${currentUserId}`)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) setDeals(data as DealRecord[]);
+      });
+  }, [currentUserId]);
+
+  if (!currentUserId || isGuest) {
+    return (
+      <div className="max-w-lg mx-auto rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center space-y-4">
+        <User className="w-12 h-12 text-[#16b84e] mx-auto" />
+        <h1 className="font-display text-2xl font-extrabold">Modo Invitado</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          Inicia sesión con tu cuenta o Google/Gmail para gestionar tu perfil, publicaciones, favoritos y negocios.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <button
+            type="button"
+            onClick={onRequireAuth}
+            className="min-h-[48px] px-6 py-3 rounded-xl bg-[#16b84e] text-white font-bold text-sm cursor-pointer"
+          >
+            Iniciar sesión o registrarse
+          </button>
+          <button
+            type="button"
+            onClick={onToggleDark}
+            className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {darkMode ? <Sun className="w-4 h-4 text-[#ff5a66]" /> : <Moon className="w-4 h-4" />}
+            <span>{darkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    setFeedback(null);
+    const { url, error } = await uploadMediaFile(file, 'avatars', currentUserId);
+    setUploadingAvatar(false);
+    if (error) {
+      setFeedback(`Error subiendo foto: ${error}`);
+      return;
+    }
+    if (url) {
+      setAvatarUrl(url);
+      const { data } = await supabase
+        .from('profiles')
+        .update({ avatar_url: url })
+        .eq('id', currentUserId)
+        .select()
+        .single();
+      if (data) onProfileUpdated(data as ProfileRecord);
+      setFeedback('Foto de perfil actualizada en Supabase Storage.');
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedAge = age ? parseInt(age, 10) : null;
+    if (parsedAge !== null && parsedAge < 18) {
+      setFeedback('La edad debe ser de 18 años o mayor.');
+      return;
+    }
+
+    setSaving(true);
+    setFeedback(null);
+
+    const payload = {
+      id: currentUserId,
+      display_name: displayName.trim() || 'Usuario La Cruz',
+      phone: phone.trim() || null,
+      zone,
+      cedula: cedula.trim() || null,
+      address: address.trim() || null,
+      age: parsedAge,
+      gender: gender || null,
+      avatar_url: avatarUrl || null,
+    };
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .upsert(payload)
+      .select()
+      .single();
+
+    setSaving(false);
+    if (error) {
+      setFeedback(`No se pudo actualizar el perfil: ${error.message}`);
+      return;
+    }
+
+    if (data) onProfileUpdated(data as ProfileRecord);
+    setFeedback('Perfil guardado correctamente en Supabase.');
+  };
+
+  const handleTogglePostPause = async (post: ParsedPost) => {
+    const nextStatus = post.status === 'paused' ? 'pending' : 'paused';
+    const { error } = await supabase
+      .from('posts')
+      .update({ status: nextStatus })
+      .eq('id', post.id);
+    if (!error) onRefreshPosts();
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    const { error } = await supabase.from('posts').delete().eq('id', postId);
+    if (!error) onRefreshPosts();
+  };
+
+  const handleSavePayments = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSavePaymentMethods) return;
+    setSavingPayments(true);
+    setPaymentFeedback(null);
+    const payload: PaymentMethodsMeta = {
+      nequiNumber: nequiNumber.trim() || undefined,
+      nequiHolder: nequiHolder.trim() || displayName.trim() || undefined,
+      bankName: bankAccountNumber.trim() ? bankName.trim() || 'Bancolombia' : undefined,
+      bankAccountType: bankAccountNumber.trim() ? bankAccountType : undefined,
+      bankAccountNumber: bankAccountNumber.trim() || undefined,
+      bankHolder: bankHolder.trim() || displayName.trim() || undefined,
+      breBKey: breBKey.trim() || undefined,
+    };
+    await onSavePaymentMethods(payload);
+    setSavingPayments(false);
+    setPaymentFeedback('Tarjeta Nequi y cuenta bancaria guardadas en tu cuenta Supabase.');
+  };
+
+  const draftPaymentPreview: PaymentMethodsMeta = {
+    nequiNumber: nequiNumber.trim() || undefined,
+    nequiHolder: nequiHolder.trim() || displayName.trim() || undefined,
+    bankName: bankAccountNumber.trim() ? bankName.trim() || 'Bancolombia' : undefined,
+    bankAccountType: bankAccountNumber.trim() ? bankAccountType : undefined,
+    bankAccountNumber: bankAccountNumber.trim() || undefined,
+    bankHolder: bankHolder.trim() || displayName.trim() || undefined,
+    breBKey: breBKey.trim() || undefined,
+  };
+
+  const favoritePosts = allPublishedPosts.filter((p) => favorites.includes(p.id));
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-6">
+      {/* Centered Single Portrait Card: Photo + Full Name + ID */}
+      <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 sm:p-8 flex flex-col items-center text-center gap-4 shadow-sm">
+        <div className="relative">
+          {avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt={displayName || 'Perfil'}
+              referrerPolicy="no-referrer"
+              className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover border-2 border-[#16b84e] shadow-md"
+            />
+          ) : (
+            <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-[#16b84e] shadow-sm">
+              <User className="w-12 h-12" />
+            </div>
+          )}
+          <label
+            aria-label="Cambiar foto de perfil"
+            title={uploadingAvatar ? 'Subiendo...' : 'Cambiar fotografía'}
+            className="absolute -bottom-2 -right-2 w-9 h-9 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white flex items-center justify-center shadow-md cursor-pointer"
+          >
+            <Camera className="w-4 h-4" />
+            <input
+              type="file"
+              accept="image/*"
+              disabled={uploadingAvatar}
+              onChange={handleAvatarChange}
+              className="hidden"
+            />
+          </label>
+        </div>
+
+        <div className="space-y-1.5 max-w-full">
+          <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white break-words">
+            {displayName || 'Mi Perfil'}
+          </h1>
+          {currentUserId && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-600 dark:text-slate-300 max-w-full">
+              <span className="truncate">ID: {currentUserId}</span>
+              <button
+                type="button"
+                aria-label="Copiar ID"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(currentUserId);
+                    setCopiedId(true);
+                    setTimeout(() => setCopiedId(false), 2000);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="text-[#16b84e] hover:text-[#13a043] cursor-pointer shrink-0"
+              >
+                {copiedId ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          )}
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {userEmail} · {zone}
+          </p>
+          <div className="flex justify-center pt-0.5">
+            <StarRatingDisplay
+              average={userRating?.avg || 0}
+              count={userRating?.count || 0}
+              size="sm"
+            />
+          </div>
+          <div className="pt-1 flex items-center justify-center gap-2">
+            <label className="text-xs text-slate-500 dark:text-slate-400">Estado:</label>
+            <select
+              value={presence}
+              onChange={(e) => onChangePresence(e.target.value as PresenceStatus)}
+              className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+            >
+              <option value="activo">Activo</option>
+              <option value="ausente">Ausente</option>
+              <option value="espera">En espera</option>
+              <option value="oculto">Ocultar presencia</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          {onOpenMessages && (
+            <button
+              type="button"
+              onClick={onOpenMessages}
+              className="relative min-h-[44px] px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[#117a36] dark:text-[#16b84e] font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <Mail className="w-4 h-4" />
+              <span>Bandeja</span>
+              {unreadMessagesCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#ef3340] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadMessagesCount}
+                </span>
+              )}
+            </button>
+          )}
+          {onOpenGames && (
+            <button
+              type="button"
+              onClick={onOpenGames}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-[#111920] border border-slate-200 dark:border-slate-700 hover:border-[#16b84e] text-slate-800 dark:text-slate-100 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <Gamepad2 className="w-4 h-4 text-[#16b84e]" />
+              <span>juegos online</span>
+            </button>
+          )}
+          {isAdmin && !isGuest && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Shield className="w-4 h-4 text-[#16b84e]" />
+              <span>Gestor Total</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleDark}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            {darkMode ? <Sun className="w-4 h-4 text-[#ff5a66]" /> : <Moon className="w-4 h-4" />}
+            <span>{darkMode ? 'Claro' : 'Oscuro'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Salir</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {[
+          { id: 'datos' as const, label: 'Mis datos y cobros' },
+          { id: 'anuncios' as const, label: `Mis anuncios (${myPosts.length})` },
+          { id: 'negocios' as const, label: `Negocios y ofertas (${deals.length})` },
+          {
+            id: 'favoritos' as const,
+            label: `Favoritos (${favoritePosts.length + favoriteSellers.length})`,
+          },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer ${
+              tab === t.id
+                ? 'bg-[#16b84e] text-white'
+                : 'bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'datos' && (
+        <form
+          onSubmit={handleSaveProfile}
+          className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-sm"
+        >
+          {feedback && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{feedback}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Nombre completo *
+              </label>
+              <input
+                type="text"
+                required
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Celular / WhatsApp
+              </label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Zona / Vereda
+              </label>
+              <select
+                value={zone}
+                onChange={(e) => setZone(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              >
+                {LA_CRUZ_ZONES.map((z) => (
+                  <option key={z} value={z}>
+                    {z}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Cédula (privada)
+              </label>
+              <input
+                type="text"
+                value={cedula}
+                onChange={(e) => setCedula(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Dirección (privada)
+              </label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Edad
+                </label>
+                <input
+                  type="number"
+                  min={18}
+                  value={age}
+                  onChange={(e) => setAge(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Sexo
+                </label>
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                >
+                  <option value="">—</option>
+                  <option value="Masculino">Masculino</option>
+                  <option value="Femenino">Femenino</option>
+                  <option value="Otro">Otro</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-bold text-sm cursor-pointer"
+          >
+            {saving ? 'Guardando...' : 'Guardar cambios'}
+          </button>
+        </form>
+      )}
+
+      {tab === 'datos' && (
+        <form
+          onSubmit={handleSavePayments}
+          className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <Smartphone className="w-5 h-5 text-[#16b84e]" />
+                <span>Generar enlace Nequi y cuenta bancaria</span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Guarda tus datos para transferir y prellenarlos automáticamente en tus ventas o tienda.
+              </p>
+            </div>
+            {phone && !nequiNumber && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNequiNumber(phone);
+                  if (!nequiHolder) setNequiHolder(displayName);
+                }}
+                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-[#16b84e] text-xs font-bold cursor-pointer"
+              >
+                usar mi celular como nequi
+              </button>
+            )}
+          </div>
+
+          {paymentFeedback && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{paymentFeedback}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Número Nequi (10 dígitos)
+              </label>
+              <input
+                type="tel"
+                value={nequiNumber}
+                onChange={(e) => setNequiNumber(e.target.value)}
+                placeholder="Tu número Nequi (10 dígitos)"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Titular Nequi
+              </label>
+              <input
+                type="text"
+                value={nequiHolder}
+                onChange={(e) => setNequiHolder(e.target.value)}
+                placeholder={displayName || 'Nombre del titular'}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Banco
+              </label>
+              <select
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              >
+                <option value="Bancolombia">Bancolombia</option>
+                <option value="Banco Agrario">Banco Agrario</option>
+                <option value="Davivienda / Daviplata">Davivienda / Daviplata</option>
+                <option value="Banco de Bogotá">Banco de Bogotá</option>
+                <option value="BBVA">BBVA</option>
+                <option value="Otro banco">Otro banco</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Tipo y número de cuenta bancaria
+              </label>
+              <div className="flex gap-2">
+                <select
+                  value={bankAccountType}
+                  onChange={(e) => setBankAccountType(e.target.value as 'Ahorros' | 'Corriente')}
+                  className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                >
+                  <option value="Ahorros">Ahorros</option>
+                  <option value="Corriente">Corriente</option>
+                </select>
+                <input
+                  type="text"
+                  value={bankAccountNumber}
+                  onChange={(e) => setBankAccountNumber(e.target.value)}
+                  placeholder="Número de cuenta"
+                  className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Titular cuenta bancaria
+              </label>
+              <input
+                type="text"
+                value={bankHolder}
+                onChange={(e) => setBankHolder(e.target.value)}
+                placeholder={displayName || 'Titular de la cuenta'}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Llave Bre-B / Otro enlace (opcional)
+              </label>
+              <input
+                type="text"
+                value={breBKey}
+                onChange={(e) => setBreBKey(e.target.value)}
+                placeholder="@llave o celular Bre-B"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </div>
+          </div>
+
+          <PaymentTransferCard
+            payment={draftPaymentPreview}
+            itemTitle={displayName || 'Mi cuenta'}
+            sellerPhone={phone || undefined}
+          />
+
+          <button
+            type="submit"
+            disabled={savingPayments}
+            className="min-h-[46px] px-6 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm cursor-pointer inline-flex items-center gap-2"
+          >
+            <Landmark className="w-4 h-4 text-[#16b84e]" />
+            <span>{savingPayments ? 'guardando medios...' : 'guardar nequi y cuenta bancaria'}</span>
+          </button>
+        </form>
+      )}
+
+      {tab === 'datos' && (() => {
+        const waLinkInfo = buildUserWhatsAppLink({
+          phone,
+          name: displayName || 'Mi Perfil',
+          userId: currentUserId,
+          customNote: waCustomNote,
+        });
+
+        const copyWaField = async (text: string, mode: 'url' | 'all') => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setWaCopiedMode(mode);
+            setTimeout(() => setWaCopiedMode(null), 2200);
+          } catch {
+            // ignore clipboard errors
+          }
+        };
+
+        return (
+          <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <MessageCircle className="w-5 h-5 text-[#16b84e]" />
+                  <span>Enlace a mi WhatsApp con Nombre e ID</span>
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Comparte o copia tu enlace directo con nombre e identificador para ventas, fotos, servicios o citas.
+                </p>
+              </div>
+              <span className="font-mono text-xs font-bold text-[#16b84e] tabular-nums">
+                ID: {waLinkInfo.shortId}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3">
+                <p className="text-slate-500 dark:text-slate-400">Nombre e ID incluidos</p>
+                <p className="font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                  {displayName || 'Usuario La Cruz'} · {waLinkInfo.shortId}
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Herramienta / motivo en el mensaje
+                </label>
+                <input
+                  type="text"
+                  value={waCustomNote}
+                  onChange={(e) => setWaCustomNote(e.target.value)}
+                  placeholder="Ej: Ventas, servicios, fotografías..."
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+            </div>
+
+            {!waLinkInfo.url ? (
+              <p className="text-xs text-red-700 dark:text-red-300">
+                Escribe arriba tu número de Celular / WhatsApp y guarda tus datos para generar tu enlace automático.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300 break-all">
+                  {waLinkInfo.url}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => copyWaField(waLinkInfo.url!, 'url')}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {waCopiedMode === 'url' ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>¡enlace copiado!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        <span>copiar enlace whatsapp</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => copyWaField(waLinkInfo.shareText, 'all')}
+                    className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:border-[#16b84e] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {waCopiedMode === 'all' ? (
+                      <>
+                        <Check className="w-4 h-4 text-[#16b84e]" />
+                        <span>¡nombre, id y enlace copiados!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 text-[#16b84e]" />
+                        <span>copiar nombre, id y enlace</span>
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href={waLinkInfo.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <span>abrir whatsapp</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {tab === 'anuncios' && (
+        <div className="space-y-3">
+          {statFeedback && (
+            <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{statFeedback}</span>
+            </div>
+          )}
+          {myPosts.length === 0 ? (
+            <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+              Aún no has creado publicaciones.
+            </div>
+          ) : (
+            myPosts.map((p) => {
+              const isMoto = p.category === 'mototaxi';
+              const statCount = isMoto ? p.meta.completedRides || 0 : p.meta.salesCount || 0;
+              return (
+                <div
+                  key={p.id}
+                  className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {CATEGORY_LABELS[p.category] || p.category} ·{' '}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {STATUS_LABELS[p.status] || p.status}
+                      </span>
+                      {statCount > 0 ? (
+                        <span className="ml-1.5 text-[#16b84e] font-bold tabular-nums">
+                          · {statCount} {isMoto ? (statCount === 1 ? 'carrera' : 'carreras') : (statCount === 1 ? 'venta' : 'ventas')}
+                        </span>
+                      ) : null}
+                    </p>
+                    <h3 className="font-display font-bold text-base">{p.title}</h3>
+                    <p className="text-sm font-semibold text-[#16b84e] tabular-nums">
+                      {formatCOP(p.price)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={recordingPostId === p.id}
+                      onClick={async () => {
+                        if (!currentUserId) return;
+                        setRecordingPostId(p.id);
+                        setStatFeedback(null);
+                        if (isMoto) {
+                          const nextRides = (p.meta.completedRides || 0) + 1;
+                          const desc = encodePostDescription(p.cleanDescription, {
+                            ...p.meta,
+                            completedRides: nextRides,
+                          });
+                          const { error } = await supabase
+                            .from('posts')
+                            .update({ description: desc })
+                            .eq('id', p.id);
+                          if (!error) {
+                            await supabase.from('deals').insert({
+                              post_id: p.id,
+                              buyer_id: currentUserId,
+                              seller_id: currentUserId,
+                              category: 'carrera_completada',
+                              agreed_value: p.price || null,
+                              status: 'completed',
+                              notes: `Carrera completada: ${p.title}`,
+                            });
+                            setStatFeedback(`¡Carrera #${nextRides} sumada al ranking de mototaxis!`);
+                            onRefreshPosts();
+                          } else {
+                            setStatFeedback(`No se pudo sumar: ${error.message}`);
+                          }
+                        } else {
+                          const saleValue = parsePriceNumber(p.price) || 0;
+                          const nextSales = (p.meta.salesCount || 0) + 1;
+                          const nextTotal = (p.meta.salesTotal || 0) + saleValue;
+                          const desc = encodePostDescription(p.cleanDescription, {
+                            ...p.meta,
+                            salesCount: nextSales,
+                            salesTotal: nextTotal,
+                          });
+                          const { error } = await supabase
+                            .from('posts')
+                            .update({ description: desc })
+                            .eq('id', p.id);
+                          if (!error) {
+                            await supabase.from('deals').insert({
+                              post_id: p.id,
+                              buyer_id: currentUserId,
+                              seller_id: currentUserId,
+                              category: 'venta_registrada',
+                              agreed_value: saleValue > 0 ? saleValue : null,
+                              status: 'completed',
+                              notes: `Venta confirmada: ${p.title}`,
+                            });
+                            setStatFeedback(`¡Vendí! Venta #${nextSales} sumada al ranking de "${p.title}".`);
+                            onRefreshPosts();
+                          } else {
+                            setStatFeedback(`No se pudo sumar: ${error.message}`);
+                          }
+                        }
+                        setRecordingPostId(null);
+                      }}
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      {isMoto ? (
+                        <>
+                          <TrendingUp className="w-3.5 h-3.5" />
+                          <span>{recordingPostId === p.id ? '...' : '+1 carrera'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                          <span>{recordingPostId === p.id ? '...' : '¡Vendí!'}</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePostPause(p)}
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      {p.status === 'paused' ? (
+                        <>
+                          <PlayCircle className="w-4 h-4 text-[#16b84e]" />
+                          <span>Reactivar</span>
+                        </>
+                      ) : (
+                        <>
+                          <PauseCircle className="w-4 h-4 text-red-500" />
+                          <span>Pausar</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePost(p.id)}
+                      aria-label="Eliminar anuncio"
+                      className="min-h-[40px] min-w-[40px] rounded-xl border border-red-200 dark:border-red-900/60 text-red-600 flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {tab === 'negocios' && (
+        <div className="space-y-3">
+          {deals.length === 0 ? (
+            <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+              No tienes ofertas o acuerdos registrados todavía.
+            </div>
+          ) : (
+            deals.map((d) => (
+              <div
+                key={d.id}
+                className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div>
+                  <p className="text-xs text-slate-500">
+                    {CATEGORY_LABELS[d.category] || d.category} · Estado: <b>{d.status}</b>
+                  </p>
+                  <p className="text-sm font-semibold mt-1">{d.notes || 'Acuerdo comercial'}</p>
+                </div>
+                <p className="font-display font-bold text-base text-[#16b84e] tabular-nums">
+                  {d.agreed_value ? formatCOP(d.agreed_value) : 'A convenir'}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'favoritos' && (
+        <div className="space-y-5">
+          {/* Favorite Profiles & Stores */}
+          <div className="space-y-2.5">
+            <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+              Perfiles y tiendas favoritas ({favoriteSellers.length})
+            </h2>
+            {favoriteSellers.length === 0 ? (
+              <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 text-center text-xs text-slate-500">
+                Aún no has guardado perfiles o vendedores con el corazón.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {favoriteSellers.map((seller) => (
+                  <div
+                    key={seller.userId}
+                    className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e] font-bold flex items-center justify-center shrink-0">
+                        {seller.name.slice(0, 1).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-display font-bold text-sm truncate">{seller.name}</p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {seller.zone || 'La Cruz, Nariño'}
+                        </p>
+                      </div>
+                    </div>
+                    {onToggleFavoriteSeller && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleFavoriteSeller(seller)}
+                        aria-label="Quitar perfil de favoritos"
+                        className="min-h-[40px] min-w-[40px] rounded-xl text-[#ef3340] flex items-center justify-center cursor-pointer"
+                      >
+                        <Heart className="w-4 h-4 fill-current" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Favorite Products & Listings */}
+          <div className="space-y-2.5">
+            <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+              Productos, tiendas y anuncios favoritos ({favoritePosts.length})
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {favoritePosts.length === 0 ? (
+                <div className="sm:col-span-2 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+                  No has guardado anuncios en favoritos.
+                </div>
+              ) : (
+                favoritePosts.map((p) => (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectPost(p)}
+                      className="text-left flex-1 cursor-pointer"
+                    >
+                      <h3 className="font-display font-bold text-sm">{p.title}</h3>
+                      <p className="text-xs text-[#16b84e] font-semibold tabular-nums">
+                        {formatCOP(p.price)}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavorite(p.id)}
+                      aria-label="Quitar de favoritos"
+                      className="min-h-[40px] min-w-[40px] rounded-xl text-[#ef3340] flex items-center justify-center cursor-pointer"
+                    >
+                      <Heart className="w-4 h-4 fill-current" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
