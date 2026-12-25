@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, MapPin, Moon, Sun } from 'lucide-react';
 import { ASSETS } from '../constants/assets';
 import { BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SplashViewProps {
   brandTitle?: string;
@@ -55,7 +56,7 @@ export const SplashView: React.FC<SplashViewProps> = ({
       {/* Top row */}
       <header className="relative z-10 flex items-center justify-between px-5 pt-5 max-w-5xl mx-auto w-full">
         <div className="flex items-center gap-2 text-sm font-medium text-emerald-100">
-          <MapPin className="w-4 h-4 text-[#ff4d58] shrink-0" />
+          <MapPin className="w-4 h-4 text-[#ffd62e] shrink-0" />
           <span>La Cruz, Nariño · Colombia</span>
         </div>
         <button
@@ -64,7 +65,7 @@ export const SplashView: React.FC<SplashViewProps> = ({
           aria-label={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
           className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/20 text-white transition-colors cursor-pointer"
         >
-          {darkMode ? <Sun className="w-5 h-5 text-[#ff4d58]" /> : <Moon className="w-5 h-5" />}
+          {darkMode ? <Sun className="w-5 h-5 text-[#ffd62e]" /> : <Moon className="w-5 h-5" />}
         </button>
       </header>
 
@@ -74,7 +75,7 @@ export const SplashView: React.FC<SplashViewProps> = ({
         <h1 className="mt-3 font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-white text-balance">
           {brandTitle}
         </h1>
-        <p className="mt-1.5 text-base sm:text-lg font-semibold tracking-wide text-[#ff5a66]">
+        <p className="mt-1.5 text-base sm:text-lg font-semibold tracking-wide text-[#ffd62e]">
           Conecta · Compra · Mueve · Crece
         </p>
         <p className="mt-3 text-base sm:text-xl italic font-medium text-white/95 max-w-md text-balance">
@@ -92,6 +93,10 @@ export const SplashView: React.FC<SplashViewProps> = ({
           <span>{startLabel}</span>
           <ArrowRight className="w-5 h-5" />
         </button>
+
+        <div className="flex justify-center">
+          <PWAInstallButton variant="hero" />
+        </div>
 
         <p className="text-center text-xs text-emerald-100/80 mt-1">
           Plataforma comunitaria de comercio, servicios y territorio

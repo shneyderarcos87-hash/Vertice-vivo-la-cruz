@@ -749,7 +749,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
 
   const renderVehicleIcon = (v: string) => {
     if (v === 'Mototaxi') return <Bike className="w-4 h-4 text-[#16b84e]" />;
-    if (v === 'Camión' || v === 'Camioneta') return <Truck className="w-4 h-4 text-red-500" />;
+    if (v === 'Camión' || v === 'Camioneta') return <Truck className="w-4 h-4 text-amber-500" />;
     return <Car className="w-4 h-4 text-sky-500" />;
   };
 
@@ -773,7 +773,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
             onClick={toggleDriverGps}
             className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors ${
               driverGpsActive
-                ? 'bg-[#ef3340] text-white'
+                ? 'bg-[#ffd62e] text-slate-950'
                 : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
             }`}
           >
@@ -849,8 +849,8 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
           onClick={() => setSubTab('domicilios')}
           className={`group relative overflow-hidden rounded-3xl p-4 sm:p-5 text-left transition-all cursor-pointer border-2 shadow-sm hover:shadow-lg hover:-translate-y-0.5 ${
             subTab === 'domicilios'
-              ? 'bg-gradient-to-br from-red-500 to-orange-600 text-white border-red-500 ring-4 ring-red-500/20'
-              : 'bg-white dark:bg-[#161f27] text-slate-900 dark:text-white border-red-200 dark:border-red-800/70 hover:border-red-500'
+              ? 'bg-gradient-to-br from-amber-500 to-orange-600 text-white border-amber-500 ring-4 ring-amber-500/20'
+              : 'bg-white dark:bg-[#161f27] text-slate-900 dark:text-white border-amber-200 dark:border-amber-800/70 hover:border-amber-500'
           }`}
         >
           <div className="flex items-start justify-between gap-3">
@@ -858,7 +858,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
               className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
                 subTab === 'domicilios'
                   ? 'bg-white/20 text-white'
-                  : 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400'
+                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
               }`}
             >
               <Package className="w-6 h-6" />
@@ -867,7 +867,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
               className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider tabular-nums ${
                 subTab === 'domicilios'
                   ? 'bg-white/25 text-white'
-                  : 'bg-red-100 dark:bg-red-900/50 text-red-900 dark:text-red-200'
+                  : 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200'
               }`}
             >
               {domiciliosInbox.filter((m) => currentUserId && m.isUnreadFor(currentUserId)).length} nuevos
@@ -878,7 +878,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
           </h2>
           <p
             className={`text-xs mt-1 leading-relaxed ${
-              subTab === 'domicilios' ? 'text-red-50' : 'text-slate-500 dark:text-slate-400'
+              subTab === 'domicilios' ? 'text-amber-50' : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             Bandeja en vivo de mandados, compras y entregas del Centro Comercial.
@@ -947,11 +947,11 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
           onClick={() => setSubTab('ranking')}
           className={`min-h-[42px] px-4 py-2 rounded-2xl text-xs font-extrabold inline-flex items-center gap-2 border cursor-pointer transition-all whitespace-nowrap ${
             subTab === 'ranking'
-              ? 'bg-[#ef3340] text-white border-red-400 shadow-sm'
-              : 'bg-white dark:bg-[#161f27] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-red-400'
+              ? 'bg-[#ffd62e] text-slate-950 border-amber-400 shadow-sm'
+              : 'bg-white dark:bg-[#161f27] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400'
           }`}
         >
-          <Trophy className="w-4 h-4 text-red-500" />
+          <Trophy className="w-4 h-4 text-amber-500" />
           <span>Ranking y premios</span>
         </button>
       </div>
@@ -2102,7 +2102,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                                 isConfirmed
                                   ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#117a36] dark:text-emerald-300'
-                                  : 'bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-[#ff5a66]'
+                                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-[#ffd62e]'
                               }`}
                             >
                               {isConfirmed ? 'Confirmado' : 'Pendiente'}
@@ -2124,7 +2124,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
         <div className="space-y-4">
           <div className="rounded-3xl bg-gradient-to-br from-[#0d3b20] via-[#135c31] to-[#16b84e] text-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-md">
             <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#ff5a66] flex items-center gap-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#ffd62e] flex items-center gap-1.5">
                 <Trophy className="w-4 h-4" />
                 <span>Premiación al mejor mototaxista</span>
               </p>
@@ -2140,7 +2140,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                 type="button"
                 disabled={recordingRideId === myDriverProfilePost.id}
                 onClick={() => handleRecordCompletedRide(myDriverProfilePost)}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white font-extrabold text-xs sm:text-sm cursor-pointer shadow-sm whitespace-nowrap"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer shadow-sm whitespace-nowrap"
               >
                 {recordingRideId === myDriverProfilePost.id ? 'Sumando...' : '+1 carrera completada'}
               </button>
@@ -2169,7 +2169,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                     key={drv.id}
                     className={`rounded-2xl bg-white dark:bg-[#161f27] border p-4 space-y-3 shadow-sm ${
                       awardReady
-                        ? 'border-red-400 dark:border-red-500 ring-1 ring-red-400/40'
+                        ? 'border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/40'
                         : 'border-slate-200 dark:border-slate-800'
                     }`}
                   >
@@ -2178,11 +2178,11 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                         <span
                           className={`w-10 h-10 rounded-xl font-display font-extrabold text-sm flex items-center justify-center shrink-0 tabular-nums ${
                             idx === 0
-                              ? 'bg-[#ef3340] text-white'
+                              ? 'bg-[#ffd62e] text-slate-950'
                               : idx === 1
                                 ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
                                 : idx === 2
-                                  ? 'bg-red-700 text-white'
+                                  ? 'bg-amber-700 text-white'
                                   : 'bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e]'
                           }`}
                         >
@@ -2194,7 +2194,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                               {drv.meta.authorName || drv.title}
                             </h3>
                             {awardReady && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-[#ff5a66] text-[10px] font-bold">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-[#ffd62e] text-[10px] font-bold">
                                 <Trophy className="w-3 h-3" />
                                 Meta 100% · Listo para premiación
                               </span>
@@ -2206,7 +2206,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                               {rides} carreras completadas
                             </span>
                             {ratingCount > 0 && (
-                              <span className="inline-flex items-center gap-1 ml-2 text-red-600 dark:text-[#ff5a66] font-bold">
+                              <span className="inline-flex items-center gap-1 ml-2 text-amber-600 dark:text-[#ffd62e] font-bold">
                                 <Star className="w-3 h-3 fill-current" />
                                 {ratingAvg.toFixed(1)} ({ratingCount})
                               </span>
@@ -2232,8 +2232,8 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                             onClick={() => onToggleFavorite(drv.id)}
                             className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                               isFav
-                                ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-[#ef3340]'
-                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#ef3340]'
+                                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-[#ffd62e]'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#ffd62e]'
                             }`}
                           >
                             <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
@@ -2255,7 +2255,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                         <span className="text-slate-500 dark:text-slate-400">
                           Progreso hacia premiación ({rides} / {DRIVER_AWARD_GOAL} carreras)
                         </span>
-                        <span className={awardReady ? 'text-red-600 dark:text-[#ff5a66] tabular-nums' : 'text-[#16b84e] tabular-nums'}>
+                        <span className={awardReady ? 'text-amber-600 dark:text-[#ffd62e] tabular-nums' : 'text-[#16b84e] tabular-nums'}>
                           {pct}%
                         </span>
                       </div>
@@ -2263,7 +2263,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
                         <div
                           style={{ width: `${Math.max(rides > 0 ? 4 : 0, pct)}%` }}
                           className={`h-full rounded-full transition-all duration-300 ${
-                            awardReady ? 'bg-gradient-to-r from-red-400 to-[#ef3340]' : 'bg-[#16b84e]'
+                            awardReady ? 'bg-gradient-to-r from-amber-400 to-[#ffd62e]' : 'bg-[#16b84e]'
                           }`}
                         />
                       </div>

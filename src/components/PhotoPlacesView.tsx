@@ -267,7 +267,7 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
           </div>
 
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300">
               {errorMsg}
             </div>
           )}
@@ -285,7 +285,7 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
                   />
                 ) : (
                   <div className="text-center px-4 space-y-1.5">
-                    <Sun className="w-8 h-8 text-[#ff5a66] mx-auto" />
+                    <Sun className="w-8 h-8 text-[#ffd62e] mx-auto" />
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       {uploadingImage ? 'Subiendo fotografía...' : 'Aquí verás tu fotografía'}
                     </p>
@@ -537,8 +537,8 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
                     aria-label={isFav ? 'Quitar de favoritos' : 'Guardar foto en favoritos'}
                     className={`absolute top-3 right-3 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow cursor-pointer ${
                       isFav
-                        ? 'bg-[#ef3340] text-white'
-                        : 'bg-white/90 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 hover:text-[#ef3340]'
+                        ? 'bg-[#ffd62e] text-slate-950'
+                        : 'bg-white/90 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 hover:text-[#ffd62e]'
                     }`}
                   >
                     <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
@@ -571,7 +571,7 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
                     <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-xs text-white font-semibold">
                       <span className="truncate">{subCat}</span>
                       {post.status === 'pending' && (
-                        <span className="text-[11px] text-[#ff5a66] shrink-0">
+                        <span className="text-[11px] text-[#ffd62e] shrink-0">
                           Pendiente de aprobación
                         </span>
                       )}

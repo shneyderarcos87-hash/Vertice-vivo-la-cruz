@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bike, Car, Footprints, Play, RotateCcw, Trophy, Users, Volume2, VolumeX, Zap } from 'lucide-react';
+import { RetroGamepad } from './RetroGamepad';
 
 export type RaceMode = 'carros' | 'motos' | 'bicicleta' | 'atletismo';
 type MatchType = 'split_1v1' | 'cpu';
@@ -23,15 +24,15 @@ const MODE_CONFIG: Record<
 const GEAR_FACTORS = [0.54, 0.80, 1.10, 1.42, 1.76];
 
 const RACER_COLORS = [
-  '#ef3340', // P1 Red
+  '#ffd62e', // P1 Red
   '#0ea5e9', // P2 Sky
   '#16b84e',
-  '#ef3340',
+  '#ffd62e',
   '#f97316',
   '#a855f7',
   '#ec4899',
   '#14b8a6',
-  '#dc2626',
+  '#d97706',
   '#e2e8f0',
 ];
 
@@ -309,7 +310,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
     sky.addColorStop(0, '#0b1024');
     sky.addColorStop(0.55, '#1e3a8a');
-    sky.addColorStop(1, '#ef3340');
+    sky.addColorStop(1, '#ffd62e');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, horizonY);
 
@@ -358,7 +359,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
       // Rumble strips
       const rumbleW = halfRoad * 1.12;
-      ctx.fillStyle = stripeAlt ? '#ef3340' : '#f8fafc';
+      ctx.fillStyle = stripeAlt ? '#ffd62e' : '#f8fafc';
       ctx.fillRect(cx - rumbleW, y0, rumbleW * 2, y1 - y0 + 1);
 
       // Asphalt surface
@@ -398,10 +399,10 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
           ctx.fillStyle = '#f8fafc';
           ctx.fillRect(px - postW / 2, y0 - postH, postW, postH);
           // red reflector stripe
-          ctx.fillStyle = '#ef3340';
+          ctx.fillStyle = '#ffd62e';
           ctx.fillRect(px - postW / 2, y0 - postH + postH * 0.14, postW, postH * 0.22);
           // yellow cap
-          ctx.fillStyle = '#ef3340';
+          ctx.fillStyle = '#ffd62e';
           ctx.fillRect(px - postW / 2 - 1, y0 - postH - 2, postW + 2, 3 * postScale);
         });
       }
@@ -470,18 +471,18 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     // Top Gear SNES position badge + speed & GEAR HUD
     ctx.fillStyle = 'rgba(0,0,0,0.72)';
     ctx.fillRect(8, 8, 92, 26);
-    ctx.strokeStyle = '#ef3340';
+    ctx.strokeStyle = '#ffd62e';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(8, 8, 92, 26);
-    ctx.fillStyle = '#ef3340';
+    ctx.fillStyle = '#ffd62e';
     ctx.font = 'bold 12px monospace';
     ctx.fillText(`POS ${position}°/${allRacers.length}`, 13, 25);
 
     ctx.fillStyle = 'rgba(0,0,0,0.72)';
     ctx.fillRect(w - 130, 8, 122, 26);
-    ctx.strokeStyle = viewer.boostTimer > 0 ? '#ef3340' : '#38bdf8';
+    ctx.strokeStyle = viewer.boostTimer > 0 ? '#ffd62e' : '#38bdf8';
     ctx.strokeRect(w - 130, 8, 122, 26);
-    ctx.fillStyle = viewer.boostTimer > 0 ? '#ef3340' : '#38bdf8';
+    ctx.fillStyle = viewer.boostTimer > 0 ? '#ffd62e' : '#38bdf8';
     ctx.font = 'bold 11px monospace';
     ctx.fillText(`${Math.round(viewer.speed)} km/h · ${viewer.gear}ª`, w - 123, 25);
   };
@@ -634,7 +635,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(-9, -34, 18, 2.5);
       // Aero helmet
-      ctx.fillStyle = '#ef3340';
+      ctx.fillStyle = '#ffd62e';
       ctx.beginPath();
       ctx.arc(0, -45, 7, 0, Math.PI * 2);
       ctx.fill();
@@ -661,17 +662,17 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.fillRect(-13, -34 - stride * 4, 4, 12);
       ctx.fillRect(9, -34 + stride * 4, 4, 12);
       // Head & headband
-      ctx.fillStyle = '#dc2626';
+      ctx.fillStyle = '#d97706';
       ctx.beginPath();
       ctx.arc(0, -43, 6.8, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ef3340';
+      ctx.fillStyle = '#ffd62e';
       ctx.fillRect(-7, -46, 14, 2.8);
     }
 
     // Turbo flames
     if (boosting) {
-      ctx.fillStyle = '#ef3340';
+      ctx.fillStyle = '#ffd62e';
       ctx.beginPath();
       ctx.moveTo(-11, -4);
       ctx.lineTo(-7, 13);
@@ -680,7 +681,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.lineTo(7, 13);
       ctx.lineTo(11, -4);
       ctx.fill();
-      ctx.fillStyle = '#ef3340';
+      ctx.fillStyle = '#ffd62e';
       ctx.beginPath();
       ctx.moveTo(-9, -4);
       ctx.lineTo(-7, 7);
@@ -941,7 +942,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
             onClick={() => setMatchType((m) => (m === 'split_1v1' ? 'cpu' : 'split_1v1'))}
             className={`min-h-[36px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer ${
               matchType === 'split_1v1'
-                ? 'bg-[#ef3340] text-white'
+                ? 'bg-[#ffd62e] text-slate-950'
                 : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
             }`}
           >
@@ -969,7 +970,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         <div className={`min-w-0 ${fullscreen ? 'flex flex-col gap-1.5 h-full min-h-0' : 'space-y-2'}`}>
           {/* P1 Viewport */}
           <div className={`relative ${fullscreen ? 'flex-1 min-h-0' : 'space-y-1'}`}>
-            <div className={`rounded-2xl overflow-hidden border-2 border-[#ef3340] bg-slate-950 shadow-md ${fullscreen ? 'w-full h-full' : ''}`}>
+            <div className={`rounded-2xl overflow-hidden border-2 border-[#ffd62e] bg-slate-950 shadow-md ${fullscreen ? 'w-full h-full' : ''}`}>
               <canvas ref={canvas1Ref} width={540} height={190} className={fullscreen ? 'w-full h-full object-fill block' : 'w-full h-40 sm:h-48 block'} />
             </div>
             {/* P1 Controls: Steer + ONE Gear Cycle Button + TURBO */}
@@ -983,7 +984,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                     fullscreen
                       ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
                       : p1Hud.offRoad === 1
-                        ? 'bg-[#ef3340] text-white animate-pulse'
+                        ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
                         : 'bg-slate-200 dark:bg-slate-800'
                   }`}
                 >
@@ -997,7 +998,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                     fullscreen
                       ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
                       : p1Hud.offRoad === -1
-                        ? 'bg-[#ef3340] text-white animate-pulse'
+                        ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
                         : 'bg-slate-200 dark:bg-slate-800'
                   }`}
                 >
@@ -1012,8 +1013,8 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                   onClick={() => cycleGear(0)}
                   className={`min-h-[38px] px-3.5 rounded-lg font-black text-xs shadow cursor-pointer disabled:opacity-40 tabular-nums ${
                     fullscreen
-                      ? 'bg-[#ef3340]/45 hover:bg-[#ef3340]/70 backdrop-blur-xs border border-white/40 text-white'
-                      : 'bg-[#ef3340] hover:bg-red-500 text-white'
+                      ? 'bg-[#ffd62e]/45 hover:bg-[#ffd62e]/70 backdrop-blur-xs border border-white/40 text-slate-950'
+                      : 'bg-[#ffd62e] hover:bg-amber-500 text-slate-950'
                   }`}
                 >
                   CAMBIO {p1Hud.gear}ª / 5ª ↑
@@ -1025,8 +1026,8 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                   disabled={phase !== 'racing' || p1Hud.nitro < 25}
                   className={`min-h-[38px] px-3 rounded-lg font-black text-xs inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
                     fullscreen
-                      ? 'bg-[#ef3340]/40 hover:bg-[#ef3340]/70 backdrop-blur-xs border border-white/40 text-white'
-                      : 'bg-[#ef3340] hover:bg-[#d92532] text-white'
+                      ? 'bg-[#ffd62e]/40 hover:bg-[#ffd62e]/70 backdrop-blur-xs border border-white/40 text-slate-950'
+                      : 'bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950'
                   }`}
                 >
                   <Zap className="w-3.5 h-3.5" />
@@ -1052,7 +1053,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                       fullscreen
                         ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
                         : p2Hud.offRoad === 1
-                          ? 'bg-[#ef3340] text-white animate-pulse'
+                          ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
                           : 'bg-slate-200 dark:bg-slate-800'
                     }`}
                   >
@@ -1066,7 +1067,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                       fullscreen
                         ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
                         : p2Hud.offRoad === -1
-                          ? 'bg-[#ef3340] text-white animate-pulse'
+                          ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
                           : 'bg-slate-200 dark:bg-slate-800'
                     }`}
                   >
@@ -1109,7 +1110,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
         {/* Curved Circuit Map (Top Gear SNES Style) */}
         <div className="rounded-2xl bg-slate-950 border-2 border-slate-700 p-1.5 flex flex-col items-center justify-between text-white select-none">
-          <span className="text-[9px] font-black text-[#ff5a66] tracking-tight">META</span>
+          <span className="text-[9px] font-black text-[#ffd62e] tracking-tight">META</span>
           <div className="relative flex-1 w-full my-1">
             <svg viewBox="0 0 100 100" className="w-full h-full" preserveAspectRatio="none">
               <polyline
@@ -1139,7 +1140,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                     left: `${pt.x}%`,
                     top: `${pt.y}%`,
                     backgroundColor: r.color,
-                    color: r.color === '#ef3340' || r.color === '#e2e8f0' ? '#0f172a' : '#ffffff',
+                    color: r.color === '#ffd62e' || r.color === '#e2e8f0' ? '#0f172a' : '#ffffff',
                   }}
                 >
                   {r.pos}
@@ -1157,7 +1158,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
           <div className="absolute inset-0 rounded-2xl bg-black/78 backdrop-blur-xs flex flex-col items-center justify-center text-center p-5 gap-3 text-white z-20">
             {phase === 'finished' && winnerInfo ? (
               <>
-                <Trophy className="w-11 h-11 text-[#ff5a66]" />
+                <Trophy className="w-11 h-11 text-[#ffd62e]" />
                 <h3 className="font-display text-2xl font-extrabold">
                   {winnerInfo.isP1 ? '¡GANASTE LA CARRERA!' : `Ganó ${winnerInfo.name}`}
                 </h3>
@@ -1184,7 +1185,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
               </>
             ) : (
               <>
-                <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[#ff5a66]">
+                <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[#ffd62e]">
                   Top Gear Vértice · {cfg.label}
                 </h3>
                 <p className="text-xs text-slate-200 max-w-md">
@@ -1203,6 +1204,69 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
           </div>
         )}
       </div>
+
+      {/* Unified Retro Gamepad Controller (P1) */}
+      <RetroGamepad
+        fullscreen={fullscreen}
+        centerLabel={`${p1Hud.gear}ª · ${p1Hud.nitro}% NITRO`}
+        dpadLabels={{ up: 'Subir cambio', down: 'Frenar / Neutro', left: 'Izquierda', right: 'Derecha' }}
+        onDirectionPress={(dir) => {
+          if (phase !== 'racing') return;
+          if (dir === 'left') steerButton(0, -0.32);
+          if (dir === 'right') steerButton(0, 0.32);
+          if (dir === 'up') cycleGear(0);
+        }}
+        actions={[
+          {
+            id: 'left',
+            label: 'Izq',
+            disabled: phase !== 'racing',
+            colorClass: fullscreen
+              ? 'bg-slate-700/60 hover:bg-slate-600/85 border-white/60 text-white'
+              : 'bg-slate-700 hover:bg-slate-600 border-slate-400 text-white',
+            onPress: () => steerButton(0, -0.35),
+          },
+          {
+            id: 'right',
+            label: 'Der',
+            disabled: phase !== 'racing',
+            colorClass: fullscreen
+              ? 'bg-slate-700/60 hover:bg-slate-600/85 border-white/60 text-white'
+              : 'bg-slate-700 hover:bg-slate-600 border-slate-400 text-white',
+            onPress: () => steerButton(0, 0.35),
+          },
+          {
+            id: 'gear',
+            label: `Cambio`,
+            sublabel: `${p1Hud.gear}ª/5ª`,
+            disabled: phase !== 'racing',
+            colorClass: fullscreen
+              ? 'bg-sky-600/60 hover:bg-sky-500/85 border-sky-200/80 text-white'
+              : 'bg-sky-600 hover:bg-sky-500 border-sky-200 text-white',
+            onPress: () => cycleGear(0),
+          },
+          {
+            id: 'turbo',
+            label: 'Turbo',
+            sublabel: `${p1Hud.nitro}%`,
+            icon: <Zap className="w-3.5 h-3.5" />,
+            disabled: phase !== 'racing' || p1Hud.nitro < 25,
+            colorClass: fullscreen
+              ? 'bg-orange-600/60 hover:bg-orange-500/85 border-orange-200/80 text-white'
+              : 'bg-orange-500 hover:bg-orange-400 border-orange-200 text-white',
+            onPress: () => triggerTurbo(0),
+          },
+          {
+            id: 'start',
+            label: phase === 'racing' ? (soundOn ? 'Sonido' : 'Mudo') : 'Arrancar',
+            icon: phase === 'racing' ? (soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />) : <Play className="w-3.5 h-3.5" />,
+            colorClass: fullscreen
+              ? 'bg-[#ffd62e]/60 hover:bg-[#ffd62e]/90 border-white text-slate-950'
+              : 'bg-[#ffd62e] hover:bg-amber-400 border-white text-slate-950',
+            onPress: phase === 'racing' ? () => setSoundOn((s) => !s) : startRace,
+          },
+        ]}
+      />
     </div>
   );
 };

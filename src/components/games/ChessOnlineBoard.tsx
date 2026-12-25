@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { RotateCcw, Trophy } from 'lucide-react';
 import { arcadeSfx } from '../../lib/arcadeAudio';
+import { RetroGamepad } from './RetroGamepad';
 import {
   applyRawMove,
   ChessBoard,
@@ -47,6 +48,7 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
   const [winnerState, setWinnerState] = useState<'w' | 'b' | 'draw' | null>(null);
   const [pieces3D, setPieces3D] = useState<boolean>(true);
   const [boardTilt, setBoardTilt] = useState<boolean>(false);
+  const [cursor, setCursor] = useState<ChessCoord>({ r: 6, c: 4 });
 
   const myColor: PieceColor = mode === 'online' && role === 'guest' ? 'b' : 'w';
   const flipped = mode === 'online' && role === 'guest';
@@ -322,13 +324,13 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
               onClick={() => setBoardTilt((v) => !v)}
               className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                 boardTilt
-                  ? 'bg-red-500/25 border-red-400 text-red-200'
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
                   : 'bg-slate-800 border-slate-600 text-slate-300'
               }`}
             >
               {boardTilt ? 'Vista 3D ✓' : 'Vista plana'}
             </button>
-            <span className="text-xs font-bold text-[#ff5a66]">{statusText}</span>
+            <span className="text-xs font-bold text-[#ffd62e]">{statusText}</span>
           </div>
         </div>
 
@@ -352,8 +354,10 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
                     onClick={() => handleSquareClick(r, c)}
                     aria-label={`Casilla ${r}-${c}`}
                     className={`relative aspect-square flex items-center justify-center select-none transition-colors cursor-pointer ${
+                      cursor.r === r && cursor.c === c ? 'ring-2 ring-inset ring-sky-400 z-10' : ''
+                    } ${
                       isSelected
-                        ? 'bg-[#ef3340] shadow-[inset_0_0_0_2px_rgba(0,0,0,0.25)]'
+                        ? 'bg-[#ffd62e] shadow-[inset_0_0_0_2px_rgba(0,0,0,0.25)]'
                         : isDark
                           ? 'bg-gradient-to-br from-[#146540] to-[#0b3f27]'
                           : 'bg-gradient-to-br from-[#f0fdf4] to-[#d1fae5]'
@@ -374,8 +378,8 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
                         aria-hidden="true"
                         className={`absolute rounded-full pointer-events-none ${
                           piece
-                            ? 'inset-1 border-4 border-[#ef3340] shadow-[0_0_8px_rgba(239, 51, 64,0.7)]'
-                            : 'w-3.5 h-3.5 bg-[#ef3340]/90 shadow-[0_1px_4px_rgba(0,0,0,0.45)]'
+                            ? 'inset-1 border-4 border-[#ffd62e] shadow-[0_0_8px_rgba(239, 51, 64,0.7)]'
+                            : 'w-3.5 h-3.5 bg-[#ffd62e]/90 shadow-[0_1px_4px_rgba(0,0,0,0.45)]'
                         }`}
                       />
                     )}
@@ -407,8 +411,8 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
         </div>
 
         {winnerState && (
-          <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 flex items-center gap-2.5 text-xs font-bold text-red-900 dark:text-red-200">
-            <Trophy className="w-5 h-5 text-[#ff5a66] shrink-0" />
+          <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs font-bold text-amber-900 dark:text-amber-200">
+            <Trophy className="w-5 h-5 text-[#ffd62e] shrink-0" />
             <span>{statusText}</span>
           </div>
         )}
@@ -451,6 +455,53 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Unified Retro Gamepad Controller */}
+      <div className="lg:col-span-3">
+        <RetroGamepad
+          centerLabel={`${String.fromCharCode(65 + cursor.c)}${8 - cursor.r}`}
+          dpadLabels={{ up: 'Arriba', down: 'Abajo', left: 'Izquierda', right: 'Derecha' }}
+          onDirectionPress={(dir) => {
+            setCursor((cur) => ({
+              r: dir === 'up' ? (cur.r + 7) % 8 : dir === 'down' ? (cur.r + 1) % 8 : cur.r,
+              c: dir === 'left' ? (cur.c + 7) % 8 : dir === 'right' ? (cur.c + 1) % 8 : cur.c,
+            }));
+          }}
+          actions={[
+            {
+              id: 'select',
+              label: selected ? 'Mover' : 'Elegir',
+              colorClass: 'bg-[#16b84e] hover:bg-[#1ed45b] border-emerald-200 text-white',
+              onPress: () => handleSquareClick(cursor.r, cursor.c),
+            },
+            {
+              id: 'relief',
+              label: pieces3D ? '3D On' : 'Plana',
+              onPress: () => setPieces3D((v) => !v),
+            },
+            {
+              id: 'tilt',
+              label: boardTilt ? 'Vista 3D' : 'Cenital',
+              onPress: () => setBoardTilt((v) => !v),
+            },
+            {
+              id: 'clear',
+              label: 'Limpiar',
+              onPress: () => {
+                setSelected(null);
+                setLegalMoves([]);
+              },
+            },
+            {
+              id: 'reset',
+              label: 'Nueva',
+              icon: <RotateCcw className="w-4 h-4" />,
+              colorClass: 'bg-[#ffd62e] hover:bg-amber-400 border-white text-slate-950',
+              onPress: () => resetGame(true),
+            },
+          ]}
+        />
       </div>
     </div>
   );

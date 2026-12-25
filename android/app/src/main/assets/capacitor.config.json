@@ -1,0 +1,20 @@
+{
+	"appId": "co.verticevivo.lacruz",
+	"appName": "Vértice Vivo",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 1500,
+			"backgroundColor": "#0d3b20",
+			"showSpinner": false
+		}
+	}
+}

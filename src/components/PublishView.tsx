@@ -353,7 +353,7 @@ export const PublishView: React.FC<PublishViewProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-sm text-red-800 dark:text-red-200">
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-sm text-amber-800 dark:text-amber-200">
           {errorMsg}
         </div>
       )}
@@ -522,7 +522,7 @@ export const PublishView: React.FC<PublishViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setEventBannerUrl('')}
-                    className="text-xs font-semibold text-red-600 inline-flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-semibold text-amber-600 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>quitar</span>

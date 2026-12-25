@@ -1,27 +1,33 @@
 {
+  "id": "/",
   "name": "Vértice Vivo — La Cruz, Nariño",
-  "short_name": "Vértice Vivo",
-  "description": "Plataforma comunitaria de comercio, tiendas, movilidad, juegos online y pagos para La Cruz, Nariño.",
+  "short_name": "VérticeVivo",
+  "description": "Plataforma comunitaria de comercio, movilidad, servicios y oportunidades para La Cruz, Nariño.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0e1419",
-  "theme_color": "#16b84e",
   "orientation": "portrait-primary",
+  "lang": "es-CO",
+  "theme_color": "#16b84e",
+  "background_color": "#0d3b20",
   "icons": [
     {
-      "src": "/logo-preview.png",
-      "sizes": "1024x1024 512x512 192x192",
-      "type": "image/png"
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/assets/aistudio/50b6e00c-d4c1-42bd-90f2-7180be46c968__1_.png_23382e91.webp",
-      "sizes": "512x512 192x192",
-      "type": "image/webp"
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/favicon.ico",
-      "sizes": "64x64 48x48 32x32 16x16",
-      "type": "image/x-icon"
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

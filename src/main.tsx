@@ -55,7 +55,7 @@ class AppErrorBoundary extends React.Component<
       return (
         <div className="min-h-screen bg-[#0c1a12] text-white flex items-center justify-center p-6">
           <div className="max-w-md w-full rounded-3xl bg-[#13221a] border border-white/15 p-6 text-center space-y-4 shadow-2xl">
-            <h1 className="font-display text-2xl font-extrabold text-[#ff5a66]">
+            <h1 className="font-display text-2xl font-extrabold text-[#ffd62e]">
               Vértice Vivo · La Cruz
             </h1>
             <p className="text-sm text-emerald-100/90">

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bomb, Clock, Crosshair, RotateCcw, Shield, Trophy, Wind } from 'lucide-react';
+import { RetroGamepad } from './RetroGamepad';
 
 interface WormsArtilleryCanvasProps {
   onMatchFinish: (result: 'win' | 'loss', score: number) => void;
@@ -35,7 +36,7 @@ const BOMB_TYPES: Record<
     radius: 38,
     maxDmg: 52,
     speedMult: 1.0,
-    color: '#ef3340',
+    color: '#ffd62e',
   },
   pesada: {
     label: 'Bazooka pesada',
@@ -55,7 +56,7 @@ const BOMB_TYPES: Record<
     radius: 68,
     maxDmg: 88,
     speedMult: 0.84,
-    color: '#ef3340',
+    color: '#ffd62e',
   },
   remota: {
     label: 'Bomba remota',
@@ -244,7 +245,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         y: cy,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 70,
-        color: i % 3 === 0 ? '#78350f' : i % 3 === 1 ? '#ef3340' : color,
+        color: i % 3 === 0 ? '#78350f' : i % 3 === 1 ? '#ffd62e' : color,
         size: 2.5 + Math.random() * 4.5,
         life: 1,
       });
@@ -496,7 +497,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     const lightCol = w.team === 'green' ? '#86efac' : '#fca5a5';
     const midCol = w.team === 'green' ? '#22c55e' : '#ef4444';
     const darkCol = w.team === 'green' ? '#14532d' : '#7f1d1d';
-    const bandColor = w.team === 'green' ? '#ef3340' : '#f8fafc';
+    const bandColor = w.team === 'green' ? '#ffd62e' : '#f8fafc';
 
     // Ground contact shadow
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
@@ -518,7 +519,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     }
 
     if (isCurrent) {
-      ctx.fillStyle = '#ef3340';
+      ctx.fillStyle = '#ffd62e';
       ctx.beginPath();
       ctx.moveTo(w.x, wy - 44);
       ctx.lineTo(w.x - 5.5, wy - 52);
@@ -576,7 +577,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       ctx.moveTo(w.x - dir * 3, wy - 10);
       ctx.lineTo(w.x + Math.cos(rad) * 16 * dir, wy - 10 - Math.sin(rad) * 16);
       ctx.stroke();
-      ctx.strokeStyle = '#ef3340';
+      ctx.strokeStyle = '#ffd62e';
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
@@ -751,7 +752,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             ctx.arc(c.x, c.y - 16, 11, Math.PI, 0);
             ctx.fill();
           }
-          ctx.fillStyle = c.kind === 'shield' ? '#0284c7' : '#dc2626';
+          ctx.fillStyle = c.kind === 'shield' ? '#0284c7' : '#d97706';
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.6;
           ctx.fillRect(c.x - 8, c.y - 8, 16, 16);
@@ -818,7 +819,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           } else if (proj.landed && proj.fuseLeft > 0) {
             ctx.fillStyle = '#0f172a';
             ctx.fillRect(proj.x - 13, proj.y - 22, 26, 13);
-            ctx.fillStyle = '#ef3340';
+            ctx.fillStyle = '#ffd62e';
             ctx.font = 'bold 9px monospace';
             ctx.textAlign = 'center';
             ctx.fillText(`${proj.fuseLeft.toFixed(1)}s`, proj.x, proj.y - 12);
@@ -901,25 +902,25 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           <div className="flex items-center gap-1.5">
             <div className={`px-2.5 py-1 rounded-xl backdrop-blur-xs border inline-flex items-center gap-1 tabular-nums ${
               turn === 'green' && turnTimeLeft <= 8
-                ? 'bg-red-700/85 border-red-300 animate-pulse'
+                ? 'bg-amber-700/85 border-amber-300 animate-pulse'
                 : 'bg-slate-950/65 border-white/25'
             }`}>
-              <Clock className="w-3.5 h-3.5 text-[#ff5a66]" />
+              <Clock className="w-3.5 h-3.5 text-[#ffd62e]" />
               <span>{turn === 'green' ? `${turnTimeLeft}s` : '--'}</span>
             </div>
             <div className="px-2.5 py-1 rounded-xl bg-slate-950/65 backdrop-blur-xs border border-white/25 inline-flex items-center gap-1 tabular-nums">
-              <Wind className="w-3.5 h-3.5 text-[#ff5a66]" />
+              <Wind className="w-3.5 h-3.5 text-[#ffd62e]" />
               <span>{wind > 0 ? `→ +${wind}` : wind < 0 ? `← ${wind}` : '0'}</span>
             </div>
           </div>
-          <div className="px-2.5 py-1 rounded-xl bg-red-950/70 backdrop-blur-xs border border-red-400/50 tabular-nums">
+          <div className="px-2.5 py-1 rounded-xl bg-amber-950/70 backdrop-blur-xs border border-amber-400/50 tabular-nums">
             Rojos: {redAlive}/5 · {redHpPct}%
           </div>
         </div>
 
         {turn === 'done' && (
           <div className="absolute inset-0 bg-black/72 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-4 text-center z-20">
-            <Trophy className="w-10 h-10 text-[#ff5a66]" />
+            <Trophy className="w-10 h-10 text-[#ffd62e]" />
             <p className="font-display font-extrabold text-xl">{log}</p>
             <button
               type="button"
@@ -946,12 +947,12 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
               onClick={() => setSelectedBomb(key)}
               className={`min-h-[42px] px-2 py-1 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer disabled:opacity-40 flex flex-col items-center leading-tight ${
                 active
-                  ? 'bg-[#ef3340] text-white border-white shadow-md'
+                  ? 'bg-[#ffd62e] text-slate-950 border-white shadow-md'
                   : 'bg-black/30 text-white border-white/20 hover:bg-black/45'
               }`}
             >
               <span>{b.short}</span>
-              <span className={`text-[9px] font-mono ${active ? 'text-slate-800' : 'text-red-200'}`}>
+              <span className={`text-[9px] font-mono ${active ? 'text-slate-800' : 'text-amber-200'}`}>
                 {b.timerTag} · x{left}
               </span>
             </button>
@@ -964,7 +965,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         <button
           type="button"
           onClick={detonateProjectileNow}
-          className="w-full min-h-[50px] rounded-2xl bg-purple-600 hover:bg-purple-500 border-2 border-[#ef3340] text-white font-display font-black text-base tracking-wider shadow-[0_0_24px_rgba(168,85,247,0.75)] animate-pulse flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[50px] rounded-2xl bg-purple-600 hover:bg-purple-500 border-2 border-[#ffd62e] text-white font-display font-black text-base tracking-wider shadow-[0_0_24px_rgba(168,85,247,0.75)] animate-pulse flex items-center justify-center gap-2 cursor-pointer"
         >
           <Bomb className="w-5 h-5" />
           <span>FIRE · DETONAR REMOTA</span>
@@ -998,7 +999,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         <div className="flex-1 min-w-[200px] bg-slate-950/60 border border-white/15 rounded-xl px-3 py-2 space-y-1">
           <div className="flex items-center justify-between text-[10px] font-bold">
             <span className="text-sky-200 uppercase tracking-wider">Medidor de grados</span>
-            <span className="text-[#ff5a66] font-mono text-xs tabular-nums">{angle}°</span>
+            <span className="text-[#ffd62e] font-mono text-xs tabular-nums">{angle}°</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1015,7 +1016,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
               value={angle}
               onChange={(e) => setAngle(Number(e.target.value))}
               aria-label="Medidor de grados"
-              className="flex-1 accent-[#ef3340] cursor-pointer"
+              className="flex-1 accent-[#ffd62e] cursor-pointer"
             />
             <button
               type="button"
@@ -1037,12 +1038,12 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         {/* Hold-to-Charge Power Bar + Fire Button */}
         <div className="flex-1 min-w-[185px] space-y-1.5">
           <div className="flex justify-between text-[10px] font-bold">
-            <span className="text-red-200">{isCharging ? '¡Suelta para lanzar!' : 'Mantén para cargar fuerza'}</span>
-            <span className="tabular-nums text-[#ff5a66]">{chargePower}%</span>
+            <span className="text-amber-200">{isCharging ? '¡Suelta para lanzar!' : 'Mantén para cargar fuerza'}</span>
+            <span className="tabular-nums text-[#ffd62e]">{chargePower}%</span>
           </div>
           <div className="h-3 rounded-full bg-slate-900 border border-white/20 overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-[#16b84e] via-[#ef3340] to-[#ef3340] transition-all duration-75"
+              className="h-full bg-gradient-to-r from-[#16b84e] via-[#ffd62e] to-[#ffd62e] transition-all duration-75"
               style={{ width: `${chargePower}%` }}
             />
           </div>
@@ -1054,7 +1055,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             onPointerLeave={() => {
               if (chargingRef.current) releaseChargeAndFire();
             }}
-            className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#ef3340] hover:bg-red-600 active:scale-[0.98] text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 select-none cursor-pointer disabled:opacity-45"
+            className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#ffd62e] hover:bg-amber-600 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 select-none cursor-pointer disabled:opacity-45"
           >
             <Crosshair className="w-4 h-4" />
             <span>
@@ -1079,6 +1080,75 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         </span>
         <span className="truncate">{log}</span>
       </div>
+
+      {/* Unified Retro Gamepad Controller */}
+      <RetroGamepad
+        fullscreen={fullscreen}
+        centerLabel={`${angle}° · ${chargePower}%`}
+        dpadLabels={{ up: 'Subir ángulo', down: 'Bajar ángulo', left: 'Mover izq.', right: 'Mover der.' }}
+        onDirectionPress={(dir) => {
+          if (dir === 'left' && turn === 'green') moveActiveWorm(-16);
+          if (dir === 'right' && turn === 'green') moveActiveWorm(16);
+          if (dir === 'up') setAngle((a) => Math.min(85, a + 4));
+          if (dir === 'down') setAngle((a) => Math.max(10, a - 4));
+        }}
+        actions={[
+          {
+            id: 'bomb',
+            label: 'Bomba',
+            sublabel: BOMB_TYPES[selectedBomb].short,
+            icon: <Bomb className="w-3.5 h-3.5" />,
+            disabled: turn !== 'green',
+            onPress: () => {
+              const keys = Object.keys(BOMB_TYPES) as BombKind[];
+              const curIdx = keys.indexOf(selectedBomb);
+              for (let i = 1; i <= keys.length; i++) {
+                const candidate = keys[(curIdx + i) % keys.length];
+                if (ammo[candidate] > 0) {
+                  setSelectedBomb(candidate);
+                  break;
+                }
+              }
+            },
+          },
+          {
+            id: 'angle_up',
+            label: 'Áng +',
+            sublabel: `${angle}°`,
+            onPress: () => setAngle((a) => Math.min(85, a + 6)),
+          },
+          {
+            id: 'fire',
+            label: turn === 'remote_wait' ? 'Detonar' : isCharging ? `${chargePower}%` : 'Disparo',
+            icon: <Crosshair className="w-4 h-4" />,
+            disabled: (turn !== 'green' && turn !== 'remote_wait') || (turn === 'green' && ammo[selectedBomb] <= 0),
+            colorClass: fullscreen
+              ? 'bg-orange-600/60 hover:bg-orange-500/90 border-orange-100 text-white'
+              : 'bg-orange-500 hover:bg-orange-400 border-orange-100 text-white',
+            onPress: turn === 'remote_wait' ? detonateProjectileNow : undefined,
+            onHoldStart: turn === 'green' ? beginCharge : undefined,
+            onHoldEnd: turn === 'green' ? () => { if (chargingRef.current) releaseChargeAndFire(); } : undefined,
+          },
+          {
+            id: 'detonate',
+            label: 'Remota',
+            disabled: turn !== 'remote_wait',
+            colorClass: fullscreen
+              ? 'bg-purple-600/60 hover:bg-purple-500/90 border-purple-200 text-white'
+              : 'bg-purple-600 hover:bg-purple-500 border-purple-200 text-white',
+            onPress: detonateProjectileNow,
+          },
+          {
+            id: 'reset',
+            label: 'Nueva',
+            icon: <RotateCcw className="w-4 h-4" />,
+            colorClass: fullscreen
+              ? 'bg-[#ffd62e]/60 hover:bg-[#ffd62e]/90 border-white text-slate-950'
+              : 'bg-[#ffd62e] hover:bg-amber-400 border-white text-slate-950',
+            onPress: resetGame,
+          },
+        ]}
+      />
     </div>
   );
 };

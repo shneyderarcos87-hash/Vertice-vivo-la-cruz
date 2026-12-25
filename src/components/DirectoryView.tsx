@@ -524,7 +524,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                           </td>
                           <td className="py-3.5 px-4 tabular-nums">
                             {isGuest ? (
-                              <span className="text-xs font-semibold text-red-700 dark:text-[#ff5a66]">
+                              <span className="text-xs font-semibold text-amber-700 dark:text-[#ffd62e]">
                                 Inicia sesión para ver
                               </span>
                             ) : b.contact ? (
@@ -548,8 +548,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                                   aria-label="Guardar tienda en favoritos"
                                   className={`min-h-[38px] min-w-[38px] rounded-xl inline-flex items-center justify-center border transition-colors cursor-pointer ${
                                     isFav
-                                      ? 'bg-red-50 border-red-200 text-[#ef3340] dark:bg-red-950/40 dark:border-red-800'
-                                      : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-[#ef3340]'
+                                      ? 'bg-amber-50 border-amber-200 text-[#ffd62e] dark:bg-amber-950/40 dark:border-amber-800'
+                                      : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-[#ffd62e]'
                                   }`}
                                 >
                                   <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
@@ -621,7 +621,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           {/* Leaderboard list */}
           {salesRanking.length === 0 ? (
             <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
-              <Trophy className="w-8 h-8 mx-auto mb-2 text-red-500" />
+              <Trophy className="w-8 h-8 mx-auto mb-2 text-amber-500" />
               Aún no hay ventas registradas en el ranking. Los comercios y vendedores pueden pulsar «¡Vendí!» para empezar a sumar.
             </div>
           ) : (
@@ -630,7 +630,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                 const pos = idx + 1;
                 const posBadgeClass =
                   pos === 1
-                    ? 'bg-red-400 text-white'
+                    ? 'bg-amber-400 text-slate-950'
                     : pos === 2
                     ? 'bg-slate-300 text-slate-900'
                     : pos === 3
@@ -659,7 +659,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                               {row.typeLabel}
                             </span>
                             {row.awardReady && (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 inline-flex items-center gap-1">
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 inline-flex items-center gap-1">
                                 <Award className="w-3.5 h-3.5" />
                                 Meta 100% · Listo para premiación
                               </span>
@@ -694,8 +694,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                             aria-label="Apoyar como favorito"
                             className={`min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                               row.isFavorite
-                                ? 'bg-red-50 border-red-200 text-[#ef3340] dark:bg-red-950/40 dark:border-red-800'
-                                : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-[#ef3340]'
+                                ? 'bg-amber-50 border-amber-200 text-[#ffd62e] dark:bg-amber-950/40 dark:border-amber-800'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-[#ffd62e]'
                             }`}
                           >
                             <Heart className={`w-3.5 h-3.5 ${row.isFavorite ? 'fill-current' : ''}`} />
@@ -723,7 +723,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                       <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
-                            row.awardReady ? 'bg-red-400' : 'bg-[#16b84e]'
+                            row.awardReady ? 'bg-amber-400' : 'bg-[#16b84e]'
                           }`}
                           style={{ width: `${row.progressPct}%` }}
                         />

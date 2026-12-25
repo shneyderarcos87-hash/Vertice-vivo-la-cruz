@@ -78,7 +78,7 @@ export const HelpTip: React.FC<HelpTipProps> = ({
           } z-50 w-56 sm:w-64 rounded-2xl bg-slate-950 text-white border border-[#16b84e]/60 p-3 shadow-2xl text-left pointer-events-auto`}
         >
           <span className="flex items-start justify-between gap-2 mb-1">
-            <span className="font-display font-bold text-xs text-[#ff5a66]">{title}</span>
+            <span className="font-display font-bold text-xs text-[#ffd62e]">{title}</span>
             <button
               type="button"
               onClick={(e) => {

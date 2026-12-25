@@ -128,7 +128,7 @@ const COLOR_PRESETS = [
   { name: 'Verde La Cruz', hex: '#16b84e' },
   { name: 'Esmeralda Profundo', hex: '#0d9488' },
   { name: 'Azul Cordillera', hex: '#2563eb' },
-  { name: 'Dorado Café', hex: '#dc2626' },
+  { name: 'Dorado Café', hex: '#d97706' },
   { name: 'Rojo Feria', hex: '#dc2626' },
 ];
 
@@ -1566,7 +1566,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         const syncSql = `UPDATE auth.users\nSET email_confirmed_at = COALESCE(email_confirmed_at, now())\nWHERE email = '${targetEmail}';\n\nINSERT INTO public.admin_users (user_id)\nSELECT id FROM auth.users\nWHERE email = '${targetEmail}'\nON CONFLICT (user_id) DO NOTHING;`;
 
         return (
-          <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800 space-y-2.5 text-xs text-red-950 dark:text-red-100">
+          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 space-y-2.5 text-xs text-amber-950 dark:text-amber-100">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-bold text-sm">
                 {isFallback
@@ -1585,7 +1585,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       notify('Copia el bloque SQL manualmente.', true);
                     }
                   }}
-                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-red-900 dark:bg-red-200 text-white dark:text-red-950 font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-900 dark:bg-amber-200 text-white dark:text-amber-950 font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   {sqlCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{sqlCopied ? 'SQL copiado' : 'Copiar SQL para Supabase'}</span>
@@ -1600,7 +1600,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       await loadAdminData(true);
                       setCheckingSync(false);
                     }}
-                    className="min-h-[34px] px-3 py-1.5 rounded-lg border border-red-400 dark:border-red-700 font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] px-3 py-1.5 rounded-lg border border-amber-400 dark:border-amber-700 font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${checkingSync ? 'animate-spin' : ''}`} />
                     <span>{checkingSync ? 'Verificando...' : 'Verificar permisos'}</span>
@@ -1613,7 +1613,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 ? `Actualmente estás en sesión local porque Supabase no inició sesión con ${targetEmail} (puede faltar crear la cuenta con ese correo en "crear cuenta" o confirmar el correo). Pega este SQL en Supabase → SQL Editor, luego cierra sesión y vuelve a entrar:`
                 : `Tu ID real en Supabase es ${currentUserId}. Pega y ejecuta este SQL en Supabase → SQL Editor para activar escritura total en toda la base de datos:`}
             </p>
-            <pre className="p-2.5 rounded-xl bg-white/80 dark:bg-black/40 border border-red-200 dark:border-red-800/70 font-mono text-[11px] overflow-x-auto select-all">
+            <pre className="p-2.5 rounded-xl bg-white/80 dark:bg-black/40 border border-amber-200 dark:border-amber-800/70 font-mono text-[11px] overflow-x-auto select-all">
               {syncSql}
             </pre>
           </div>
@@ -1633,7 +1633,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       )}
 
       {errorMsg && (
-        <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
+        <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
@@ -1729,7 +1729,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmResetStats(true)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-700 text-red-800 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Poner cifras en cero</span>
@@ -1738,8 +1738,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </div>
 
               {confirmResetStats && (
-                <div className="rounded-2xl bg-red-50 dark:bg-red-950/40 border-2 border-red-400 p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-red-950 dark:text-red-100 space-y-0.5">
+                <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-400 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-amber-950 dark:text-amber-100 space-y-0.5">
                     <p className="font-extrabold">¿Seguro que deseas poner las cifras y contabilidad en cero?</p>
                     <p>Esto reinicia los contadores de ingresos, negocios, contactos y visitas desde hoy. Los perfiles de usuarios registrados NO se eliminan.</p>
                   </div>
@@ -1747,7 +1747,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmResetStats(false)}
-                      className="min-h-[36px] px-3 rounded-xl border border-red-300 dark:border-red-700 text-xs font-bold cursor-pointer"
+                      className="min-h-[36px] px-3 rounded-xl border border-amber-300 dark:border-amber-700 text-xs font-bold cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -1764,7 +1764,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         setConfirmResetStats(false);
                         notify('Cifras reiniciadas en cero desde ahora. Perfiles intactos.');
                       }}
-                      className="min-h-[36px] px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer"
+                      className="min-h-[36px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer"
                     >
                       Sí, reiniciar cifras
                     </button>
@@ -1834,10 +1834,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setStatsDetailModal('deals')}
-                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-[#ef3340] p-4 space-y-1 cursor-pointer transition-colors"
+                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-[#ffd62e] p-4 space-y-1 cursor-pointer transition-colors"
                 >
                   <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                    <TrendingUp className="w-4 h-4 text-[#ef3340]" />
+                    <TrendingUp className="w-4 h-4 text-[#ffd62e]" />
                     <span>Transacciones / negocios (ver)</span>
                   </p>
                   <p className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums">
@@ -1885,10 +1885,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setStatsDetailModal('posts')}
-                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-red-400 p-4 space-y-1 cursor-pointer transition-colors"
+                  className="text-left rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 hover:border-amber-400 p-4 space-y-1 cursor-pointer transition-colors"
                 >
                   <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                    <Megaphone className="w-4 h-4 text-red-500" />
+                    <Megaphone className="w-4 h-4 text-amber-500" />
                     <span>Publicaciones (ver todas)</span>
                   </p>
                   <p className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums text-[#16b84e]">
@@ -2200,7 +2200,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         <span className="w-2.5 h-2.5 rounded-sm bg-[#16b84e]" /> Eventos
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-[#ef3340]" /> Anuncios
+                        <span className="w-2.5 h-2.5 rounded-sm bg-[#ffd62e]" /> Anuncios
                       </span>
                     </div>
                   </div>
@@ -2226,7 +2226,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             {postsPct > 0 && (
                               <div
                                 style={{ height: `${postsPct}%` }}
-                                className="w-full bg-[#ef3340]"
+                                className="w-full bg-[#ffd62e]"
                               />
                             )}
                           </div>
@@ -2274,7 +2274,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-display font-bold text-base flex items-center gap-2">
-                      <Trophy className="w-4 h-4 text-red-500" />
+                      <Trophy className="w-4 h-4 text-amber-500" />
                       <span>Ranking Mototaxis (meta {DRIVER_AWARD_GOAL} carreras)</span>
                     </h2>
                     <span className="text-xs font-bold text-slate-500 tabular-nums">
@@ -2294,7 +2294,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             </span>
                             <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums font-bold">
                               {d.awardReady && (
-                                <span className="px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 text-[10px] inline-flex items-center gap-1">
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] inline-flex items-center gap-1">
                                   <Award className="w-3 h-3" /> Premiar
                                 </span>
                               )}
@@ -2306,7 +2306,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             <div
                               style={{ width: `${d.pct}%` }}
                               className={`h-full rounded-full ${
-                                d.awardReady ? 'bg-red-400' : 'bg-[#16b84e]'
+                                d.awardReady ? 'bg-amber-400' : 'bg-[#16b84e]'
                               }`}
                             />
                           </div>
@@ -2319,7 +2319,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-display font-bold text-base flex items-center gap-2">
-                      <Trophy className="w-4 h-4 text-red-500" />
+                      <Trophy className="w-4 h-4 text-amber-500" />
                       <span>Ranking Comercios y Ventas (meta {STORE_AWARD_GOAL})</span>
                     </h2>
                     <span className="text-xs font-bold text-slate-500 tabular-nums">
@@ -2341,7 +2341,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             </span>
                             <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums font-bold">
                               {s.awardReady && (
-                                <span className="px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 text-[10px] inline-flex items-center gap-1">
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] inline-flex items-center gap-1">
                                   <Award className="w-3 h-3" /> Premiar
                                 </span>
                               )}
@@ -2358,7 +2358,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             <div
                               style={{ width: `${s.pct}%` }}
                               className={`h-full rounded-full ${
-                                s.awardReady ? 'bg-red-400' : 'bg-[#16b84e]'
+                                s.awardReady ? 'bg-amber-400' : 'bg-[#16b84e]'
                               }`}
                             />
                           </div>
@@ -2422,7 +2422,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                         pawnServiceEnabled
                           ? 'bg-[#16b84e] text-white'
-                          : 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300'
+                          : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                       }`}
                     >
                       {pawnServiceEnabled ? 'empeños activos' : 'empeños pausados'}
@@ -2662,7 +2662,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         key={p.id}
                         className={`rounded-2xl bg-white dark:bg-[#161f27] border p-4 space-y-3 ${
                           isAuction && p.status === 'pending'
-                            ? 'border-red-300 dark:border-red-700'
+                            ? 'border-amber-300 dark:border-amber-700'
                             : 'border-slate-200 dark:border-slate-800'
                         }`}
                       >
@@ -2692,7 +2692,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => activateAuctionOneHour(p)}
-                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                                 >
                                   <Clock className="w-3.5 h-3.5" />
                                   <span>comenzar (1 hora)</span>
@@ -2710,7 +2710,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             <button
                               type="button"
                               onClick={() => updatePostStatus(p.id, 'paused')}
-                              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                             >
                               <Pause className="w-3.5 h-3.5" />
                               <span>pausar</span>
@@ -2727,7 +2727,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               type="button"
                               onClick={() => deletePost(p.id)}
                               aria-label="Eliminar publicación o artículo"
-                              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>eliminar</span>
@@ -2736,7 +2736,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         </div>
 
                         {isAuction && auctionDraft && (
-                          <div className="pt-3 border-t border-red-200/70 dark:border-red-800/50 grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                          <div className="pt-3 border-t border-amber-200/70 dark:border-amber-800/50 grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
                             <div>
                               <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                                 Fecha de subasta (sáb/dom)
@@ -2763,7 +2763,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             <button
                               type="button"
                               onClick={() => saveAuctionSchedule(p)}
-                              className="min-h-[36px] px-3 py-1.5 rounded-xl border border-red-400 dark:border-red-700 bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-200 text-xs font-bold cursor-pointer whitespace-nowrap"
+                              className="min-h-[36px] px-3 py-1.5 rounded-xl border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs font-bold cursor-pointer whitespace-nowrap"
                             >
                               guardar fecha y horario
                             </button>
@@ -2930,7 +2930,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 <span
                                   className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                                     isSuspended
-                                      ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
                                       : 'bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e]'
                                   }`}
                                 >
@@ -2946,7 +2946,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 ID: {u.id}{u.address ? ` · Dir: ${u.address}` : ''}
                               </p>
                               {isSuspended && susp?.reason && (
-                                <p className="text-[11px] text-red-600 dark:text-red-400">
+                                <p className="text-[11px] text-amber-600 dark:text-amber-400">
                                   Motivo: {susp.reason}
                                 </p>
                               )}
@@ -3006,7 +3006,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                       onClick={() =>
                                         toggleUserSuspension(u.id, true, 'Cuenta bloqueada por Gestor Total')
                                       }
-                                      className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                      className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                     >
                                       <UserX className="w-3.5 h-3.5" />
                                       <span>bloquear</span>
@@ -3016,7 +3016,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                       onClick={() =>
                                         setSuspendTargetId(isSuspending ? null : u.id)
                                       }
-                                      className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-red-100 dark:bg-red-950/40 text-red-800 dark:text-red-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                      className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                     >
                                       <Pause className="w-3.5 h-3.5" />
                                       <span>suspender</span>
@@ -3030,7 +3030,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                     setDeleteUserConfirmId(isDeleteConfirm ? null : u.id)
                                   }
                                   aria-label="Eliminar perfil"
-                                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                   <span>eliminar</span>
@@ -3105,12 +3105,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               value={suspendReason}
                               onChange={(e) => setSuspendReason(e.target.value)}
                               placeholder="Motivo del bloqueo..."
-                              className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 text-xs"
+                              className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs"
                             />
                             <button
                               type="button"
                               onClick={() => toggleUserSuspension(u.id, true, suspendReason)}
-                              className="min-h-[38px] px-4 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer"
+                              className="min-h-[38px] px-4 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer"
                             >
                               confirmar bloqueo
                             </button>
@@ -3118,7 +3118,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         )}
 
                         {isDeleteConfirm && (
-                          <div className="pt-3 border-t border-red-200 dark:border-red-900/50 flex flex-wrap items-center justify-between gap-2 text-xs text-red-700 dark:text-red-300">
+                          <div className="pt-3 border-t border-amber-200 dark:border-amber-900/50 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-700 dark:text-amber-300">
                             <span>
                               ¿Eliminar perfil y publicaciones de <b>{u.display_name}</b> para que vuelva a registrarse?
                             </span>
@@ -3133,7 +3133,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => removeUserProfile(u.id)}
-                                className="min-h-[34px] px-3 rounded-lg bg-red-600 text-white font-bold cursor-pointer"
+                                className="min-h-[34px] px-3 rounded-lg bg-amber-600 text-white font-bold cursor-pointer"
                               >
                                 sí, eliminar perfil
                               </button>
@@ -3359,8 +3359,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             Estado: <b>{c.status}</b> · {new Date(c.created_at).toLocaleString('es-CO')}
                           </span>
                           {parsed.stars !== null && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-bold tabular-nums">
-                              <Star className="w-3 h-3 fill-[#ef3340] text-[#ff5a66]" />
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 font-bold tabular-nums">
+                              <Star className="w-3 h-3 fill-[#ffd62e] text-[#ffd62e]" />
                               {parsed.stars}/5
                             </span>
                           )}
@@ -3388,7 +3388,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           type="button"
                           onClick={() => deleteComment(c.id)}
                           aria-label="Eliminar comentario"
-                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>eliminar</span>
@@ -3414,7 +3414,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <button
                       type="button"
                       onClick={clearForumChatMessages}
-                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                     >
                       limpiar foro chat
                     </button>
@@ -3437,7 +3437,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         <button
                           type="button"
                           onClick={() => deleteForumChatMessage(fm.id)}
-                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 font-bold cursor-pointer shrink-0 whitespace-nowrap"
                         >
                           eliminar
                         </button>
@@ -3457,7 +3457,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <button
                       type="button"
                       onClick={clearAllPrivateChats}
-                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                     >
                       eliminar todos los chats privados
                     </button>
@@ -3482,7 +3482,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           <button
                             type="button"
                             onClick={() => deletePrivateDeal(m.id)}
-                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 font-bold cursor-pointer shrink-0 whitespace-nowrap"
                           >
                             eliminar chat
                           </button>
@@ -3501,7 +3501,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <div className="rounded-2xl bg-gradient-to-br from-[#0d3b20] to-[#135c31] text-white p-4 space-y-3 border border-white/10">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#ff5a66]">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#ffd62e]">
                       Contadores históricos acumulados
                     </p>
                     <p className="text-[11px] text-emerald-100/90">
@@ -3521,7 +3521,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         }
                         notify('Cifras contables reiniciadas en cero desde ahora. Perfiles y contadores históricos intactos.');
                       }}
-                      className="min-h-[34px] px-3 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[34px] px-3 rounded-xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Poner cifras en cero</span>
@@ -3530,7 +3530,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       type="button"
                       onClick={() => setConfirmDeleteAllDeals(true)}
                       disabled={businessDealsOnly.length === 0}
-                      className="min-h-[34px] px-3 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[34px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Eliminar todos</span>
@@ -3541,7 +3541,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div className="grid grid-cols-3 gap-2.5">
                   <div className="rounded-xl bg-white/10 backdrop-blur-sm border border-white/15 p-3 text-center">
                     <p className="text-[11px] text-emerald-100 font-semibold">Subastas hechas</p>
-                    <p className="font-display text-2xl sm:text-3xl font-black text-[#ff5a66] tabular-nums">
+                    <p className="font-display text-2xl sm:text-3xl font-black text-[#ffd62e] tabular-nums">
                       {lifetimeTotals.subastas}
                     </p>
                   </div>
@@ -3561,8 +3561,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </div>
 
               {confirmDeleteAllDeals && (
-                <div className="rounded-2xl bg-red-50 dark:bg-red-950/40 border-2 border-red-400 p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-red-900 dark:text-red-100">
+                <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-400 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-amber-900 dark:text-amber-100">
                     <p className="font-extrabold">¿Eliminar todos los {businessDealsOnly.length} registros de ingresos y negocios?</p>
                     <p>Los mensajes privados, perfiles y contadores históricos acumulados NO se borran.</p>
                   </div>
@@ -3570,7 +3570,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteAllDeals(false)}
-                      className="min-h-[34px] px-3 rounded-xl border border-red-300 text-xs font-bold cursor-pointer"
+                      className="min-h-[34px] px-3 rounded-xl border border-amber-300 text-xs font-bold cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -3578,7 +3578,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       type="button"
                       disabled={deletingDeals}
                       onClick={deleteAllBusinessDeals}
-                      className="min-h-[34px] px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer"
+                      className="min-h-[34px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer"
                     >
                       {deletingDeals ? 'Eliminando...' : 'Sí, eliminar todos'}
                     </button>
@@ -3690,7 +3690,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           <button
                             type="button"
                             onClick={() => deleteDeal(d.id)}
-                            className="min-h-[34px] px-2.5 rounded-xl bg-red-600 text-white text-[11px] font-bold cursor-pointer"
+                            className="min-h-[34px] px-2.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold cursor-pointer"
                           >
                             Sí
                           </button>
@@ -3708,7 +3708,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           onClick={() => setConfirmDeleteDealId(d.id)}
                           aria-label="Eliminar registro"
                           title="Eliminar este registro"
-                          className="min-h-[36px] px-2.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-[36px] px-2.5 rounded-xl border border-amber-200 dark:border-amber-900 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Eliminar</span>
@@ -4395,7 +4395,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             onClick={() =>
                               setRadioStations((prev) => prev.filter((_, i) => i !== idx))
                             }
-                            className="min-h-[30px] px-2.5 rounded-lg bg-red-50 dark:bg-red-950/35 text-[#ef3340] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[30px] px-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/35 text-[#ffd62e] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
                             <span>Quitar</span>

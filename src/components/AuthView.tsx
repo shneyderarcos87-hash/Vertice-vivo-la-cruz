@@ -18,6 +18,12 @@ import {
   verifyGestorPassword,
 } from '../lib/gestorSecurity';
 import { uploadMediaFile } from '../lib/media';
+import {
+  canCreateNewProfile,
+  getCreatedAccountCount,
+  MAX_PROFILES_PER_DEVICE,
+  recordCreatedAccountEmail,
+} from '../lib/profileLimit';
 import { supabase } from '../lib/supabase';
 import { BrandLogo } from './BrandLogo';
 
@@ -147,6 +153,15 @@ export const AuthView: React.FC<AuthViewProps> = ({
     }
 
     if (mode === 'register') {
+      const limitCheck = canCreateNewProfile(email);
+      if (!limitCheck.allowed) {
+        setErrorMsg(
+          limitCheck.message ||
+            `Por seguridad comunitaria, ningún usuario puede crear más de ${MAX_PROFILES_PER_DEVICE} perfiles en este dispositivo.`
+        );
+        return;
+      }
+
       const parsedAge = parseInt(age, 10);
       if (
         !displayName.trim() ||
@@ -281,6 +296,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           }
 
           const verifiedEmail = (data.user.email || email.trim()).toLowerCase();
+          recordCreatedAccountEmail(verifiedEmail);
           const gestorPassOk =
             isExclusiveGestorEmail(verifiedEmail) && (await verifyGestorPassword(password));
           if (gestorPassOk) {
@@ -293,6 +309,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             isNewRegistration: true,
           });
         } else if (data.user) {
+          recordCreatedAccountEmail((data.user.email || email.trim()).toLowerCase());
           setInfoMsg(
             'Cuenta creada. Revisa tu correo electrónico para confirmar tu cuenta e iniciar sesión.'
           );
@@ -358,7 +375,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           aria-label={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
           className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 text-white transition-colors cursor-pointer"
         >
-          {darkMode ? <Sun className="w-5 h-5 text-[#ff4d58]" /> : <Moon className="w-5 h-5" />}
+          {darkMode ? <Sun className="w-5 h-5 text-[#ffd62e]" /> : <Moon className="w-5 h-5" />}
         </button>
       </div>
 
@@ -411,7 +428,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 <button
                   type="button"
                   onClick={onGuest}
-                  className="min-h-[44px] px-2 rounded-lg text-xs sm:text-sm font-semibold text-[#dc2626] dark:text-[#ff5a66] hover:bg-white/80 dark:hover:bg-[#1c2833]/80 inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-2 rounded-lg text-xs sm:text-sm font-semibold text-[#d97706] dark:text-[#ffd62e] hover:bg-white/80 dark:hover:bg-[#1c2833]/80 inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <Eye className="w-3.5 h-3.5 shrink-0" />
                   <span>invitado</span>
@@ -419,7 +436,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </div>
 
               {errorMsg && (
-                <div className="mb-4 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-sm">
+                <div className="mb-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-sm">
                   {errorMsg}
                 </div>
               )}
@@ -527,6 +544,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
                 {mode === 'register' && (
                   <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                      <span>Límite comunitario: máx. {MAX_PROFILES_PER_DEVICE} perfiles por usuario</span>
+                      <span className="font-black tabular-nums">
+                        {getCreatedAccountCount()} / {MAX_PROFILES_PER_DEVICE}
+                      </span>
+                    </div>
                     {/* Profile photo creation */}
                     <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60">
                       {avatarPreview ? (

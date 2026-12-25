@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Crown, RotateCcw, Spade, Trophy } from 'lucide-react';
+import { RetroGamepad } from './RetroGamepad';
 
 interface Card {
   suit: '♠' | '♥' | '♦' | '♣';
@@ -191,13 +192,13 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
     const isRed = card.suit === '♥' || card.suit === '♦';
     return (
       <div className="w-11 h-16 sm:w-14 sm:h-20 rounded-xl bg-white border border-slate-300 shadow-lg flex flex-col justify-between p-1.5 select-none">
-        <span className={`text-[11px] sm:text-xs font-black leading-none ${isRed ? 'text-[#ef3340]' : 'text-slate-900'}`}>
+        <span className={`text-[11px] sm:text-xs font-black leading-none ${isRed ? 'text-[#ffd62e]' : 'text-slate-900'}`}>
           {card.rank}
         </span>
-        <span className={`text-lg sm:text-2xl text-center leading-none ${isRed ? 'text-[#ef3340]' : 'text-slate-900'}`}>
+        <span className={`text-lg sm:text-2xl text-center leading-none ${isRed ? 'text-[#ffd62e]' : 'text-slate-900'}`}>
           {card.suit}
         </span>
-        <span className={`text-[11px] sm:text-xs font-black leading-none self-end rotate-180 ${isRed ? 'text-[#ef3340]' : 'text-slate-900'}`}>
+        <span className={`text-[11px] sm:text-xs font-black leading-none self-end rotate-180 ${isRed ? 'text-[#ffd62e]' : 'text-slate-900'}`}>
           {card.rank}
         </span>
       </div>
@@ -378,7 +379,7 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
       <div className="relative rounded-3xl bg-gradient-to-b from-[#0b5c2d] via-[#0e6b35] to-[#083f20] border-[6px] border-[#5c3a1d] shadow-2xl p-4 sm:p-6 text-white space-y-4 overflow-hidden">
         {/* Top HUD */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-          <div className="px-3 py-1 rounded-full bg-black/45 border border-[#d4af37]/60 text-[#ff5a66] tabular-nums">
+          <div className="px-3 py-1 rounded-full bg-black/45 border border-[#d4af37]/60 text-[#ffd62e] tabular-nums">
             Bote: {pot} fichas
           </div>
           <div className="px-3 py-1 rounded-full bg-black/45 border border-white/20 uppercase tracking-wider text-[11px]">
@@ -413,7 +414,7 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
                     </span>
                     <span className="text-xs font-extrabold truncate">{cpu.name}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-red-200 tabular-nums">{cpu.chips}</span>
+                  <span className="text-[10px] font-mono text-amber-200 tabular-nums">{cpu.chips}</span>
                 </div>
                 <div className="flex gap-1.5 min-h-[64px] items-center">
                   {cpu.cards.length === 0 ? (
@@ -432,7 +433,7 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
 
         {/* Community Cards Board */}
         <div className="rounded-2xl bg-black/28 border-2 border-[#d4af37]/45 py-4 px-3 flex flex-col items-center gap-2">
-          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-extrabold text-[#ff5a66]">
+          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-extrabold text-[#ffd62e]">
             <Crown className="w-3.5 h-3.5" />
             <span>Cartas comunitarias</span>
           </div>
@@ -453,22 +454,22 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
         </div>
 
         {/* Player Seat */}
-        <div className="rounded-2xl bg-black/35 border-2 border-[#ef3340]/65 p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-2xl bg-black/35 border-2 border-[#ffd62e]/65 p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             {playerAvatar ? (
               <img
                 src={playerAvatar}
                 alt={playerName}
                 referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-full object-cover ring-2 ring-[#ef3340] shrink-0"
+                className="w-9 h-9 rounded-full object-cover ring-2 ring-[#ffd62e] shrink-0"
               />
             ) : (
-              <div className="w-9 h-9 rounded-full bg-[#16b84e] text-white font-black text-sm flex items-center justify-center ring-2 ring-[#ef3340] shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#16b84e] text-white font-black text-sm flex items-center justify-center ring-2 ring-[#ffd62e] shrink-0">
                 {playerName.slice(0, 1).toUpperCase()}
               </div>
             )}
             <div>
-              <p className="text-xs sm:text-sm font-black text-[#ff5a66]">{playerName}</p>
+              <p className="text-xs sm:text-sm font-black text-[#ffd62e]">{playerName}</p>
               <p className="text-[11px] font-semibold text-emerald-200">
                 {playerEval ? `Mano actual: ${playerEval.name}` : 'Tus cartas privadas'}
               </p>
@@ -488,12 +489,12 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
 
         {/* Winner Banner */}
         {street === 'showdown' && winnerSummary && (
-          <div className="rounded-2xl bg-black/75 border-2 border-[#ef3340] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-2xl bg-black/75 border-2 border-[#ffd62e] p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Trophy className="w-8 h-8 text-[#ff5a66] shrink-0" />
+              <Trophy className="w-8 h-8 text-[#ffd62e] shrink-0" />
               <div>
                 <p className="font-display font-black text-base text-white">{winnerSummary.label}</p>
-                <p className="text-xs text-[#ff5a66] font-bold">{winnerSummary.hand}</p>
+                <p className="text-xs text-[#ffd62e] font-bold">{winnerSummary.hand}</p>
               </div>
             </div>
             <button
@@ -510,8 +511,8 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
         {/* Broke Modal */}
         {showBrokeModal && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-            <div className="max-w-sm w-full rounded-3xl bg-slate-900 border-2 border-[#ef3340] p-6 text-center space-y-4">
-              <AlertTriangle className="w-11 h-11 text-[#ef3340] mx-auto" />
+            <div className="max-w-sm w-full rounded-3xl bg-slate-900 border-2 border-[#ffd62e] p-6 text-center space-y-4">
+              <AlertTriangle className="w-11 h-11 text-[#ffd62e] mx-auto" />
               <h4 className="font-display text-xl font-black">¡Sin fichas suficientes!</h4>
               <p className="text-xs text-slate-300">¿Deseas recargar 500 fichas y seguir jugando Póker?</p>
               <div className="grid grid-cols-2 gap-2">
@@ -560,7 +561,7 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
             <button
               type="button"
               onClick={handleFold}
-              className="min-h-[42px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs cursor-pointer"
+              className="min-h-[42px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-black text-xs cursor-pointer"
             >
               Fold (Retirarse)
             </button>
@@ -591,13 +592,67 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
               type="button"
               disabled={chips < 100}
               onClick={() => advanceStreet(100, 'Subes +100')}
-              className="col-span-2 sm:col-span-1 min-h-[42px] px-3 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white font-black text-xs cursor-pointer disabled:opacity-40"
+              className="col-span-2 sm:col-span-1 min-h-[42px] px-3 rounded-xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 font-black text-xs cursor-pointer disabled:opacity-40"
             >
               Raise +100
             </button>
           </div>
         )}
       </div>
+
+      {/* Unified Retro Gamepad Controller */}
+      <RetroGamepad
+        centerLabel={`${chips} FICHAS`}
+        dpadLabels={{ up: 'Subir +100', down: 'Pasar / Call', left: 'Fold', right: 'Subir +20' }}
+        onDirectionPress={(dir) => {
+          if (street === 'idle' || street === 'showdown') return;
+          if (dir === 'left') handleFold();
+          if (dir === 'down') advanceStreet(0, toCall > 0 ? 'Igualas' : 'Pasas (Check)');
+          if (dir === 'right' && chips >= 20) advanceStreet(20, 'Subes +20');
+          if (dir === 'up' && chips >= 100) advanceStreet(100, 'Subes +100');
+        }}
+        actions={[
+          {
+            id: 'fold',
+            label: 'Fold',
+            disabled: street === 'idle' || street === 'showdown',
+            colorClass: 'bg-orange-600 hover:bg-orange-500 border-orange-200 text-white',
+            onPress: handleFold,
+          },
+          {
+            id: 'call',
+            label: toCall > 0 ? `Call ${toCall}` : 'Check',
+            disabled: street === 'idle' || street === 'showdown',
+            colorClass: 'bg-slate-700 hover:bg-slate-600 border-slate-300 text-white',
+            onPress: () => advanceStreet(0, toCall > 0 ? 'Igualas' : 'Pasas (Check)'),
+          },
+          {
+            id: 'r20',
+            label: '+20',
+            disabled: street === 'idle' || street === 'showdown' || chips < 20,
+            colorClass: 'bg-[#16b84e] hover:bg-[#1ed45b] border-emerald-200 text-white',
+            onPress: () => advanceStreet(20, 'Subes +20'),
+          },
+          {
+            id: 'r50',
+            label: '+50',
+            disabled: street === 'idle' || street === 'showdown' || chips < 50,
+            colorClass: 'bg-sky-600 hover:bg-sky-500 border-sky-200 text-white',
+            onPress: () => advanceStreet(50, 'Subes +50'),
+          },
+          {
+            id: 'deal',
+            label: street === 'idle' || street === 'showdown' ? 'Repartir' : '+100',
+            icon: street === 'idle' || street === 'showdown' ? <Spade className="w-4 h-4" /> : undefined,
+            disabled: street !== 'idle' && street !== 'showdown' && chips < 100,
+            colorClass: 'bg-[#ffd62e] hover:bg-amber-400 border-white text-slate-950',
+            onPress:
+              street === 'idle' || street === 'showdown'
+                ? dealNewHand
+                : () => advanceStreet(100, 'Subes +100'),
+          },
+        ]}
+      />
     </div>
   );
 };

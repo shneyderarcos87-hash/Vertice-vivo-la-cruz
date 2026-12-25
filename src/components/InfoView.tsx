@@ -106,7 +106,7 @@ export const InfoView: React.FC<InfoViewProps> = ({
 
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
             <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Eye className="w-4 h-4 text-red-500" />
+              <Eye className="w-4 h-4 text-amber-500" />
               <span>Visión</span>
             </h3>
             <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
@@ -119,7 +119,7 @@ export const InfoView: React.FC<InfoViewProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
           <h2 className="font-display font-bold text-base flex items-center gap-2">
-            <PhoneCall className="w-5 h-5 text-[#ef3340]" />
+            <PhoneCall className="w-5 h-5 text-[#ffd62e]" />
             <span>Líneas de emergencia y atención</span>
           </h2>
           <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300 tabular-nums">
@@ -157,7 +157,7 @@ export const InfoView: React.FC<InfoViewProps> = ({
 
         <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
           <h2 className="font-display font-bold text-base flex items-center gap-2">
-            <Radio className="w-5 h-5 text-red-500" />
+            <Radio className="w-5 h-5 text-amber-500" />
             <span>Cultura y comunidad</span>
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -189,7 +189,7 @@ export const InfoView: React.FC<InfoViewProps> = ({
           </p>
           {cleanPhone && (
             isGuest ? (
-              <p className="text-xs font-semibold text-red-700 dark:text-[#ff5a66]">
+              <p className="text-xs font-semibold text-amber-700 dark:text-[#ffd62e]">
                 Inicia sesión para ver la línea y enlace directo de WhatsApp y redes oficiales.
               </p>
             ) : (
@@ -258,7 +258,7 @@ export const InfoView: React.FC<InfoViewProps> = ({
                         href={ytUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="min-h-[38px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:border-red-600 text-xs font-bold text-red-600 dark:text-red-400 inline-flex items-center gap-1.5"
+                        className="min-h-[38px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:border-amber-600 text-xs font-bold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1.5"
                       >
                         YouTube
                       </a>

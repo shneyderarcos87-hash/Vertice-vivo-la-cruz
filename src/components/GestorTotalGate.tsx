@@ -73,8 +73,8 @@ export const GestorTotalGate: React.FC<GestorTotalGateProps> = ({
 
   if (!isAllowedOwner) {
     return (
-      <div className="max-w-md mx-auto rounded-3xl bg-white dark:bg-[#161f27] border border-red-200 dark:border-red-900/60 p-6 text-center space-y-4 shadow-sm">
-        <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/50 text-red-600 mx-auto flex items-center justify-center">
+      <div className="max-w-md mx-auto rounded-3xl bg-white dark:bg-[#161f27] border border-amber-200 dark:border-amber-900/60 p-6 text-center space-y-4 shadow-sm">
+        <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 mx-auto flex items-center justify-center">
           <ShieldAlert className="w-6 h-6" />
         </div>
         <h1 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
@@ -146,7 +146,7 @@ export const GestorTotalGate: React.FC<GestorTotalGateProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
+        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-sm text-amber-700 dark:text-amber-300">
           {errorMsg}
         </div>
       )}

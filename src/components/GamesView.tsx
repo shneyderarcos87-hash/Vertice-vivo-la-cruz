@@ -17,6 +17,7 @@ import {
   Radio,
   Send,
   Spade,
+  Sparkles,
   Star,
   Swords,
   Trophy,
@@ -37,8 +38,9 @@ import { PokerHoldemGame } from './games/PokerHoldemGame';
 import { RacingGameCanvas } from './games/RacingGameCanvas';
 import { TriquiOnlineBoard } from './games/TriquiOnlineBoard';
 import { WormsArtilleryCanvas } from './games/WormsArtilleryCanvas';
+import { BingoGame } from './games/BingoGame';
 
-type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker';
+type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo';
 
 interface GamesViewProps {
   currentUserId: string | null;
@@ -155,6 +157,12 @@ const GAME_CATALOG: Array<{
     title: "Póker Texas Hold'em",
     subtitle: 'Mesa de casino con flop, turn, river, apuestas y ranking',
     icon: <Spade className="w-5 h-5" />,
+  },
+  {
+    id: 'bingo',
+    title: 'Bingo La Cruz 100',
+    subtitle: '100 cartones únicos, 100 fichas, sorteo justo y voz en español',
+    icon: <Sparkles className="w-5 h-5" />,
   },
 ];
 
@@ -798,7 +806,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   }, [rankingFilter, rankings]);
 
   const gameRatingsSummary = useMemo(() => {
-    const keys: GameKind[] = ['pong', 'chess', 'triqui', 'racing', 'blackjack', 'mk3', 'worms', 'poker'];
+    const keys: GameKind[] = ['pong', 'chess', 'triqui', 'racing', 'blackjack', 'mk3', 'worms', 'poker', 'bingo'];
     const out: Record<GameKind, { avg: number; count: number }> = {
       pong: { avg: 0, count: 0 },
       chess: { avg: 0, count: 0 },
@@ -808,6 +816,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
       mk3: { avg: 0, count: 0 },
       worms: { avg: 0, count: 0 },
       poker: { avg: 0, count: 0 },
+      bingo: { avg: 0, count: 0 },
     };
     keys.forEach((g) => {
       const items = reviews.filter((r) => r.game === g);
@@ -892,14 +901,14 @@ export const GamesView: React.FC<GamesViewProps> = ({
         </div>
       </div>
 
-      <span className="px-1.5 py-0.5 rounded-md bg-[#ef3340] text-white font-display font-black text-[10px] shrink-0">
+      <span className="px-1.5 py-0.5 rounded-md bg-[#ffd62e] text-slate-950 font-display font-black text-[10px] shrink-0">
         VS
       </span>
 
       <div className="flex items-center gap-1.5 min-w-0 justify-end text-right">
         <div className="min-w-0 leading-tight">
           <p className="text-[11px] font-extrabold truncate">{isOnline ? player2Display : 'CPU La Cruz'}</p>
-          <p className="text-[9px] text-red-200/85 uppercase font-bold">
+          <p className="text-[9px] text-amber-200/85 uppercase font-bold">
             {isOnline ? 'Jugador 2' : 'CPU'}
           </p>
         </div>
@@ -909,15 +918,15 @@ export const GamesView: React.FC<GamesViewProps> = ({
               src={player2AvatarUrl}
               alt={player2Display}
               referrerPolicy="no-referrer"
-              className="w-6 h-6 rounded-full object-cover ring-1.5 ring-[#ef3340] shrink-0"
+              className="w-6 h-6 rounded-full object-cover ring-1.5 ring-[#ffd62e] shrink-0"
             />
           ) : (
-            <div className="w-6 h-6 rounded-full bg-red-500 text-slate-950 font-display font-extrabold text-[10px] flex items-center justify-center ring-1.5 ring-white/40 shrink-0">
+            <div className="w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-display font-extrabold text-[10px] flex items-center justify-center ring-1.5 ring-white/40 shrink-0">
               {player2Display.slice(0, 1).toUpperCase()}
             </div>
           )
         ) : (
-          <div className="w-6 h-6 rounded-full bg-slate-800 border border-[#ef3340]/80 text-[#ff5a66] flex items-center justify-center shrink-0">
+          <div className="w-6 h-6 rounded-full bg-slate-800 border border-[#ffd62e]/80 text-[#ffd62e] flex items-center justify-center shrink-0">
             <Cpu className="w-3.5 h-3.5" />
           </div>
         )}
@@ -970,7 +979,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 src={incomingChallenge.fromAvatar}
                 alt={incomingChallenge.fromName}
                 referrerPolicy="no-referrer"
-                className="w-11 h-11 rounded-full object-cover border-2 border-[#ef3340] shrink-0"
+                className="w-11 h-11 rounded-full object-cover border-2 border-[#ffd62e] shrink-0"
               />
             ) : (
               <div className="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center font-bold shrink-0">
@@ -978,7 +987,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[#ff5a66]">Reto en vivo recibido</p>
+              <p className="text-xs font-bold text-[#ffd62e]">Reto en vivo recibido</p>
               <p className="text-sm font-bold truncate">
                 {incomingChallenge.fromName} te invita a jugar{' '}
                 {GAME_CATALOG.find((g) => g.id === incomingChallenge.game)?.title}
@@ -1035,7 +1044,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             <button
               type="button"
               onClick={handleLeaveRoom}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>salir de la mesa</span>
@@ -1128,8 +1137,8 @@ export const GamesView: React.FC<GamesViewProps> = ({
       ) : (
         /* Lobby + Game Selector */
         <div className="space-y-6">
-          {/* Games Catalog Grid (8 Playable Games) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Games Catalog Grid (9 Playable Games) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {GAME_CATALOG.map((g) => {
               const active = selectedGame === g.id;
               const rating = gameRatingsSummary[g.id];
@@ -1137,7 +1146,10 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 <button
                   key={g.id}
                   type="button"
-                  onClick={() => setSelectedGame(g.id)}
+                  onClick={() => {
+                    setSelectedGame(g.id);
+                    if (g.id === 'bingo') setPlayMode('cpu');
+                  }}
                   className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
                     active
                       ? 'bg-[#0d3b20] border-[#16b84e] text-white shadow-md'
@@ -1339,6 +1351,13 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     onMatchFinish={(res, chips) => recordRankingPoints('poker', res === 'win', chips)}
                   />
                 )}
+                {selectedGame === 'bingo' && (
+                  <BingoGame
+                    muted={effectiveMuted}
+                    fullscreen={gameFullscreen}
+                    onMatchFinish={(res, score) => recordRankingPoints('bingo', res === 'win', score)}
+                  />
+                )}
               </div>
             </div>
           ) : (
@@ -1351,7 +1370,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     <span>Jugadores conectados ahora ({otherPlayers.length})</span>
                   </h2>
                   {outgoingInviteTo && (
-                    <span className="text-xs font-semibold text-red-600 dark:text-red-300">
+                    <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">
                       Esperando respuesta de {outgoingInviteTo}...
                     </span>
                   )}
@@ -1433,7 +1452,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
               {/* Match History Card */}
               <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
                 <h2 className="font-display font-bold text-base flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-[#ff5a66]" />
+                  <Trophy className="w-4 h-4 text-[#ffd62e]" />
                   <span>Mis partidas recientes</span>
                 </h2>
                 {matchHistory.length === 0 ? (
@@ -1466,11 +1485,11 @@ export const GamesView: React.FC<GamesViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Trophy className="w-5 h-5 text-[#ff5a66]" />
-                  <span>Ranking y valoraciones de los 8 juegos</span>
+                  <Trophy className="w-5 h-5 text-[#ffd62e]" />
+                  <span>Ranking y valoraciones de los 9 juegos</span>
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Mejores puntuaciones globales de perfiles registrados en Ping Pong, Ajedrez, Triqui, Carreras, Blackjack, MK3, Worms y Póker.
+                  Mejores puntuaciones globales de perfiles registrados en Ping Pong, Ajedrez, Triqui, Carreras, Blackjack, MK3, Worms, Póker y Bingo.
                 </p>
               </div>
 
@@ -1485,6 +1504,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   { id: 'mk3' as const, label: 'mk3' },
                   { id: 'worms' as const, label: 'worms' },
                   { id: 'poker' as const, label: 'póker' },
+                  { id: 'bingo' as const, label: 'bingo' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -1525,11 +1545,11 @@ export const GamesView: React.FC<GamesViewProps> = ({
                             <span
                               className={`w-7 h-7 rounded-lg font-mono text-xs font-extrabold flex items-center justify-center shrink-0 ${
                                 idx === 0
-                                  ? 'bg-[#ef3340] text-white'
+                                  ? 'bg-[#ffd62e] text-slate-950'
                                   : idx === 1
                                     ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
                                     : idx === 2
-                                      ? 'bg-red-700 text-white'
+                                      ? 'bg-amber-700 text-white'
                                       : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
                               }`}
                             >
@@ -1583,6 +1603,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                       <option value="mk3">Mortal Kombat 3 Online</option>
                       <option value="worms">Worms Online</option>
                       <option value="poker">Póker Texas Hold&apos;em</option>
+                      <option value="bingo">Bingo La Cruz 100</option>
                     </select>
                     <StarRatingPicker
                       value={reviewStars}
@@ -1634,7 +1655,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                                 key={n}
                                 className={`w-3.5 h-3.5 ${
                                   n <= rv.stars
-                                    ? 'fill-[#ef3340] text-[#ff5a66]'
+                                    ? 'fill-[#ffd62e] text-[#ffd62e]'
                                     : 'text-slate-300 dark:text-slate-700'
                                 }`}
                               />

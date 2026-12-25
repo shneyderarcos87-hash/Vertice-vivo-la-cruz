@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Flame, Map, RotateCcw, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Flame, Map, RotateCcw, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
+import { DpadDirection, GamepadActionButton, RetroGamepad } from './RetroGamepad';
 
 interface FighterMk3CanvasProps {
   onMatchFinish: (result: 'win' | 'loss' | 'draw', score: number) => void;
@@ -9,6 +10,7 @@ interface FighterMk3CanvasProps {
 
 type PoseAction =
   | 'idle'
+  | 'walk'
   | 'punch'
   | 'kick'
   | 'powerkick'
@@ -29,16 +31,15 @@ type FinisherId =
   | 'sonica'
   | 'relampago';
 
-// Stylized 16-bit retro comic/arcade KO finishers (no realistic gore/blood/dismemberment)
 const FINISHERS: Array<{ id: FinisherId; label: string; desc: string; color: string; emoji: string }> = [
-  { id: 'bota', label: 'Bota gigante', desc: 'Aplastón cómico 16-bit', color: '#ef3340', emoji: '👢' },
+  { id: 'bota', label: 'Bota gigante', desc: 'Aplastón cómico 16-bit', color: '#ffd62e', emoji: '👢' },
   { id: 'uppercut', label: 'Uppercut lunar', desc: '¡Al espacio con estrellas!', color: '#38bdf8', emoji: '🚀' },
   { id: 'rayos', label: 'Lluvia de rayos', desc: 'Estallido de energía neón', color: '#a855f7', emoji: '⚡' },
   { id: 'tigre', label: 'Tigre feroz', desc: 'Salto dorado de campeonato', color: '#f97316', emoji: '🐯' },
   { id: 'tornado', label: 'Tornado ninja', desc: 'Remolino supersónico KO', color: '#14b8a6', emoji: '🌪️' },
   { id: 'sello', label: 'Sello cósmico', desc: 'Destello estelar retro', color: '#ec4899', emoji: '✨' },
   { id: 'sonica', label: 'Onda sónica', desc: 'Empuje arcade de choque', color: '#22c55e', emoji: '💥' },
-  { id: 'relampago', label: 'Relámpago KO', desc: 'Impacto eléctrico final', color: '#dc2626', emoji: '🌟' },
+  { id: 'relampago', label: 'Relámpago KO', desc: 'Impacto eléctrico final', color: '#f59e0b', emoji: '🌟' },
 ];
 
 interface ArenaStage {
@@ -48,22 +49,24 @@ interface ArenaStage {
   skyMid: string;
   skyBot: string;
   floorTop: string;
+  floorMid: string;
   floorBot: string;
   accent: string;
+  torchColor: string;
   landmark: 'moon' | 'temple' | 'volcano' | 'city' | 'forest' | 'desert' | 'ice' | 'bridge' | 'dojo' | 'cosmos';
 }
 
 const ARENAS: ArenaStage[] = [
-  { id: 'templo_luna', name: 'Templo Lunar', skyTop: '#1e1b4b', skyMid: '#3b1249', skyBot: '#1c0f26', floorTop: '#2d2240', floorBot: '#0f0c18', accent: '#c084fc', landmark: 'moon' },
-  { id: 'pagoda_oro', name: 'Pagoda Dorada', skyTop: '#451a03', skyMid: '#9a3412', skyBot: '#ea580c', floorTop: '#3b2416', floorBot: '#1c120c', accent: '#ef3340', landmark: 'temple' },
-  { id: 'volcan_galeras', name: 'Volcán Galeras', skyTop: '#1f0808', skyMid: '#7f1d1d', skyBot: '#dc2626', floorTop: '#2b1a18', floorBot: '#0e0706', accent: '#fb923c', landmark: 'volcano' },
-  { id: 'azotea_neon', name: 'Azotea Neón', skyTop: '#020617', skyMid: '#0f172a', skyBot: '#1e3a8a', floorTop: '#1e293b', floorBot: '#090d16', accent: '#38bdf8', landmark: 'city' },
-  { id: 'bosque_esmeralda', name: 'Bosque Nariño', skyTop: '#022c22', skyMid: '#065f46', skyBot: '#10b981', floorTop: '#1f3b26', floorBot: '#0a1f10', accent: '#4ade80', landmark: 'forest' },
-  { id: 'dunas_sol', name: 'Dunas del Sol', skyTop: '#78350f', skyMid: '#dc2626', skyBot: '#fecaca', floorTop: '#92400e', floorBot: '#451a03', accent: '#fef08a', landmark: 'desert' },
-  { id: 'cumbre_hielo', name: 'Cumbre de Hielo', skyTop: '#082f49', skyMid: '#0284c7', skyBot: '#bae6fd', floorTop: '#334155', floorBot: '#0f172a', accent: '#67e8f9', landmark: 'ice' },
-  { id: 'puente_noche', name: 'Puente Nocturno', skyTop: '#09090b', skyMid: '#27272a', skyBot: '#52525b', floorTop: '#27272a', floorBot: '#09090b', accent: '#f43f5e', landmark: 'bridge' },
-  { id: 'dojo_carmesi', name: 'Dojo Carmesí', skyTop: '#4c0519', skyMid: '#881337', skyBot: '#be123c', floorTop: '#3f2214', floorBot: '#1a0d07', accent: '#fda4af', landmark: 'dojo' },
-  { id: 'arena_cosmica', name: 'Arena Cósmica', skyTop: '#030014', skyMid: '#312e81', skyBot: '#6d28d9', floorTop: '#1e1b4b', floorBot: '#090521', accent: '#e879f9', landmark: 'cosmos' },
+  { id: 'templo_luna', name: 'Templo Lunar', skyTop: '#0f102e', skyMid: '#2e164f', skyBot: '#18102c', floorTop: '#3e3358', floorMid: '#261d3a', floorBot: '#100b1d', accent: '#c084fc', torchColor: '#fbbf24', landmark: 'moon' },
+  { id: 'pagoda_oro', name: 'Pagoda Dorada', skyTop: '#361304', skyMid: '#8a3209', skyBot: '#e37717', floorTop: '#5c3b21', floorMid: '#3d2514', floorBot: '#1d1007', accent: '#ffd62e', torchColor: '#fde047', landmark: 'temple' },
+  { id: 'volcan_galeras', name: 'Volcán Galeras', skyTop: '#190606', skyMid: '#5f1912', skyBot: '#b45309', floorTop: '#3d2723', floorMid: '#241614', floorBot: '#100807', accent: '#fb923c', torchColor: '#fb923c', landmark: 'volcano' },
+  { id: 'azotea_neon', name: 'Azotea Neón', skyTop: '#020617', skyMid: '#0f1c3d', skyBot: '#1e3a8a', floorTop: '#334155', floorMid: '#1e293b', floorBot: '#0a0f1c', accent: '#38bdf8', torchColor: '#38bdf8', landmark: 'city' },
+  { id: 'bosque_esmeralda', name: 'Bosque Nariño', skyTop: '#02221a', skyMid: '#064f3b', skyBot: '#10b981', floorTop: '#2a4d32', floorMid: '#1a3621', floorBot: '#0a1c0f', accent: '#4ade80', torchColor: '#fde047', landmark: 'forest' },
+  { id: 'dunas_sol', name: 'Dunas del Sol', skyTop: '#6b310a', skyMid: '#c87209', skyBot: '#fde68a', floorTop: '#b46920', floorMid: '#854510', floorBot: '#432005', accent: '#fef08a', torchColor: '#fef08a', landmark: 'desert' },
+  { id: 'cumbre_hielo', name: 'Cumbre de Hielo', skyTop: '#062840', skyMid: '#0284c7', skyBot: '#bae6fd', floorTop: '#64748b', floorMid: '#334155', floorBot: '#0f172a', accent: '#67e8f9', torchColor: '#67e8f9', landmark: 'ice' },
+  { id: 'puente_noche', name: 'Puente Nocturno', skyTop: '#09090b', skyMid: '#232329', skyBot: '#4a4a55', floorTop: '#3f3f46', floorMid: '#27272a', floorBot: '#0c0c0f', accent: '#fbbf24', torchColor: '#fb923c', landmark: 'bridge' },
+  { id: 'dojo_carmesi', name: 'Dojo Carmesí', skyTop: '#3c0816', skyMid: '#70182f', skyBot: '#a3213e', floorTop: '#6b3f23', floorMid: '#472814', floorBot: '#211007', accent: '#ffd62e', torchColor: '#fef08a', landmark: 'dojo' },
+  { id: 'arena_cosmica', name: 'Arena Cósmica', skyTop: '#040014', skyMid: '#261f68', skyBot: '#5b21b6', floorTop: '#312e81', floorMid: '#1e1b4b', floorBot: '#0a0724', accent: '#e879f9', torchColor: '#e879f9', landmark: 'cosmos' },
 ];
 
 type VisualArchetype =
@@ -86,39 +89,43 @@ interface FighterProfile {
   name: string;
   tag: string;
   gi: string;
+  giDark: string;
+  giLight: string;
   accent: string;
   skin: string;
+  skinDark: string;
+  hair: string;
   archetype: VisualArchetype;
   gender: 'H' | 'M';
   ears?: 'cat' | 'wolf' | 'bear' | 'horn';
 }
 
 const ROSTER: FighterProfile[] = [
-  { id: 'escorpion', name: 'Escorpión Dorado', tag: 'Ninja', gi: '#dc2626', accent: '#111827', skin: '#f1c27d', archetype: 'ninja', gender: 'H' },
-  { id: 'gelido', name: 'Gélido Azul', tag: 'Ninja', gi: '#0284c7', accent: '#e0f2fe', skin: '#f5d0a9', archetype: 'ninja', gender: 'H' },
-  { id: 'halcon', name: 'Halcón Esmeralda', tag: 'Ninja', gi: '#16b84e', accent: '#ef3340', skin: '#d4a373', archetype: 'ninja', gender: 'H' },
-  { id: 'tigre', name: 'Tigre Carmesí', tag: 'Animal', gi: '#dc2626', accent: '#f87171', skin: '#c68642', archetype: 'animal', gender: 'H', ears: 'cat' },
-  { id: 'pantera', name: 'Pantera Violeta', tag: 'Guerrera', gi: '#7e22ce', accent: '#f472b6', skin: '#b57b52', archetype: 'animal', gender: 'M', ears: 'cat' },
-  { id: 'valkiria', name: 'Valkiria Plata', tag: 'Guerrera', gi: '#64748b', accent: '#38bdf8', skin: '#f3cfb3', archetype: 'hero', gender: 'M' },
-  { id: 'loba', name: 'Loba Ámbar', tag: 'Animal', gi: '#ea580c', accent: '#fef08a', skin: '#e8beac', archetype: 'animal', gender: 'M', ears: 'wolf' },
-  { id: 'dragon', name: 'Dragón Obsidiana', tag: 'Bestia', gi: '#18181b', accent: '#06b6d4', skin: '#64748b', archetype: 'animal', gender: 'H', ears: 'horn' },
-  { id: 'zorro', name: 'Zorro Neón', tag: 'Ágil', gi: '#db2777', accent: '#fef08a', skin: '#f1c27d', archetype: 'ninja', gender: 'M', ears: 'wolf' },
-  { id: 'oso', name: 'Oso Titán', tag: 'Coloso', gi: '#78350f', accent: '#ef3340', skin: '#92400e', archetype: 'animal', gender: 'H', ears: 'bear' },
-  { id: 'hombre_lobo', name: 'Hombre Lobo', tag: 'Licántropo', gi: '#475569', accent: '#ef4444', skin: '#78716c', archetype: 'werewolf', gender: 'H', ears: 'wolf' },
-  { id: 'frankenstein', name: 'Frankenstein', tag: 'Monstruo', gi: '#1f2937', accent: '#94a3b8', skin: '#65a30d', archetype: 'frankenstein', gender: 'H' },
-  { id: 'ninja_negro', name: 'Ninja Negro', tag: 'Sombra', gi: '#09090b', accent: '#dc2626', skin: '#18181b', archetype: 'shadow_ninja', gender: 'H' },
-  { id: 'alienigena', name: 'Alienígena', tag: 'Cosmos', gi: '#0f172a', accent: '#22c55e', skin: '#86efac', archetype: 'alien', gender: 'H' },
-  { id: 'esqueleto', name: 'Esqueleto Guerrero', tag: 'Hueso', gi: '#1c1917', accent: '#ef3340', skin: '#e7e5e4', archetype: 'skeleton', gender: 'H' },
-  { id: 'acuerpado', name: 'Acuerpado', tag: 'Titán', gi: '#7c2d12', accent: '#f87171', skin: '#c68642', archetype: 'muscular', gender: 'H' },
-  { id: 'arquero', name: 'Arquero Vértice', tag: 'Flechas', gi: '#14532d', accent: '#fca5a5', skin: '#e0ac69', archetype: 'archer', gender: 'H' },
-  { id: 'pelo_largo', name: 'Mujer Pelo Largo', tag: 'Mística', gi: '#4c1d95', accent: '#c084fc', skin: '#f1c27d', archetype: 'long_hair', gender: 'M' },
-  { id: 'dientes_largos', name: 'Mujer Colmillos', tag: 'Vampiresa', gi: '#881337', accent: '#fb7185', skin: '#fce7f3', archetype: 'fangs_woman', gender: 'M' },
-  { id: 'fantasma', name: 'Mujer Fantasma', tag: 'Espectro', gi: '#334155', accent: '#67e8f9', skin: '#e2e8f0', archetype: 'ghost_woman', gender: 'M' },
+  { id: 'escorpion', name: 'Escorpión Dorado', tag: 'Ninja', gi: '#eab308', giDark: '#a16207', giLight: '#fef08a', accent: '#111827', skin: '#f1c27d', skinDark: '#c68642', hair: '#111827', archetype: 'ninja', gender: 'H' },
+  { id: 'gelido', name: 'Gélido Azul', tag: 'Ninja', gi: '#0284c7', giDark: '#075985', giLight: '#7dd3fc', accent: '#e0f2fe', skin: '#f5d0a9', skinDark: '#c69870', hair: '#0f172a', archetype: 'ninja', gender: 'H' },
+  { id: 'halcon', name: 'Halcón Esmeralda', tag: 'Ninja', gi: '#16b84e', giDark: '#0c6b2d', giLight: '#86efac', accent: '#ffd62e', skin: '#d4a373', skinDark: '#9d6b3d', hair: '#1c1917', archetype: 'ninja', gender: 'H' },
+  { id: 'tigre', name: 'Tigre Carmesí', tag: 'Animal', gi: '#d97706', giDark: '#92400e', giLight: '#fde68a', accent: '#fef3c7', skin: '#d9934c', skinDark: '#9a5a1e', hair: '#451a03', archetype: 'animal', gender: 'H', ears: 'cat' },
+  { id: 'pantera', name: 'Pantera Violeta', tag: 'Guerrera', gi: '#7e22ce', giDark: '#4c1d95', giLight: '#d8b4fe', accent: '#f472b6', skin: '#b57b52', skinDark: '#7c4e2e', hair: '#1e1b4b', archetype: 'animal', gender: 'M', ears: 'cat' },
+  { id: 'valkiria', name: 'Valkiria Plata', tag: 'Guerrera', gi: '#64748b', giDark: '#334155', giLight: '#e2e8f0', accent: '#38bdf8', skin: '#f3cfb3', skinDark: '#c59570', hair: '#facc15', archetype: 'hero', gender: 'M' },
+  { id: 'loba', name: 'Loba Ámbar', tag: 'Animal', gi: '#ea580c', giDark: '#9a3412', giLight: '#fdba74', accent: '#fef08a', skin: '#e8beac', skinDark: '#b3836f', hair: '#7c2d12', archetype: 'animal', gender: 'M', ears: 'wolf' },
+  { id: 'dragon', name: 'Dragón Obsidiana', tag: 'Bestia', gi: '#27272a', giDark: '#09090b', giLight: '#71717a', accent: '#06b6d4', skin: '#64748b', skinDark: '#334155', hair: '#06b6d4', archetype: 'animal', gender: 'H', ears: 'horn' },
+  { id: 'zorro', name: 'Zorro Neón', tag: 'Ágil', gi: '#db2777', giDark: '#9d174d', giLight: '#f9a8d4', accent: '#fef08a', skin: '#f1c27d', skinDark: '#bd8a48', hair: '#be185d', archetype: 'ninja', gender: 'M', ears: 'wolf' },
+  { id: 'oso', name: 'Oso Titán', tag: 'Coloso', gi: '#78350f', giDark: '#451a03', giLight: '#b45309', accent: '#ffd62e', skin: '#a16207', skinDark: '#6b3a05', hair: '#451a03', archetype: 'animal', gender: 'H', ears: 'bear' },
+  { id: 'hombre_lobo', name: 'Hombre Lobo', tag: 'Licántropo', gi: '#475569', giDark: '#1e293b', giLight: '#94a3b8', accent: '#ffd62e', skin: '#78716c', skinDark: '#44403c', hair: '#57534e', archetype: 'werewolf', gender: 'H', ears: 'wolf' },
+  { id: 'frankenstein', name: 'Frankenstein', tag: 'Monstruo', gi: '#1f2937', giDark: '#0b0f14', giLight: '#4b5563', accent: '#94a3b8', skin: '#84cc16', skinDark: '#4d7c0f', hair: '#111827', archetype: 'frankenstein', gender: 'H' },
+  { id: 'ninja_negro', name: 'Ninja Negro', tag: 'Sombra', gi: '#18181b', giDark: '#09090b', giLight: '#3f3f46', accent: '#eab308', skin: '#27272a', skinDark: '#09090b', hair: '#09090b', archetype: 'shadow_ninja', gender: 'H' },
+  { id: 'alienigena', name: 'Alienígena', tag: 'Cosmos', gi: '#0f172a', giDark: '#020617', giLight: '#334155', accent: '#22c55e', skin: '#86efac', skinDark: '#16a34a', hair: '#22c55e', archetype: 'alien', gender: 'H' },
+  { id: 'esqueleto', name: 'Esqueleto Guerrero', tag: 'Hueso', gi: '#292524', giDark: '#0c0a09', giLight: '#57534e', accent: '#ffd62e', skin: '#f5f5f4', skinDark: '#a8a29e', hair: '#ffd62e', archetype: 'skeleton', gender: 'H' },
+  { id: 'acuerpado', name: 'Acuerpado', tag: 'Titán', gi: '#7c2d12', giDark: '#431407', giLight: '#c2410c', accent: '#ffd62e', skin: '#d9934c', skinDark: '#8c5319', hair: '#1c1917', archetype: 'muscular', gender: 'H' },
+  { id: 'arquero', name: 'Arquero Vértice', tag: 'Flechas', gi: '#15803d', giDark: '#052e16', giLight: '#4ade80', accent: '#ffd62e', skin: '#e0ac69', skinDark: '#a87439', hair: '#292524', archetype: 'archer', gender: 'H' },
+  { id: 'pelo_largo', name: 'Mujer Pelo Largo', tag: 'Mística', gi: '#4c1d95', giDark: '#2e1065', giLight: '#a78bfa', accent: '#ffd62e', skin: '#f1c27d', skinDark: '#c68642', hair: '#0f172a', archetype: 'long_hair', gender: 'M' },
+  { id: 'dientes_largos', name: 'Mujer Colmillos', tag: 'Vampiresa', gi: '#881337', giDark: '#4c0519', giLight: '#fb7185', accent: '#fef08a', skin: '#fce7f3', skinDark: '#d8b4fe', hair: '#1e1b4b', archetype: 'fangs_woman', gender: 'M' },
+  { id: 'fantasma', name: 'Mujer Fantasma', tag: 'Espectro', gi: '#334155', giDark: '#0f172a', giLight: '#94a3b8', accent: '#67e8f9', skin: '#e2e8f0', skinDark: '#94a3b8', hair: '#67e8f9', archetype: 'ghost_woman', gender: 'M' },
 ];
 
 function playNinjaSfx(
   ctxRef: React.MutableRefObject<AudioContext | null>,
-  type: 'punch' | 'kick' | 'powerkick' | 'block' | 'fire' | 'special' | 'jump' | 'finisher' | 'arrow'
+  type: 'punch' | 'kick' | 'powerkick' | 'block' | 'fire' | 'special' | 'jump' | 'finisher' | 'arrow' | 'step'
 ) {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -133,25 +140,33 @@ function playNinjaSfx(
     osc.connect(gain);
     gain.connect(ctx.destination);
 
-    if (type === 'punch') {
+    if (type === 'step') {
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(190, now);
-      osc.frequency.exponentialRampToValueAtTime(55, now + 0.11);
-      gain.gain.setValueAtTime(0.28, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(60, now + 0.05);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
       osc.start(now);
-      osc.stop(now + 0.12);
+      osc.stop(now + 0.06);
+    } else if (type === 'punch') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.12);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.13);
+      osc.start(now);
+      osc.stop(now + 0.13);
     } else if (type === 'kick') {
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(240, now);
-      osc.frequency.exponentialRampToValueAtTime(65, now + 0.14);
-      gain.gain.setValueAtTime(0.22, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(60, now + 0.16);
+      gain.gain.setValueAtTime(0.24, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.17);
       osc.start(now);
-      osc.stop(now + 0.15);
+      osc.stop(now + 0.17);
     } else if (type === 'powerkick') {
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(360, now);
+      osc.frequency.setValueAtTime(380, now);
       osc.frequency.exponentialRampToValueAtTime(48, now + 0.25);
       gain.gain.setValueAtTime(0.32, now);
       gain.gain.exponentialRampToValueAtTime(0.01, now + 0.26);
@@ -159,7 +174,7 @@ function playNinjaSfx(
       osc.stop(now + 0.26);
     } else if (type === 'block') {
       osc.type = 'square';
-      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.setValueAtTime(640, now);
       osc.frequency.exponentialRampToValueAtTime(320, now + 0.08);
       gain.gain.setValueAtTime(0.14, now);
       gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
@@ -205,14 +220,15 @@ function playNinjaSfx(
   }
 }
 
-// Sculpted humanoid 2D SNES silhouette (shoulders, biceps, forearms, fists, thighs, calves, boots)
-const ArticulatedFighter: React.FC<{
+// Detailed 16-bit SNES shaded martial arts sprite (3-tone highlights/shadows, folds, wraps, dynamic stances)
+const SnesFighterSprite: React.FC<{
   fighter: FighterProfile;
   action: PoseAction;
   facing: 'right' | 'left';
-  walkTick: number;
+  frame: number;
   ko?: boolean;
-}> = ({ fighter, action, facing, walkTick, ko }) => {
+  uid: string;
+}> = ({ fighter, action, facing, frame, ko, uid }) => {
   const isPunch = action === 'punch' || action === 'strike';
   const isKick = action === 'kick' || action === 'powerkick';
   const isPowerKick = action === 'powerkick';
@@ -221,8 +237,9 @@ const ArticulatedFighter: React.FC<{
   const isHit = action === 'hit';
   const isJump = action === 'jump';
   const isCrouch = action === 'crouch';
+  const isWalk = action === 'walk';
 
-  const isBulky = fighter.archetype === 'muscular' || fighter.archetype === 'frankenstein';
+  const isBulky = fighter.archetype === 'muscular' || fighter.archetype === 'frankenstein' || fighter.ears === 'bear';
   const isGhost = fighter.archetype === 'ghost_woman';
   const isSkeleton = fighter.archetype === 'skeleton';
   const isShadow = fighter.archetype === 'shadow_ninja';
@@ -232,367 +249,664 @@ const ArticulatedFighter: React.FC<{
   const isLongHair = fighter.archetype === 'long_hair';
   const isFangs = fighter.archetype === 'fangs_woman';
   const isWoman = fighter.gender === 'M';
+  const isNinja = fighter.archetype === 'ninja' || isShadow;
 
-  const bob = action === 'idle' ? (walkTick % 2 === 0 ? 0 : -3.5) : 0;
-  const verticalShift = isJump ? -42 : isCrouch ? 24 : 0;
+  const breath = action === 'idle' ? Math.sin(frame * 1.4) * 2.2 : 0;
+  const walkSwing = isWalk ? (frame % 2 === 0 ? 18 : -18) : 0;
+  const verticalShift = isJump ? -52 : isCrouch ? 24 : 0;
 
-  const frontLegDeg = isKick ? -90 : isPunch ? 24 : isCrouch ? 38 : walkTick % 2 === 0 ? 15 : -9;
-  const backLegDeg = isKick ? 18 : isPunch ? -24 : isCrouch ? -35 : walkTick % 2 === 0 ? -15 : 10;
-  const frontArmDeg = isPunch ? -95 : isSpecial ? -84 : isBlock ? -66 : walkTick % 2 === 0 ? -36 : -14;
-  const frontForearmDeg = isPunch ? -10 : isBlock ? -60 : -24;
-  const backArmDeg = isBlock ? -58 : isPunch ? 38 : walkTick % 2 === 0 ? 22 : -8;
-  const torsoTilt = isKick ? -18 : isPunch ? 16 : isHit ? -18 : isCrouch ? 22 : 0;
+  const backLegDeg = isKick ? 14 : isPunch ? -16 : isCrouch ? -34 : isWalk ? -walkSwing : -11;
+  const frontLegDeg = isKick ? -84 : isPunch ? 16 : isCrouch ? 38 : isWalk ? walkSwing : 12;
+  const torsoTilt = isKick ? -14 : isPunch ? 18 : isHit ? -22 : isCrouch ? 24 : isWalk ? 6 : 3;
+  const backArmDeg = isBlock ? -56 : isPunch ? 32 : isSpecial ? -72 : isWalk ? walkSwing * 0.7 : 20;
+  const frontArmDeg = isPunch ? -92 : isSpecial ? -84 : isBlock ? -66 : isKick ? 26 : isWalk ? -walkSwing * 0.7 : -34;
+  const frontForearmDeg = isPunch ? -6 : isBlock ? -54 : isSpecial ? -4 : -38;
+
+  const sashWave = (frame % 2 === 0 ? -1 : 1) * (isPunch || isKick || isSpecial || isWalk ? 9 : 4);
+  const gradGi = `gi-${uid}`;
+  const gradSkin = `skin-${uid}`;
 
   return (
     <svg
-      viewBox="0 0 130 150"
-      className={`w-24 h-28 sm:w-32 sm:h-36 overflow-visible select-none transition-transform duration-150 ${
-        facing === 'left' ? '-scale-x-100' : ''
-      } ${isGhost ? 'opacity-82' : ''} ${
+      viewBox="0 0 160 180"
+      className={`w-28 h-32 sm:w-40 sm:h-44 overflow-visible select-none transition-transform duration-100 ${
+        isGhost ? 'opacity-85' : ''
+      } ${
         isHit
-          ? 'brightness-150 drop-shadow-[0_0_16px_#ffffff]'
+          ? 'brightness-150 drop-shadow-[0_0_20px_#ffffff]'
           : isSpecial || isPowerKick
-            ? 'drop-shadow-[0_0_22px_#ef3340]'
-            : 'drop-shadow-[0_8px_10px_rgba(0,0,0,0.75)]'
-      } ${ko ? 'opacity-70 rotate-6 translate-y-4' : ''}`}
-      style={{ transform: `${facing === 'left' ? 'scaleX(-1) ' : ''}translateY(${verticalShift}px)` }}
+            ? 'drop-shadow-[0_0_26px_#ffd62e]'
+            : 'drop-shadow-[0_10px_12px_rgba(0,0,0,0.75)]'
+      } ${ko ? 'opacity-80 rotate-12 translate-y-6' : ''}`}
+      style={{
+        transform: `${facing === 'left' ? 'scaleX(-1) ' : ''}translateY(${verticalShift}px)`,
+        shapeRendering: 'geometricPrecision',
+      }}
     >
-      {/* Ground Contact Shadow */}
+      <defs>
+        <linearGradient id={gradGi} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={fighter.giLight} />
+          <stop offset="48%" stopColor={fighter.gi} />
+          <stop offset="100%" stopColor={fighter.giDark} />
+        </linearGradient>
+        <linearGradient id={gradSkin} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={fighter.skin} />
+          <stop offset="100%" stopColor={fighter.skinDark} />
+        </linearGradient>
+      </defs>
+
+      {/* Crisp oval contact shadow */}
       <ellipse
-        cx="60"
-        cy={140 - verticalShift * 0.85}
-        rx={isBulky ? 38 : 30}
-        ry={isJump ? 4 : 7}
+        cx="78"
+        cy={168 - verticalShift * 0.85}
+        rx={isBulky ? 46 : 36}
+        ry={isJump ? 4.5 : 8}
         fill="#000000"
-        opacity={isJump ? 0.25 : 0.52}
+        opacity={isJump ? 0.25 : 0.56}
       />
 
-      <g transform={`translate(${isPunch ? 11 : isKick ? 12 : isHit ? -9 : 0}, ${bob}) rotate(${torsoTilt} 60 88)`}>
-        {/* Flowing hair / ghost shroud / headband tail */}
+      {/* Main articulated body */}
+      <g
+        transform={`translate(${isPunch ? 14 : isKick ? 12 : isHit ? -10 : 0}, ${breath}) rotate(${torsoTilt} 78 106)`}
+        style={{ transition: 'transform 95ms ease-out' }}
+      >
+        {/* Dynamic headband tails / flowing hair / cape behind body */}
         {(isLongHair || isGhost || isFangs) && (
           <path
-            d={isGhost ? 'M45 18 Q18 60 12 118 Q32 104 50 92 Z' : 'M45 20 Q20 38 14 84 Q30 68 48 48 Z'}
-            fill={isGhost ? '#67e8f9' : isFangs ? '#1e1b4b' : '#0f172a'}
-            opacity={isGhost ? 0.68 : 1}
+            d={
+              isGhost
+                ? `M60 28 Q26 ${72 + sashWave} 16 146 Q42 128 66 112 Z`
+                : `M58 28 Q30 ${50 + sashWave} 20 108 Q44 88 64 56 Z`
+            }
+            fill={isGhost ? '#67e8f9' : fighter.hair}
+            stroke="#09090b"
+            strokeWidth="2.2"
+            opacity={isGhost ? 0.72 : 1}
           />
         )}
+
         <path
-          d={isPunch || isKick || isSpecial ? 'M44 26 Q18 16 4 28 Q20 26 44 33 Z' : 'M44 29 Q24 38 12 52 Q26 42 44 35 Z'}
+          d={`M60 35 Q30 ${26 + sashWave} 12 ${40 + sashWave} Q28 ${38 + sashWave * 0.5} 62 43 Z`}
           fill={fighter.accent}
-        />
-
-        {/* Back Leg: Sculpted Thigh + Calf + Boot */}
-        {!isGhost && (
-          <g transform={`rotate(${backLegDeg} 53 90)`} style={{ transition: 'transform 120ms ease-out' }}>
-            <path
-              d={isBulky ? 'M45 86 L62 86 L59 112 L47 112 Z' : 'M47 86 L60 86 L58 111 L49 111 Z'}
-              fill={isSkeleton ? '#d6d3d1' : fighter.gi}
-              stroke="#0f172a"
-              strokeWidth="2"
-              strokeLinejoin="round"
-            />
-            <path
-              d={isBulky ? 'M46 110 L59 110 L57 128 L48 128 Z' : 'M48 109 L58 109 L56 127 L49 127 Z'}
-              fill={isSkeleton ? '#f5f5f4' : fighter.skin}
-              stroke="#0f172a"
-              strokeWidth="1.6"
-            />
-            {/* Shin guard & Boot */}
-            <path
-              d="M46 122 L59 122 L66 135 L46 135 Z"
-              fill="#111827"
-              stroke={fighter.accent}
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-          </g>
-        )}
-
-        {/* Front Leg: Sculpted Thigh + Calf + Combat Boot */}
-        {!isGhost ? (
-          <g transform={`rotate(${frontLegDeg} 66 88)`} style={{ transition: 'transform 120ms ease-out' }}>
-            <path
-              d={isBulky ? 'M57 86 L76 86 L73 114 L60 114 Z' : 'M59 86 L73 86 L70 113 L61 113 Z'}
-              fill={isPowerKick ? '#ef3340' : isSkeleton ? '#d6d3d1' : fighter.gi}
-              stroke="#0f172a"
-              strokeWidth="2"
-              strokeLinejoin="round"
-            />
-            <path
-              d={isBulky ? 'M59 112 L73 112 L70 130 L60 130 Z' : 'M60 111 L70 111 L68 129 L61 129 Z'}
-              fill={isPowerKick ? '#f97316' : isSkeleton ? '#f5f5f4' : fighter.skin}
-              stroke="#0f172a"
-              strokeWidth="1.6"
-            />
-            <path
-              d="M58 123 L71 123 L79 136 L58 136 Z"
-              fill={isPowerKick ? '#fef08a' : '#111827'}
-              stroke={fighter.accent}
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-          </g>
-        ) : (
-          <path d="M43 88 Q60 132 48 140 Q66 126 76 140 Q80 116 76 88 Z" fill="#67e8f9" opacity="0.52" />
-        )}
-
-        {/* Sculpted Humanoid Shoulders & Tapered Torso */}
-        <path
-          d={
-            isBulky
-              ? 'M30 44 Q60 36 90 44 L80 90 L40 90 Z'
-              : isWoman
-                ? 'M42 46 Q60 40 78 46 L70 68 L74 90 L46 90 L50 68 Z'
-                : 'M36 45 Q60 38 84 45 L73 90 L47 90 Z'
-          }
-          fill={isSkeleton ? '#1c1917' : fighter.gi}
-          stroke="#0f172a"
-          strokeWidth="2.4"
+          stroke="#09090b"
+          strokeWidth="1.8"
           strokeLinejoin="round"
         />
 
-        {/* Pectoral / Vest / Ribcage detail */}
-        {isSkeleton ? (
-          <>
-            <rect x="49" y="52" width="22" height="4" rx="2" fill="#e7e5e4" />
-            <rect x="51" y="60" width="18" height="4" rx="2" fill="#e7e5e4" />
-            <rect x="53" y="68" width="14" height="4" rx="2" fill="#e7e5e4" />
-            <rect x="57" y="50" width="6" height="32" rx="2" fill="#f5f5f4" />
-          </>
-        ) : (
-          <>
-            <path d="M51 45 L60 64 L69 45 Z" fill={fighter.skin} />
-            <path d="M47 45 L60 68 L73 45" fill="none" stroke={fighter.accent} strokeWidth="3.5" strokeLinejoin="round" />
-            {/* Shoulder pauldrons */}
-            <ellipse cx={isBulky ? 34 : 41} cy="48" rx={isBulky ? 10 : 7.5} ry={6.5} fill={fighter.gi} stroke={fighter.accent} strokeWidth="1.6" />
-            <ellipse cx={isBulky ? 86 : 79} cy="48" rx={isBulky ? 10 : 7.5} ry={6.5} fill={fighter.gi} stroke={fighter.accent} strokeWidth="1.6" />
-          </>
+        {/* BACK LEG (shaded darker for 16-bit depth) */}
+        {!isGhost && (
+          <g transform={`rotate(${backLegDeg} 68 106)`} style={{ transition: 'transform 95ms ease-out' }}>
+            {/* Thigh */}
+            <path
+              d={isBulky ? 'M54 102 L78 102 L75 134 L57 134 Z' : 'M58 102 L74 102 L72 132 L59 132 Z'}
+              fill={isSkeleton ? '#a8a29e' : fighter.giDark}
+              stroke="#09090b"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+            {/* Knee crease highlight */}
+            <path d="M60 120 Q67 124 72 119" stroke={fighter.gi} strokeWidth="2" fill="none" opacity="0.6" />
+            {/* Shin / Calf */}
+            <path
+              d={isBulky ? 'M56 130 L74 130 L72 152 L57 152 Z' : 'M59 129 L72 129 L70 151 L60 151 Z'}
+              fill={isSkeleton ? '#d6d3d1' : fighter.skinDark}
+              stroke="#09090b"
+              strokeWidth="2.2"
+            />
+            {/* Wrapped shin guard + ninja boot */}
+            <path
+              d="M55 138 L73 138 L72 152 L57 152 Z"
+              fill="#18181b"
+              stroke="#09090b"
+              strokeWidth="2"
+            />
+            <line x1="56" y1="143" x2="72" y2="143" stroke={fighter.accent} strokeWidth="2.2" />
+            <path
+              d="M54 150 L73 150 L84 162 Q82 166 72 166 L54 166 Z"
+              fill="#111827"
+              stroke="#09090b"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+            />
+            <path d="M58 162 L81 162" stroke={fighter.accent} strokeWidth="2" />
+          </g>
         )}
 
-        {/* Sash Belt with knot */}
-        <rect x={isBulky ? 39 : 46} y="82" width={isBulky ? 42 : 28} height="9" rx="2.5" fill={fighter.accent} stroke="#0f172a" strokeWidth="1.8" />
-        <polygon points="62,90 70,104 61,102" fill={fighter.accent} stroke="#0f172a" strokeWidth="1.2" />
-
-        {/* Back Arm: Bicep + Forearm + Gauntlet Fist */}
-        <g transform={`rotate(${backArmDeg} 42 50)`} style={{ transition: 'transform 120ms ease-out' }}>
-          <rect x="35" y="48" width={isBulky ? 15 : 11.5} height="18" rx="5.5" fill={fighter.skin} stroke="#0f172a" strokeWidth="1.6" />
-          <rect x="36" y="62" width={isBulky ? 14 : 10.5} height="18" rx="4.5" fill={fighter.accent} stroke="#0f172a" strokeWidth="1.4" />
-          <circle cx="42" cy="82" r={isBulky ? 8.5 : 7} fill={fighter.skin} stroke="#0f172a" strokeWidth="1.8" />
+        {/* BACK ARM */}
+        <g transform={`rotate(${backArmDeg} 58 64)`} style={{ transition: 'transform 95ms ease-out' }}>
+          <path
+            d={isBulky ? 'M46 58 L64 58 L62 84 L48 84 Z' : 'M49 58 L63 58 L61 83 L50 83 Z'}
+            fill={isSkeleton ? '#d6d3d1' : fighter.skinDark}
+            stroke="#09090b"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <rect
+            x={isBulky ? 46 : 49}
+            y="80"
+            width={isBulky ? 16 : 13}
+            height="20"
+            rx="4"
+            fill={fighter.accent}
+            stroke="#09090b"
+            strokeWidth="2.1"
+          />
+          {/* Taped Fist */}
+          <path
+            d={isBulky ? 'M45 97 L64 97 L65 111 L46 111 Z' : 'M48 97 L63 97 L64 109 L49 109 Z'}
+            fill={fighter.skinDark}
+            stroke="#09090b"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <line x1="52" y1="99" x2="52" y2="108" stroke="#09090b" strokeWidth="1.2" opacity="0.5" />
+          <line x1="57" y1="99" x2="57" y2="108" stroke="#09090b" strokeWidth="1.2" opacity="0.5" />
         </g>
 
-        {/* Expressive Head & Archetype Traits */}
+        {/* FRONT LEG */}
+        {!isGhost ? (
+          <g transform={`rotate(${frontLegDeg} 86 104)`} style={{ transition: 'transform 95ms ease-out' }}>
+            {/* Sculpted Thigh */}
+            <path
+              d={isBulky ? 'M73 101 L98 101 L94 135 L75 135 Z' : 'M75 101 L93 101 L90 133 L76 133 Z'}
+              fill={isPowerKick ? '#ffd62e' : isSkeleton ? '#e7e5e4' : `url(#${gradGi})`}
+              stroke="#09090b"
+              strokeWidth="2.8"
+              strokeLinejoin="round"
+            />
+            {/* Highlight fold */}
+            <path d="M80 107 L85 129" stroke={isPowerKick ? '#ffffff' : fighter.giLight} strokeWidth="2.4" opacity="0.55" strokeLinecap="round" />
+            {/* Shin / Calf */}
+            <path
+              d={isBulky ? 'M74 131 L93 131 L91 153 L75 153 Z' : 'M76 130 L90 130 L88 152 L77 152 Z'}
+              fill={isPowerKick ? '#f97316' : isSkeleton ? '#f5f5f4' : `url(#${gradSkin})`}
+              stroke="#09090b"
+              strokeWidth="2.3"
+            />
+            {/* Armored shin wrap */}
+            <path
+              d="M73 138 L92 138 L91 153 L75 153 Z"
+              fill={isPowerKick ? '#fef08a' : '#18181b'}
+              stroke="#09090b"
+              strokeWidth="2.1"
+            />
+            <line x1="74" y1="143" x2="91" y2="143" stroke={fighter.accent} strokeWidth="2.4" />
+            <line x1="75" y1="148" x2="90" y2="148" stroke={fighter.accent} strokeWidth="1.6" opacity="0.8" />
+            {/* Combat Boot */}
+            <path
+              d="M73 151 L91 151 L104 163 Q102 167 90 167 L73 167 Z"
+              fill={isPowerKick ? '#fde047' : '#0f172a'}
+              stroke="#09090b"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+            <path d="M77 162 L99 162" stroke={fighter.accent} strokeWidth="2.2" />
+            {/* Kick swoosh arc */}
+            {isKick && (
+              <path
+                d="M98 118 Q128 134 110 166"
+                fill="none"
+                stroke={isPowerKick ? '#ffd62e' : '#ffffff'}
+                strokeWidth={isPowerKick ? 6 : 3.5}
+                strokeLinecap="round"
+                opacity="0.85"
+              />
+            )}
+          </g>
+        ) : (
+          <path
+            d={`M54 104 Q76 ${160 + sashWave} 60 172 Q86 154 96 172 Q106 142 98 104 Z`}
+            fill="#67e8f9"
+            stroke="#0891b2"
+            strokeWidth="2"
+            opacity="0.62"
+          />
+        )}
+
+        {/* SCULPTED TORSO / MARTIAL ARTS GI / ARMOR */}
+        <path
+          d={
+            isBulky
+              ? 'M42 54 Q78 44 114 54 L104 108 L52 108 Z'
+              : isWoman
+                ? 'M56 56 Q78 48 100 56 L91 82 L95 106 L61 106 L65 82 Z'
+                : 'M48 55 Q78 46 108 55 L96 107 L60 107 Z'
+          }
+          fill={isSkeleton ? '#1c1917' : `url(#${gradGi})`}
+          stroke="#09090b"
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+
+        {/* 16-bit Gi shading lines, pectorals, or ribcage */}
+        {isSkeleton ? (
+          <g>
+            <rect x="64" y="64" width="28" height="5" rx="2.5" fill="#f5f5f4" stroke="#09090b" strokeWidth="1.2" />
+            <rect x="66" y="74" width="24" height="5" rx="2.5" fill="#e7e5e4" stroke="#09090b" strokeWidth="1.2" />
+            <rect x="68" y="84" width="20" height="5" rx="2.5" fill="#d6d3d1" stroke="#09090b" strokeWidth="1.2" />
+            <rect x="75" y="61" width="6" height="36" rx="2" fill="#f5f5f4" />
+          </g>
+        ) : (
+          <g>
+            {/* V-neck chest opening */}
+            <path d="M66 54 L78 78 L90 54 Z" fill={`url(#${gradSkin})`} stroke="#09090b" strokeWidth="1.6" />
+            {/* Chest muscle shading */}
+            <path d="M72 62 Q78 65 84 62" stroke={fighter.skinDark} strokeWidth="1.6" fill="none" />
+            {/* Embroidered lapel / MK-style vest trim */}
+            <path d="M62 54 L78 83 L94 54" fill="none" stroke={fighter.accent} strokeWidth="4.5" strokeLinejoin="round" />
+            <path d="M64 54 L78 79 L92 54" fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.35" />
+            {/* Fabric folds */}
+            <path d="M64 88 L74 96" stroke={fighter.giDark} strokeWidth="2.2" strokeLinecap="round" opacity="0.7" />
+            <path d="M92 88 L82 96" stroke={fighter.giDark} strokeWidth="2.2" strokeLinecap="round" opacity="0.7" />
+            {/* Armored shoulder pauldrons */}
+            <path
+              d={isBulky ? 'M38 56 Q48 45 60 54 L56 68 Q44 69 38 56 Z' : 'M45 57 Q53 47 64 55 L60 66 Q50 67 45 57 Z'}
+              fill={`url(#${gradGi})`}
+              stroke="#09090b"
+              strokeWidth="2.3"
+            />
+            <path
+              d={isBulky ? 'M96 54 Q108 45 118 56 Q112 69 100 68 Z' : 'M92 55 Q103 47 111 57 Q106 67 96 66 Z'}
+              fill={`url(#${gradGi})`}
+              stroke="#09090b"
+              strokeWidth="2.3"
+            />
+            <path d="M47 56 Q55 51 61 55" stroke={fighter.accent} strokeWidth="2" fill="none" />
+            <path d="M95 55 Q101 51 109 56" stroke={fighter.accent} strokeWidth="2" fill="none" />
+          </g>
+        )}
+
+        {/* Sash Belt + Loincloth Flap */}
+        <rect
+          x={isBulky ? 50 : 58}
+          y="96"
+          width={isBulky ? 56 : 40}
+          height="11"
+          rx="3"
+          fill={fighter.accent}
+          stroke="#09090b"
+          strokeWidth="2.3"
+        />
+        <path
+          d={`M70 106 L86 106 L${88 + sashWave * 0.4} 130 L78 124 L${68 + sashWave * 0.4} 132 Z`}
+          fill={fighter.accent}
+          stroke="#09090b"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+
+        {/* HEAD + NECK + ARCHETYPE FEATURES */}
         <g>
+          {/* Neck */}
+          <rect x="71" y="42" width="14" height="14" rx="3" fill={`url(#${gradSkin})`} stroke="#09090b" strokeWidth="2.2" />
+
+          {/* Ears / Horns */}
           {fighter.ears === 'cat' && (
             <>
-              <polygon points="46,20 42,5 54,15" fill={fighter.gi} stroke="#0f172a" strokeWidth="1.6" />
-              <polygon points="66,15 78,5 73,20" fill={fighter.gi} stroke="#0f172a" strokeWidth="1.6" />
+              <polygon points="60,25 55,6 70,20" fill={fighter.gi} stroke="#09090b" strokeWidth="2.2" />
+              <polygon points="86,20 101,6 96,25" fill={fighter.gi} stroke="#09090b" strokeWidth="2.2" />
             </>
           )}
           {(fighter.ears === 'wolf' || isWerewolf) && (
             <>
-              <polygon points="45,20 38,2 56,16" fill={isWerewolf ? '#57534e' : fighter.gi} stroke="#0f172a" strokeWidth="1.6" />
-              <polygon points="65,16 82,2 75,20" fill={isWerewolf ? '#57534e' : fighter.gi} stroke="#0f172a" strokeWidth="1.6" />
+              <polygon points="59,24 50,2 72,18" fill={isWerewolf ? '#57534e' : fighter.gi} stroke="#09090b" strokeWidth="2.2" />
+              <polygon points="85,18 106,2 97,24" fill={isWerewolf ? '#57534e' : fighter.gi} stroke="#09090b" strokeWidth="2.2" />
             </>
           )}
           {fighter.ears === 'bear' && (
             <>
-              <circle cx="47" cy="14" r="6" fill={fighter.gi} stroke="#0f172a" strokeWidth="1.8" />
-              <circle cx="72" cy="14" r="6" fill={fighter.gi} stroke="#0f172a" strokeWidth="1.8" />
+              <circle cx="62" cy="18" r="8" fill={fighter.gi} stroke="#09090b" strokeWidth="2.2" />
+              <circle cx="94" cy="18" r="8" fill={fighter.gi} stroke="#09090b" strokeWidth="2.2" />
             </>
           )}
           {fighter.ears === 'horn' && (
             <>
-              <polygon points="47,18 38,4 54,15" fill={fighter.accent} stroke="#0f172a" strokeWidth="1.4" />
-              <polygon points="68,15 82,4 73,18" fill={fighter.accent} stroke="#0f172a" strokeWidth="1.4" />
+              <polygon points="62,21 48,2 70,17" fill={fighter.accent} stroke="#09090b" strokeWidth="2" />
+              <polygon points="88,17 108,2 96,21" fill={fighter.accent} stroke="#09090b" strokeWidth="2" />
             </>
           )}
 
+          {/* Frankenstein neck bolts */}
           {fighter.archetype === 'frankenstein' && (
             <>
-              <rect x="37" y="30" width="9" height="4.5" fill="#cbd5e1" stroke="#0f172a" />
-              <rect x="74" y="30" width="9" height="4.5" fill="#cbd5e1" stroke="#0f172a" />
+              <rect x="52" y="38" width="11" height="5.5" rx="1.5" fill="#cbd5e1" stroke="#09090b" strokeWidth="1.6" />
+              <rect x="93" y="38" width="11" height="5.5" rx="1.5" fill="#cbd5e1" stroke="#09090b" strokeWidth="1.6" />
             </>
           )}
 
-          {/* Neck */}
-          <rect x="54" y="36" width="12" height="10" rx="3" fill={fighter.skin} stroke="#0f172a" strokeWidth="1.4" />
-
-          {/* Head */}
+          {/* Sculpted Jaw & Head */}
           {isAlien ? (
-            <ellipse cx="60" cy="26" rx="14.5" ry="17.5" fill={fighter.skin} stroke="#0f172a" strokeWidth="2.2" />
+            <path
+              d="M62 28 Q62 8 78 8 Q94 8 94 28 Q94 46 78 51 Q62 46 62 28 Z"
+              fill={`url(#${gradSkin})`}
+              stroke="#09090b"
+              strokeWidth="2.6"
+            />
           ) : (
-            <circle cx="60" cy="27" r={isBulky ? 15.5 : 14.5} fill={fighter.skin} stroke="#0f172a" strokeWidth="2.2" />
+            <path
+              d={
+                isBulky
+                  ? 'M58 24 Q58 10 78 10 Q98 10 98 24 L96 42 Q88 50 78 50 Q68 50 60 42 Z'
+                  : 'M61 24 Q61 11 78 11 Q95 11 95 24 L93 40 Q86 49 78 49 Q70 49 63 40 Z'
+              }
+              fill={`url(#${gradSkin})`}
+              stroke="#09090b"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
           )}
 
-          {/* Ninja mask / shadow hood */}
-          {(fighter.archetype === 'ninja' || isShadow) && (
-            <path d="M47 28 Q60 42 73 28 L71 39 Q60 46 49 39 Z" fill={fighter.gi} stroke="#0f172a" strokeWidth="1.6" />
+          {/* Hair / Hood */}
+          {!isAlien && !isSkeleton && (
+            <path
+              d={
+                isNinja
+                  ? 'M60 22 Q78 7 96 22 L95 16 Q78 4 61 16 Z'
+                  : 'M59 24 Q66 7 82 9 Q95 11 97 24 Q88 18 78 20 Q68 18 59 24 Z'
+              }
+              fill={isNinja ? fighter.gi : fighter.hair}
+              stroke="#09090b"
+              strokeWidth="2"
+            />
           )}
-          {isShadow && <circle cx="60" cy="27" r="15" fill="#09090b" opacity="0.52" />}
 
-          {/* Headband / hair */}
-          <rect x="45" y="17" width="30" height="6.5" rx="2" fill={fighter.archetype === 'frankenstein' ? '#0f172a' : fighter.accent} stroke="#0f172a" strokeWidth="1.4" />
+          {/* Ninja Mask */}
+          {isNinja && (
+            <>
+              <path
+                d="M62 31 Q78 46 95 31 L93 44 Q78 52 64 44 Z"
+                fill={`url(#${gradGi})`}
+                stroke="#09090b"
+                strokeWidth="2.2"
+              />
+              <path d="M68 38 L88 38" stroke={fighter.giDark} strokeWidth="1.6" />
+              <path d="M71 43 L85 43" stroke={fighter.giDark} strokeWidth="1.6" />
+            </>
+          )}
 
-          {/* Eyes */}
+          {/* Headband */}
+          <rect
+            x="59"
+            y="19"
+            width="38"
+            height="7"
+            rx="2"
+            fill={fighter.archetype === 'frankenstein' ? '#18181b' : fighter.accent}
+            stroke="#09090b"
+            strokeWidth="1.8"
+          />
+
+          {/* Eyes & Brows */}
           {isAlien ? (
             <>
-              <ellipse cx="56" cy="25" rx="4" ry="6" fill="#0f172a" transform="rotate(-15 56 25)" />
-              <ellipse cx="67" cy="25" rx="4" ry="6" fill="#0f172a" transform="rotate(15 67 25)" />
-            </>
-          ) : isShadow ? (
-            <>
-              <rect x="62" y="24" width="6.5" height="2.8" rx="1" fill="#ef4444" />
-              <rect x="53" y="24" width="4.8" height="2.8" rx="1" fill="#ef4444" />
+              <ellipse cx="72" cy="29" rx="5" ry="7" fill="#09090b" transform="rotate(-14 72 29)" />
+              <ellipse cx="86" cy="29" rx="5" ry="7" fill="#09090b" transform="rotate(14 86 29)" />
+              <circle cx="71" cy="26" r="1.4" fill="#bbf7d0" />
+              <circle cx="85" cy="26" r="1.4" fill="#bbf7d0" />
             </>
           ) : isSkeleton ? (
             <>
-              <circle cx="55" cy="26" r="3.6" fill="#0f172a" />
-              <circle cx="66" cy="26" r="3.6" fill="#0f172a" />
-              <rect x="56" y="34" width="10" height="5" fill="#f5f5f4" stroke="#0f172a" strokeWidth="1" />
+              <circle cx="72" cy="30" r="4.5" fill="#09090b" />
+              <circle cx="86" cy="30" r="4.5" fill="#09090b" />
+              <circle cx="72" cy="30" r="1.7" fill="#ffd62e" />
+              <circle cx="86" cy="30" r="1.7" fill="#ffd62e" />
+              <rect x="71" y="39" width="14" height="6" rx="1" fill="#f5f5f4" stroke="#09090b" strokeWidth="1.2" />
+              <line x1="75" y1="39" x2="75" y2="45" stroke="#09090b" strokeWidth="1" />
+              <line x1="80" y1="39" x2="80" y2="45" stroke="#09090b" strokeWidth="1" />
             </>
           ) : (
             <>
-              <rect x="61" y="24" width="6.8" height="3.2" rx="1" fill={isWerewolf || isFangs ? '#ef4444' : isGhost ? '#67e8f9' : '#fef08a'} />
-              <rect x="53" y="24" width="4.8" height="2.8" rx="1" fill="#ffffff" />
+              {/* Angry arcade brow */}
+              <path d="M67 25 L76 28" stroke="#09090b" strokeWidth="2.4" strokeLinecap="round" />
+              <path d="M91 25 L82 28" stroke="#09090b" strokeWidth="2.4" strokeLinecap="round" />
+              <rect
+                x="69"
+                y="28"
+                width="6"
+                height="3.2"
+                rx="0.8"
+                fill={isShadow || isWerewolf || isFangs ? '#ef4444' : isGhost ? '#67e8f9' : '#ffffff'}
+              />
+              <rect
+                x="82"
+                y="28"
+                width="7.5"
+                height="3.4"
+                rx="0.8"
+                fill={isShadow || isWerewolf || isFangs ? '#ef4444' : isGhost ? '#67e8f9' : '#fef08a'}
+              />
+              {!isNinja && (
+                <path
+                  d={isHit ? 'M74 41 Q80 37 86 41' : 'M74 40 L86 39'}
+                  stroke="#09090b"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              )}
             </>
           )}
 
           {(isFangs || isWerewolf) && (
             <>
-              <polygon points="57,33 59,40 61,33" fill="#ffffff" stroke="#0f172a" strokeWidth="0.8" />
-              <polygon points="64,33 66,40 68,33" fill="#ffffff" stroke="#0f172a" strokeWidth="0.8" />
+              <polygon points="73,40 76,47 78,40" fill="#ffffff" stroke="#09090b" strokeWidth="1" />
+              <polygon points="82,40 84,47 87,40" fill="#ffffff" stroke="#09090b" strokeWidth="1" />
             </>
           )}
         </g>
 
-        {/* Front Arm: Articulated Bicep + Forearm + Gauntlet Fist (+ Archer Bow!) */}
-        <g transform={`rotate(${frontArmDeg} 74 50)`} style={{ transition: 'transform 120ms ease-out' }}>
-          <rect x="68" y="48" width={isBulky ? 16 : 12.5} height="19" rx="5.5" fill={fighter.skin} stroke="#0f172a" strokeWidth="1.6" />
-          <g transform={`rotate(${frontForearmDeg} 74 66)`}>
+        {/* FRONT ARM (Bicep + Forearm + Gauntlet + Punch Trail / Archer Bow) */}
+        <g transform={`rotate(${frontArmDeg} 96 63)`} style={{ transition: 'transform 95ms ease-out' }}>
+          {/* Bicep */}
+          <path
+            d={isBulky ? 'M86 58 L108 58 L105 85 L88 85 Z' : 'M88 58 L104 58 L102 83 L89 83 Z'}
+            fill={isSkeleton ? '#f5f5f4' : `url(#${gradSkin})`}
+            stroke="#09090b"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <g transform={`rotate(${frontForearmDeg} 96 82)`}>
+            {/* Forearm wrap / bracer */}
             <rect
-              x="69"
-              y="62"
-              width={isBulky ? 15 : 11.5}
-              height={isPunch || isSpecial ? 25 : 19}
+              x={isBulky ? 88 : 90}
+              y="79"
+              width={isBulky ? 17 : 14}
+              height={isPunch || isSpecial ? 28 : 22}
               rx="4.5"
-              fill={isSpecial ? '#ef3340' : fighter.accent}
-              stroke="#0f172a"
-              strokeWidth="1.6"
+              fill={isSpecial ? '#ffd62e' : fighter.accent}
+              stroke="#09090b"
+              strokeWidth="2.3"
             />
-            <circle
-              cx="75"
-              cy={isPunch || isSpecial ? 90 : 83}
-              r={isPunch ? 9.5 : 7.5}
+            <line
+              x1={isBulky ? 89 : 91}
+              y1="86"
+              x2={isBulky ? 104 : 103}
+              y2="86"
+              stroke="#ffffff"
+              strokeWidth="1.5"
+              opacity="0.45"
+            />
+            {/* Fist */}
+            <path
+              d={
+                isPunch
+                  ? 'M86 105 L109 105 L110 123 L87 123 Z'
+                  : isBulky
+                    ? 'M87 99 L106 99 L107 114 L88 114 Z'
+                    : 'M89 99 L105 99 L106 112 L90 112 Z'
+              }
               fill={isSpecial ? '#fef08a' : fighter.skin}
-              stroke="#0f172a"
-              strokeWidth="1.9"
+              stroke="#09090b"
+              strokeWidth="2.5"
+              strokeLinejoin="round"
             />
+            {isPunch && (
+              <path
+                d="M112 104 L126 113 L112 122"
+                fill="none"
+                stroke="#ffd62e"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
           </g>
           {isArcher && (
-            <path d="M84 52 Q102 74 84 98" fill="none" stroke="#fca5a5" strokeWidth="3.8" strokeLinecap="round" />
+            <g>
+              <path d="M112 58 Q138 86 112 118" fill="none" stroke="#a16207" strokeWidth="5.5" strokeLinecap="round" />
+              <path d="M112 58 Q138 86 112 118" fill="none" stroke="#ffd62e" strokeWidth="1.8" strokeLinecap="round" />
+              <line x1="112" y1="58" x2="112" y2="118" stroke="#f8fafc" strokeWidth="1.4" />
+            </g>
           )}
         </g>
 
+        {/* Energy Guard Shield */}
         {isBlock && (
-          <path d="M88 22 Q106 60 88 108" fill="none" stroke="#38bdf8" strokeWidth="6.5" strokeLinecap="round" opacity="0.92" />
+          <path
+            d="M112 22 Q138 78 112 138"
+            fill="none"
+            stroke="#38bdf8"
+            strokeWidth="8"
+            strokeLinecap="round"
+            opacity="0.9"
+          />
         )}
       </g>
     </svg>
   );
 };
 
-// Stage background landmark silhouettes
-const ArenaLandmark: React.FC<{ arena: ArenaStage }> = ({ arena }) => {
-  switch (arena.landmark) {
-    case 'moon':
-      return (
+// Rich 16-bit Parallax Arena Scenery with animated torches/clouds/lanterns
+const ArenaLandmark: React.FC<{ arena: ArenaStage; frame: number }> = ({ arena, frame }) => {
+  const drift = (frame * 1.8) % 100;
+  return (
+    <>
+      {/* Drifting pixel-feel clouds */}
+      <div
+        className="absolute top-6 h-5 w-28 rounded-full bg-white/10 blur-[2px] pointer-events-none"
+        style={{ left: `${drift}%` }}
+      />
+      <div
+        className="absolute top-12 h-4 w-20 rounded-full bg-white/10 blur-[2px] pointer-events-none"
+        style={{ left: `${(drift + 52) % 100}%` }}
+      />
+
+      {/* Side Brazier Torches */}
+      <div className="absolute left-4 sm:left-8 bottom-14 flex flex-col items-center pointer-events-none">
+        <div
+          className="w-5 h-7 rounded-full blur-[2px] animate-pulse"
+          style={{ background: `radial-gradient(circle, #ffffff 0%, ${arena.torchColor} 55%, transparent 100%)` }}
+        />
+        <div className="w-6 h-2.5 bg-stone-800 border border-stone-500 rounded-t-sm" />
+        <div className="w-3.5 h-10 bg-stone-900 border-x border-stone-700" />
+      </div>
+      <div className="absolute right-4 sm:right-8 bottom-14 flex flex-col items-center pointer-events-none">
+        <div
+          className="w-5 h-7 rounded-full blur-[2px] animate-pulse"
+          style={{ background: `radial-gradient(circle, #ffffff 0%, ${arena.torchColor} 55%, transparent 100%)` }}
+        />
+        <div className="w-6 h-2.5 bg-stone-800 border border-stone-500 rounded-t-sm" />
+        <div className="w-3.5 h-10 bg-stone-900 border-x border-stone-700" />
+      </div>
+
+      {/* Stage-specific centerpiece */}
+      {arena.landmark === 'moon' && (
         <>
-          <div className="absolute top-6 left-1/2 -translate-x-1/2 w-20 h-20 rounded-full bg-purple-200/80 shadow-[0_0_45px_#c084fc]" />
-          <div className="absolute bottom-14 inset-x-0 flex justify-around opacity-40">
-            <div className="w-8 h-28 bg-slate-950 rounded-t-sm" />
-            <div className="w-10 h-32 bg-slate-950 rounded-t-sm" />
-            <div className="w-8 h-28 bg-slate-950 rounded-t-sm" />
+          <div className="absolute top-6 left-1/2 -translate-x-1/2 w-24 h-24 rounded-full bg-purple-100/90 shadow-[0_0_55px_#c084fc] border-2 border-purple-200/70" />
+          <div className="absolute bottom-14 inset-x-14 flex justify-around opacity-60">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex flex-col items-center">
+                <div className="w-12 h-3 bg-slate-800 border-t border-purple-300/40" />
+                <div className="w-8 h-24 sm:h-28 bg-slate-950 border-x border-purple-500/20" />
+              </div>
+            ))}
           </div>
         </>
-      );
-    case 'temple':
-      return (
-        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex flex-col items-center opacity-50">
-          <div className="w-24 h-4 bg-red-950 rounded-t-full border-t-2 border-[#ef3340]" />
-          <div className="w-16 h-10 bg-stone-900 border-x-2 border-[#ef3340]/60" />
-          <div className="w-36 h-4 bg-red-950 border-t-2 border-[#ef3340]" />
-          <div className="w-28 h-12 bg-stone-950" />
+      )}
+      {arena.landmark === 'temple' && (
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex flex-col items-center opacity-70">
+          <div className="w-20 h-4 bg-amber-950 rounded-t-full border-t-2 border-[#ffd62e]" />
+          <div className="w-16 h-9 bg-stone-900 border-x-2 border-[#ffd62e]/70" />
+          <div className="w-36 h-4 bg-amber-950 border-t-2 border-[#ffd62e]" />
+          <div className="w-28 h-11 bg-stone-900 border-x-2 border-amber-700/60 flex justify-around pt-1">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#ffd62e] animate-pulse" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#ffd62e] animate-pulse" />
+          </div>
+          <div className="w-48 h-4 bg-amber-950 border-t-2 border-[#ffd62e]" />
+          <div className="w-40 h-14 bg-stone-950" />
         </div>
-      );
-    case 'volcano':
-      return (
+      )}
+      {arena.landmark === 'volcano' && (
         <>
-          <div className="absolute bottom-14 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[120px] border-x-transparent border-b-[110px] border-b-stone-950/90" />
-          <div className="absolute top-12 left-1/2 -translate-x-1/2 w-12 h-6 rounded-full bg-orange-400 blur-sm animate-pulse" />
+          <div className="absolute bottom-14 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[150px] border-x-transparent border-b-[130px] border-b-stone-950/95" />
+          <div className="absolute bottom-[132px] left-1/2 -translate-x-1/2 w-16 h-7 rounded-full bg-orange-400 blur-sm animate-pulse" />
+          <div className="absolute bottom-[135px] left-1/2 -translate-x-1/2 w-8 h-3 rounded-full bg-[#fef08a]" />
         </>
-      );
-    case 'city':
-      return (
-        <div className="absolute bottom-14 inset-x-4 flex items-end justify-between gap-2 opacity-55">
-          {[36, 64, 48, 86, 54, 78, 42, 68].map((h, i) => (
-            <div key={i} className="flex-1 bg-slate-950 border-t-2 border-sky-400/70" style={{ height: `${h}px` }} />
-          ))}
-        </div>
-      );
-    case 'forest':
-      return (
-        <div className="absolute bottom-14 inset-x-2 flex items-end justify-around opacity-55">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="flex flex-col items-center">
-              <div className="w-0 h-0 border-x-[18px] border-x-transparent border-b-[52px] border-b-emerald-950" />
-              <div className="w-3 h-8 bg-stone-900" />
+      )}
+      {arena.landmark === 'city' && (
+        <div className="absolute bottom-14 inset-x-6 flex items-end justify-between gap-2 opacity-75">
+          {[42, 74, 56, 98, 64, 92, 48, 82].map((h, i) => (
+            <div key={i} className="flex-1 bg-slate-950 border-t-2 border-sky-400/80 relative overflow-hidden" style={{ height: `${h}px` }}>
+              <div className="grid grid-cols-2 gap-1 p-1 opacity-55">
+                {Array.from({ length: 6 }).map((_, w) => (
+                  <span key={w} className={`h-1.5 rounded-[1px] ${w % 2 === i % 2 ? 'bg-[#ffd62e]' : 'bg-sky-300/40'}`} />
+                ))}
+              </div>
             </div>
           ))}
         </div>
-      );
-    case 'desert':
-      return (
+      )}
+      {arena.landmark === 'forest' && (
+        <div className="absolute bottom-14 inset-x-4 flex items-end justify-around opacity-70">
+          {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <div key={i} className="flex flex-col items-center">
+              <div className="w-0 h-0 border-x-[20px] border-x-transparent border-b-[52px] border-b-emerald-950" />
+              <div className="w-0 h-0 border-x-[26px] border-x-transparent border-b-[38px] border-b-emerald-900 -mt-6" />
+              <div className="w-3.5 h-10 bg-stone-900" />
+            </div>
+          ))}
+        </div>
+      )}
+      {arena.landmark === 'desert' && (
         <>
-          <div className="absolute top-5 right-14 w-16 h-16 rounded-full bg-red-200 shadow-[0_0_40px_#fef08a]" />
-          <div className="absolute bottom-14 left-12 w-0 h-0 border-x-[48px] border-x-transparent border-b-[64px] border-b-amber-900/70" />
-          <div className="absolute bottom-14 right-16 w-0 h-0 border-x-[36px] border-x-transparent border-b-[48px] border-b-amber-950/75" />
+          <div className="absolute top-6 right-16 w-20 h-20 rounded-full bg-amber-100 shadow-[0_0_50px_#fef08a]" />
+          <div className="absolute bottom-14 left-12 w-0 h-0 border-x-[62px] border-x-transparent border-b-[82px] border-b-amber-900/85" />
+          <div className="absolute bottom-14 right-14 w-0 h-0 border-x-[48px] border-x-transparent border-b-[64px] border-b-amber-950/90" />
         </>
-      );
-    case 'ice':
-      return (
-        <div className="absolute bottom-14 inset-x-0 flex items-end justify-around opacity-60">
-          {[42, 72, 54, 90, 62].map((h, i) => (
+      )}
+      {arena.landmark === 'ice' && (
+        <div className="absolute bottom-14 inset-x-0 flex items-end justify-around opacity-75">
+          {[54, 92, 68, 114, 78].map((h, i) => (
             <div
               key={i}
-              className="w-0 h-0 border-x-[34px] border-x-transparent border-b-sky-100/70"
+              className="w-0 h-0 border-x-[42px] border-x-transparent border-b-sky-100/85"
               style={{ borderBottomWidth: `${h}px` }}
             />
           ))}
         </div>
-      );
-    case 'bridge':
-      return (
-        <div className="absolute inset-x-0 bottom-14 h-24 border-t-4 border-rose-500/40 flex justify-around opacity-45">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="w-2.5 h-full bg-slate-900" />
+      )}
+      {arena.landmark === 'bridge' && (
+        <div className="absolute inset-x-0 bottom-14 h-28 border-t-4 border-[#ffd62e]/45 flex justify-around opacity-65">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="w-3 h-full bg-slate-900 border-x border-slate-700" />
           ))}
         </div>
-      );
-    case 'dojo':
-      return (
-        <div className="absolute inset-x-6 top-8 bottom-14 border-x-4 border-red-900/70 flex items-center justify-center opacity-35">
-          <div className="w-24 h-24 rounded-full border-4 border-rose-200" />
+      )}
+      {arena.landmark === 'dojo' && (
+        <div className="absolute inset-x-10 top-6 bottom-14 border-x-4 border-amber-900/80 flex items-center justify-center opacity-50">
+          <div className="w-28 h-28 rounded-full border-4 border-[#ffd62e] flex items-center justify-center">
+            <span className="font-display font-black text-3xl text-[#ffd62e]">武</span>
+          </div>
         </div>
-      );
-    case 'cosmos':
-    default:
-      return (
+      )}
+      {arena.landmark === 'cosmos' && (
         <>
-          <div className="absolute top-6 left-10 w-10 h-10 rounded-full bg-fuchsia-400/50 blur-[1px]" />
-          <div className="absolute top-12 right-12 w-14 h-14 rounded-full bg-indigo-400/45 border-2 border-purple-200/40" />
+          <div className="absolute top-6 left-12 w-12 h-12 rounded-full bg-fuchsia-400/65 shadow-[0_0_24px_#e879f9]" />
+          <div className="absolute top-12 right-14 w-16 h-16 rounded-full bg-indigo-400/55 border-2 border-purple-200/50" />
         </>
-      );
-  }
+      )}
+    </>
+  );
 };
 
 export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
@@ -602,18 +916,19 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
 }) => {
   const [p1Id, setP1Id] = useState<string>(ROSTER[2].id);
   const [cpuId, setCpuId] = useState<string>(ROSTER[10].id);
-  const [arenaId, setArenaId] = useState<string>(ARENAS[0].id);
+  const [arenaId, setArenaId] = useState<string>(ARENAS[1].id);
   const [pHp, setPHp] = useState(100);
   const [cHp, setCHp] = useState(100);
-  const [pPos, setPPos] = useState(25);
+  const [pPos, setPPos] = useState(26);
   const [cPos, setCPos] = useState(74);
   const [pAction, setPAction] = useState<PoseAction>('idle');
   const [cAction, setCAction] = useState<PoseAction>('idle');
-  const [walkTick, setWalkTick] = useState(0);
+  const [frame, setFrame] = useState(0);
   const [impactSpark, setImpactSpark] = useState<{ x: number; text: string; color: string } | null>(null);
+  const [dustPuff, setDustPuff] = useState<number | null>(null);
   const [arenaShake, setArenaShake] = useState(false);
   const [specialBeam, setSpecialBeam] = useState(false);
-  const [timer, setTimer] = useState(45);
+  const [timer, setTimer] = useState(60);
   const [specialCharge, setSpecialCharge] = useState(50);
   const [projectile, setProjectile] = useState<{ x: number; kind: 'fire' | 'arrow' } | null>(null);
   const [status, setStatus] = useState<'ready' | 'playing' | 'finish_ko' | 'finisher' | 'done'>('ready');
@@ -623,88 +938,124 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
   const [activeFinisher, setActiveFinisher] = useState<FinisherId | null>(null);
 
   const audioRef = useRef<AudioContext | null>(null);
+  const moveHoldRef = useRef<'left' | 'right' | null>(null);
+  const pPosRef = useRef(26);
+  const cPosRef = useRef(74);
+  const pHpRef = useRef(100);
+  const cHpRef = useRef(100);
+
+  pPosRef.current = pPos;
+  cPosRef.current = cPos;
+  pHpRef.current = pHp;
+  cHpRef.current = cHp;
+
   const p1 = ROSTER.find((f) => f.id === p1Id) || ROSTER[0];
   const cpu = ROSTER.find((f) => f.id === cpuId) || ROSTER[1];
   const arena = ARENAS.find((a) => a.id === arenaId) || ARENAS[0];
-  const playSfx = (type: Parameters<typeof playNinjaSfx>[1]) => {
-    if (muted) return;
-    playNinjaSfx(audioRef, type);
-  };
 
-  const triggerShake = (ms = 210) => {
+  const playSfx = useCallback(
+    (type: Parameters<typeof playNinjaSfx>[1]) => {
+      if (muted) return;
+      playNinjaSfx(audioRef, type);
+    },
+    [muted]
+  );
+
+  const triggerShake = useCallback((ms = 190) => {
     setArenaShake(true);
     window.setTimeout(() => setArenaShake(false), ms);
-  };
-
-  useEffect(() => {
-    const idleLoop = window.setInterval(() => setWalkTick((t) => t + 1), 280);
-    return () => window.clearInterval(idleLoop);
   }, []);
 
-  // Slow arcade countdown
+  const showDust = useCallback((x: number) => {
+    setDustPuff(x);
+    window.setTimeout(() => setDustPuff((cur) => (cur === x ? null : cur)), 240);
+  }, []);
+
+  // Main 16-bit animation & smooth movement tick
+  useEffect(() => {
+    const loop = window.setInterval(() => {
+      setFrame((f) => f + 1);
+      if (status === 'playing' && moveHoldRef.current) {
+        const dir = moveHoldRef.current;
+        setPPos((cur) => {
+          const maxRight = Math.max(16, cPosRef.current - 12);
+          const next = dir === 'left' ? Math.max(10, cur - 3.4) : Math.min(maxRight, cur + 3.4);
+          return next;
+        });
+        setPAction((cur) => (cur === 'idle' || cur === 'walk' ? 'walk' : cur));
+      }
+    }, 115);
+    return () => window.clearInterval(loop);
+  }, [status]);
+
+  const checkHpEnd = useCallback(
+    (nextPHp: number, nextCHp: number) => {
+      if (nextCHp <= 0) {
+        setProjectile(null);
+        setSpecialBeam(false);
+        setStatus('finish_ko');
+        setBanner('¡REMATE FINAL! · ELIGE TU K.O. ARCADE');
+        playSfx('finisher');
+        triggerShake(320);
+        return true;
+      }
+      if (nextPHp <= 0) {
+        setStatus('done');
+        setProjectile(null);
+        setSpecialBeam(false);
+        setBanner(`K.O. · GANÓ ${cpu.name.toUpperCase()}`);
+        onMatchFinish('loss', Math.max(40, (100 - nextCHp) * 2));
+        return true;
+      }
+      return false;
+    },
+    [cpu.name, onMatchFinish, playSfx, triggerShake]
+  );
+
+  // Arcade round timer
   useEffect(() => {
     if (status !== 'playing') return;
     const t = window.setInterval(() => {
       setTimer((prev) => {
         if (prev <= 1) {
           setStatus('done');
-          const res = pHp > cHp ? 'win' : pHp < cHp ? 'loss' : 'draw';
+          const res = pHpRef.current > cHpRef.current ? 'win' : pHpRef.current < cHpRef.current ? 'loss' : 'draw';
           setBanner(res === 'win' ? '¡VICTORIA!' : res === 'loss' ? 'K.O. DEL RIVAL' : 'EMPATE');
-          onMatchFinish(res, Math.max(80, pHp * 5));
+          onMatchFinish(res, Math.max(80, pHpRef.current * 5));
           return 0;
         }
         return prev - 1;
       });
-    }, 1500);
+    }, 1250);
     return () => window.clearInterval(t);
-  }, [status, pHp, cHp, onMatchFinish]);
+  }, [status, onMatchFinish]);
 
-  const checkHpEnd = (nextPHp: number, nextCHp: number) => {
-    if (nextCHp <= 0) {
-      setProjectile(null);
-      setSpecialBeam(false);
-      setStatus('finish_ko');
-      setBanner('¡REMATE FINAL! · ELIGE TU K.O. ARCADE');
-      playSfx('finisher');
-      triggerShake(320);
-      return true;
-    }
-    if (nextPHp <= 0) {
-      setStatus('done');
-      setProjectile(null);
-      setSpecialBeam(false);
-      setBanner(`K.O. · GANÓ ${cpu.name.toUpperCase()}`);
-      onMatchFinish('loss', Math.max(40, (100 - nextCHp) * 2));
-      return true;
-    }
-    return false;
-  };
-
-  // Independent simultaneous CPU arcade AI (slower health drain!)
+  // CPU AI loop
   useEffect(() => {
     if (status !== 'playing') return;
     const aiInterval = window.setInterval(() => {
+      const targetLunge = Math.max(pPosRef.current + 14, 48);
       setCAction('strike');
-      setCPos(55);
+      setCPos(Math.min(76, targetLunge));
       setPHp((curP) => {
-        const cpuDmgRaw = 2 + Math.floor(Math.random() * 2);
+        const cpuDmgRaw = 3 + Math.floor(Math.random() * 2);
         const cpuDmg = isDodging ? 0 : isBlocking ? Math.max(1, Math.floor(cpuDmgRaw * 0.25)) : cpuDmgRaw;
         const nextP = Math.max(0, curP - cpuDmg);
         setImpactSpark({
-          x: 34,
+          x: Math.max(16, pPosRef.current + 4),
           text: isDodging ? '¡ESQUIVA!' : isBlocking ? 'DEFENSA' : `-${cpuDmg}`,
           color: isDodging ? '#38bdf8' : isBlocking ? '#60a5fa' : '#fb923c',
         });
         if (!isBlocking && !isDodging) {
           setPAction('hit');
-          setSpecialCharge((ch) => Math.min(100, ch + 5));
+          setSpecialCharge((ch) => Math.min(100, ch + 6));
           playSfx('punch');
           triggerShake(130);
         } else {
           playSfx('block');
         }
         if (nextP <= 0) {
-          checkHpEnd(0, cHp);
+          checkHpEnd(0, cHpRef.current);
         }
         return nextP;
       });
@@ -712,15 +1063,15 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         setCPos(74);
         setCAction('idle');
         setPAction((cur) => (cur === 'hit' ? 'idle' : cur));
-      }, 240);
+      }, 250);
     }, 1850);
     return () => window.clearInterval(aiInterval);
-  }, [status, isBlocking, isDodging, cpu.name, cHp]);
+  }, [status, isBlocking, isDodging, playSfx, triggerShake, checkHpEnd]);
 
   const startFight = () => {
     setPHp(100);
     setCHp(100);
-    setPPos(25);
+    setPPos(26);
     setCPos(74);
     setPAction('idle');
     setCAction('idle');
@@ -730,7 +1081,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     setIsBlocking(false);
     setIsDodging(false);
     setActiveFinisher(null);
-    setTimer(45);
+    setTimer(60);
     setSpecialCharge(50);
     setBanner('¡FIGHT!');
     setStatus('playing');
@@ -746,148 +1097,266 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     window.setTimeout(() => {
       setStatus('done');
       setBanner(`¡K.O.! GANÓ ${p1.name.toUpperCase()}`);
-      onMatchFinish('win', Math.max(250, pHp * 7));
-    }, 2600);
+      onMatchFinish('win', Math.max(250, pHpRef.current * 7));
+    }, 2400);
   };
 
-  const doAction = (action: 'punch' | 'kick' | 'powerkick' | 'fire' | 'special' | 'block' | 'jump' | 'crouch') => {
-    if (status !== 'playing') return;
+  const doAction = useCallback(
+    (action: 'punch' | 'kick' | 'fire' | 'special' | 'block' | 'jump' | 'crouch') => {
+      if (status !== 'playing') return;
 
-    if (action === 'block') {
-      setIsBlocking(true);
-      setPAction('block');
-      playSfx('block');
-      setBanner('¡Defensa activa!');
-      window.setTimeout(() => {
-        setIsBlocking(false);
-        setPAction((cur) => (cur === 'block' ? 'idle' : cur));
-      }, 650);
-      return;
-    }
+      if (action === 'block') {
+        setIsBlocking(true);
+        setPAction('block');
+        playSfx('block');
+        setBanner('¡Defensa activa!');
+        window.setTimeout(() => {
+          setIsBlocking(false);
+          setPAction((cur) => (cur === 'block' ? 'idle' : cur));
+        }, 620);
+        return;
+      }
 
-    if (action === 'jump' || action === 'crouch') {
-      setIsDodging(true);
-      setPAction(action);
-      playSfx('jump');
-      setBanner(action === 'jump' ? '¡Salto ágil!' : '¡Agachado!');
-      window.setTimeout(() => {
-        setIsDodging(false);
-        setPAction((cur) => (cur === action ? 'idle' : cur));
-      }, 520);
-      return;
-    }
+      if (action === 'jump' || action === 'crouch') {
+        setIsDodging(true);
+        setPAction(action);
+        if (action === 'jump') showDust(pPosRef.current);
+        playSfx('jump');
+        setBanner(action === 'jump' ? '¡Salto!' : '¡Agachado!');
+        window.setTimeout(() => {
+          setIsDodging(false);
+          setPAction((cur) => (cur === action ? 'idle' : cur));
+        }, 480);
+        return;
+      }
 
-    setIsBlocking(false);
-    setIsDodging(false);
-    setPAction(action === 'fire' ? 'special' : action);
+      setIsBlocking(false);
+      setIsDodging(false);
+      const returnPos = pPosRef.current;
 
-    if (action === 'punch') {
-      const dmg = 3 + Math.floor(Math.random() * 2);
-      playSfx('punch');
-      triggerShake(110);
-      setPPos(50);
-      setCAction('hit');
-      setImpactSpark({ x: 66, text: `POW! -${dmg}`, color: '#ef3340' });
-      setBanner(`¡Puño! -${dmg} HP`);
-      setSpecialCharge((ch) => Math.min(100, ch + 10));
-      setCHp((cur) => {
-        const nextC = Math.max(0, cur - dmg);
-        checkHpEnd(pHp, nextC);
-        return nextC;
-      });
-      window.setTimeout(() => {
-        setPPos(25);
-        setPAction((cur) => (cur === 'punch' ? 'idle' : cur));
-        setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-      }, 190);
-    } else if (action === 'kick') {
-      const dmg = 4 + Math.floor(Math.random() * 2);
-      playSfx('kick');
-      triggerShake(140);
-      setPPos(53);
-      setCAction('hit');
-      setImpactSpark({ x: 67, text: `BAM! -${dmg}`, color: '#fb923c' });
-      setBanner(`¡Patada! -${dmg} HP`);
-      setSpecialCharge((ch) => Math.min(100, ch + 12));
-      setCHp((cur) => {
-        const nextC = Math.max(0, cur - dmg);
-        checkHpEnd(pHp, nextC);
-        return nextC;
-      });
-      window.setTimeout(() => {
-        setPPos(25);
-        setPAction((cur) => (cur === 'kick' ? 'idle' : cur));
-        setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-      }, 210);
-    } else if (action === 'powerkick') {
-      if (specialCharge < 20) return;
-      const dmg = 6 + Math.floor(Math.random() * 2);
-      playSfx('powerkick');
-      triggerShake(200);
-      setSpecialCharge((ch) => Math.max(0, ch - 20));
-      setPPos(56);
-      setCAction('hit');
-      setImpactSpark({ x: 69, text: `⚡ -${dmg}`, color: '#38bdf8' });
-      setBanner(`¡Patada Poder! -${dmg} HP`);
-      setCHp((cur) => {
-        const nextC = Math.max(0, cur - dmg);
-        checkHpEnd(pHp, nextC);
-        return nextC;
-      });
-      window.setTimeout(() => {
-        setPPos(25);
-        setPAction((cur) => (cur === 'powerkick' ? 'idle' : cur));
-        setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-      }, 280);
-    } else if (action === 'fire') {
-      if (specialCharge < 25) return;
-      const isArrow = p1.archetype === 'archer';
-      const dmg = 6 + Math.floor(Math.random() * 2);
-      playSfx(isArrow ? 'arrow' : 'fire');
-      setSpecialCharge((ch) => Math.max(0, ch - 25));
-      setBanner(isArrow ? `🏹 ¡FLECHA! -${dmg} HP` : `🔥 ¡FIRE! -${dmg} HP`);
-      setProjectile({ x: 32, kind: isArrow ? 'arrow' : 'fire' });
-      window.setTimeout(() => setProjectile({ x: 54, kind: isArrow ? 'arrow' : 'fire' }), 95);
-      window.setTimeout(() => {
-        setProjectile({ x: 70, kind: isArrow ? 'arrow' : 'fire' });
+      if (action === 'punch') {
+        const dmg = 4 + Math.floor(Math.random() * 2);
+        setPAction('punch');
+        playSfx('punch');
+        triggerShake(110);
+        setPPos(Math.min(cPosRef.current - 11, Math.max(returnPos + 14, 52)));
         setCAction('hit');
-        triggerShake(180);
-        setImpactSpark({ x: 70, text: isArrow ? `🏹 -${dmg}` : `🔥 -${dmg}`, color: '#f97316' });
+        setImpactSpark({ x: Math.min(82, cPosRef.current - 6), text: `POW! -${dmg}`, color: '#ffd62e' });
+        setBanner(`¡Puño! -${dmg} HP`);
+        setSpecialCharge((ch) => Math.min(100, ch + 10));
         setCHp((cur) => {
           const nextC = Math.max(0, cur - dmg);
-          checkHpEnd(pHp, nextC);
+          checkHpEnd(pHpRef.current, nextC);
           return nextC;
         });
-      }, 195);
-      window.setTimeout(() => {
-        setProjectile(null);
-        setPAction((cur) => (cur === 'special' ? 'idle' : cur));
-        setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-      }, 410);
-    } else if (action === 'special') {
-      if (specialCharge < 50) return;
-      const dmg = 10 + Math.floor(Math.random() * 4);
-      playSfx('special');
-      triggerShake(320);
-      setSpecialCharge((ch) => Math.max(0, ch - 50));
-      setBanner(`⚡ ¡ESPECIAL ${p1.name.toUpperCase()}! -${dmg} HP`);
-      setPPos(35);
-      setSpecialBeam(true);
-      setCAction('hit');
-      setImpactSpark({ x: 71, text: `⚡ CRÍTICO -${dmg}`, color: '#fca5a5' });
-      setCHp((cur) => {
-        const nextC = Math.max(0, cur - dmg);
-        checkHpEnd(pHp, nextC);
-        return nextC;
-      });
-      window.setTimeout(() => {
-        setSpecialBeam(false);
-        setPPos(25);
-        setPAction((cur) => (cur === 'special' ? 'idle' : cur));
-        setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-      }, 520);
+        window.setTimeout(() => {
+          setPPos(returnPos);
+          setPAction((cur) => (cur === 'punch' ? 'idle' : cur));
+          setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
+        }, 190);
+      } else if (action === 'kick') {
+        const dmg = 5 + Math.floor(Math.random() * 2);
+        setPAction('kick');
+        playSfx('kick');
+        triggerShake(145);
+        setPPos(Math.min(cPosRef.current - 10, Math.max(returnPos + 16, 56)));
+        setCAction('hit');
+        setImpactSpark({ x: Math.min(82, cPosRef.current - 5), text: `BAM! -${dmg}`, color: '#fb923c' });
+        setBanner(`¡Patada! -${dmg} HP`);
+        setSpecialCharge((ch) => Math.min(100, ch + 12));
+        setCHp((cur) => {
+          const nextC = Math.max(0, cur - dmg);
+          checkHpEnd(pHpRef.current, nextC);
+          return nextC;
+        });
+        window.setTimeout(() => {
+          setPPos(returnPos);
+          setPAction((cur) => (cur === 'kick' ? 'idle' : cur));
+          setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
+        }, 210);
+      } else if (action === 'fire') {
+        if (specialCharge < 25) {
+          setBanner('Necesitas 25% de poder');
+          return;
+        }
+        const isArrow = p1.archetype === 'archer';
+        const dmg = 8 + Math.floor(Math.random() * 3);
+        setPAction('special');
+        playSfx(isArrow ? 'arrow' : 'fire');
+        setSpecialCharge((ch) => Math.max(0, ch - 25));
+        setBanner(isArrow ? `¡FLECHA! -${dmg} HP` : `¡FUEGO! -${dmg} HP`);
+        setProjectile({ x: returnPos + 8, kind: isArrow ? 'arrow' : 'fire' });
+        window.setTimeout(() => setProjectile({ x: (returnPos + cPosRef.current) / 2, kind: isArrow ? 'arrow' : 'fire' }), 90);
+        window.setTimeout(() => {
+          setProjectile({ x: cPosRef.current - 4, kind: isArrow ? 'arrow' : 'fire' });
+          setCAction('hit');
+          triggerShake(180);
+          setImpactSpark({ x: cPosRef.current - 4, text: isArrow ? `🏹 -${dmg}` : `🔥 -${dmg}`, color: '#f97316' });
+          setCHp((cur) => {
+            const nextC = Math.max(0, cur - dmg);
+            checkHpEnd(pHpRef.current, nextC);
+            return nextC;
+          });
+        }, 190);
+        window.setTimeout(() => {
+          setProjectile(null);
+          setPAction((cur) => (cur === 'special' ? 'idle' : cur));
+          setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
+        }, 400);
+      } else if (action === 'special') {
+        if (specialCharge < 50) {
+          setBanner('Necesitas 50% de poder');
+          return;
+        }
+        const dmg = 14 + Math.floor(Math.random() * 4);
+        setPAction('special');
+        playSfx('special');
+        triggerShake(320);
+        setSpecialCharge((ch) => Math.max(0, ch - 50));
+        setBanner(`¡ESPECIAL ${p1.name.toUpperCase()}! -${dmg} HP`);
+        setSpecialBeam(true);
+        setCAction('hit');
+        setImpactSpark({ x: cPosRef.current - 3, text: `⚡ CRÍTICO -${dmg}`, color: '#ffd62e' });
+        setCHp((cur) => {
+          const nextC = Math.max(0, cur - dmg);
+          checkHpEnd(pHpRef.current, nextC);
+          return nextC;
+        });
+        window.setTimeout(() => {
+          setSpecialBeam(false);
+          setPAction((cur) => (cur === 'special' ? 'idle' : cur));
+          setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
+        }, 520);
+      }
+    },
+    [status, specialCharge, p1, playSfx, triggerShake, checkHpEnd, showDust]
+  );
+
+  // Keyboard support for desktop players
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (status !== 'playing') return;
+      const k = e.key.toLowerCase();
+      if (k === 'arrowleft' || k === 'a') {
+        moveHoldRef.current = 'left';
+      } else if (k === 'arrowright' || k === 'd') {
+        moveHoldRef.current = 'right';
+      } else if (k === 'arrowup' || k === 'w') {
+        e.preventDefault();
+        doAction('jump');
+      } else if (k === 'arrowdown' || k === 's') {
+        e.preventDefault();
+        doAction('crouch');
+      } else if (k === 'z') {
+        doAction('block');
+      } else if (k === 'x' || k === 'j') {
+        doAction('punch');
+      } else if (k === 'c' || k === 'k') {
+        doAction('kick');
+      } else if (k === 'f' || k === 'l') {
+        doAction('fire');
+      } else if (k === ' ') {
+        e.preventDefault();
+        doAction('special');
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if ((k === 'arrowleft' || k === 'a') && moveHoldRef.current === 'left') {
+        moveHoldRef.current = null;
+        setPAction((cur) => (cur === 'walk' ? 'idle' : cur));
+      } else if ((k === 'arrowright' || k === 'd') && moveHoldRef.current === 'right') {
+        moveHoldRef.current = null;
+        setPAction((cur) => (cur === 'walk' ? 'idle' : cur));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [status, doAction]);
+
+  const handleDpadStart = (dir: DpadDirection) => {
+    if (status !== 'playing') return;
+    if (dir === 'left' || dir === 'right') {
+      moveHoldRef.current = dir;
+      playSfx('step');
+      showDust(pPosRef.current);
+      setPAction('walk');
+    } else if (dir === 'up') {
+      doAction('jump');
+    } else if (dir === 'down') {
+      doAction('crouch');
     }
   };
+
+  const handleDpadEnd = (dir: DpadDirection) => {
+    if (dir === 'left' || dir === 'right') {
+      if (moveHoldRef.current === dir) moveHoldRef.current = null;
+      setPAction((cur) => (cur === 'walk' ? 'idle' : cur));
+    }
+  };
+
+  const gamepadActions: GamepadActionButton[] = useMemo(
+    () => [
+      {
+        id: 'block',
+        label: 'Defensa',
+        icon: <Shield className="w-4 h-4" />,
+        colorClass: fullscreen
+          ? 'bg-sky-600/50 hover:bg-sky-500/80 border-sky-200/80 text-white'
+          : 'bg-sky-700 hover:bg-sky-600 border-sky-300 text-white',
+        disabled: status !== 'playing',
+        active: isBlocking,
+        onPress: () => doAction('block'),
+      },
+      {
+        id: 'fire',
+        label: p1.archetype === 'archer' ? 'Flecha' : 'Fuego',
+        sublabel: '25%',
+        icon: <Flame className="w-4 h-4" />,
+        colorClass: fullscreen
+          ? 'bg-orange-600/55 hover:bg-orange-500/85 border-orange-200/80 text-white'
+          : 'bg-gradient-to-b from-orange-500 to-amber-700 hover:from-orange-400 border-orange-200 text-white',
+        disabled: status !== 'playing' || specialCharge < 25,
+        onPress: () => doAction('fire'),
+      },
+      {
+        id: 'punch',
+        label: 'Puño',
+        icon: <Swords className="w-4 h-4" />,
+        colorClass: fullscreen
+          ? 'bg-[#16b84e]/55 hover:bg-[#16b84e]/85 border-emerald-200/80 text-white'
+          : 'bg-[#16b84e] hover:bg-[#1ed45b] border-emerald-200 text-white',
+        disabled: status !== 'playing',
+        onPress: () => doAction('punch'),
+      },
+      {
+        id: 'kick',
+        label: 'Patada',
+        icon: <Zap className="w-4 h-4" />,
+        colorClass: fullscreen
+          ? 'bg-amber-500/55 hover:bg-amber-400/85 border-amber-100/85 text-slate-950'
+          : 'bg-amber-500 hover:bg-amber-400 border-amber-100 text-slate-950',
+        disabled: status !== 'playing',
+        onPress: () => doAction('kick'),
+      },
+      {
+        id: 'special',
+        label: 'Especial',
+        sublabel: '50%',
+        icon: <Sparkles className="w-4 h-4" />,
+        colorClass: fullscreen
+          ? 'bg-[#ffd62e]/60 hover:bg-[#ffd62e]/90 border-white text-slate-950'
+          : 'bg-gradient-to-b from-[#ffd62e] to-amber-400 hover:brightness-110 border-white text-slate-950',
+        disabled: status !== 'playing' || specialCharge < 50,
+        onPress: () => doAction('special'),
+      },
+    ],
+    [fullscreen, status, isBlocking, p1.archetype, specialCharge, doAction]
+  );
 
   const activeFinisherInfo = FINISHERS.find((f) => f.id === activeFinisher);
 
@@ -895,18 +1364,18 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     <div
       className={
         fullscreen
-          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-[#1f0c2e] via-[#120b1f] to-[#08060d] p-2 pb-16 text-white gap-2 overflow-hidden'
-          : 'rounded-3xl bg-gradient-to-b from-[#1f0c2e] via-[#120b1f] to-[#08060d] border border-purple-700/50 p-4 sm:p-5 text-white space-y-3.5 shadow-xl'
+          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-[#170c24] via-[#0e0916] to-[#06040a] p-2 pb-[154px] text-white gap-2 overflow-hidden'
+          : 'rounded-3xl bg-gradient-to-b from-[#170c24] via-[#0e0916] to-[#06040a] border border-[#ffd62e]/30 p-3.5 sm:p-5 text-white space-y-3 shadow-xl'
       }
     >
-      {/* 20-Character Roster + 10 Selectable Arenas */}
+      {/* Fighter & Stage Selector */}
       {(status === 'ready' || status === 'done') && (
-        <div className={fullscreen ? 'space-y-2 max-h-40 overflow-y-auto pr-1' : 'space-y-3'}>
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-black uppercase tracking-wider text-[#ff5a66]">
-              Elige tu luchador ({ROSTER.length} personajes)
+        <div className={fullscreen ? 'space-y-1.5 max-h-36 overflow-y-auto pr-1' : 'space-y-2.5'}>
+          <div className="space-y-1">
+            <p className="text-[11px] font-black uppercase tracking-wider text-[#ffd62e]">
+              Elige tu luchador ({ROSTER.length} personajes · Estilo 16-Bit SNES)
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 max-h-40 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 max-h-36 overflow-y-auto pr-1">
               {ROSTER.map((f) => {
                 const selected = f.id === p1Id;
                 return (
@@ -919,10 +1388,10 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
                         setCpuId(ROSTER.find((o) => o.id !== f.id)?.id || ROSTER[0].id);
                       }
                     }}
-                    className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                    className={`p-1.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
                       selected
-                        ? 'bg-white/15 border-[#ef3340] ring-2 ring-[#ef3340]/40'
-                        : 'bg-black/35 border-white/15 hover:border-white/40'
+                        ? 'bg-white/15 border-[#ffd62e] ring-2 ring-[#ffd62e]/40'
+                        : 'bg-black/40 border-white/15 hover:border-white/40'
                     }`}
                   >
                     <span
@@ -939,10 +1408,10 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <p className="text-[11px] font-black uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
               <Map className="w-3.5 h-3.5" />
-              <span>Escenario ({ARENAS.length} arenas retro)</span>
+              <span>Escenario ({ARENAS.length} arenas 16-bit)</span>
             </p>
             <div className="flex flex-wrap gap-1.5">
               {ARENAS.map((a) => (
@@ -950,9 +1419,9 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
                   key={a.id}
                   type="button"
                   onClick={() => setArenaId(a.id)}
-                  className={`min-h-[30px] px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer flex items-center gap-1.5 ${
+                  className={`min-h-[28px] px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer flex items-center gap-1.5 ${
                     a.id === arenaId
-                      ? 'bg-white/20 border-[#ef3340] text-white'
+                      ? 'bg-white/20 border-[#ffd62e] text-white'
                       : 'bg-black/35 border-white/15 text-slate-300 hover:border-white/40'
                   }`}
                 >
@@ -965,62 +1434,82 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         </div>
       )}
 
-      {/* Arcade HP HUD */}
+      {/* Classic SNES Health Bars HUD */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
-        <div className="space-y-1">
-          <div className="flex justify-between text-[11px] font-black uppercase text-[#ff5a66]">
+        <div className="space-y-0.5">
+          <div className="flex justify-between text-[11px] font-black uppercase text-[#ffd62e]">
             <span className="truncate">{p1.name}</span>
             <span className="tabular-nums">{pHp}%</span>
           </div>
-          <div className="h-4 rounded-md bg-slate-900 border border-white/25 overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-[#16b84e] to-[#ef3340] transition-all duration-150" style={{ width: `${pHp}%` }} />
+          <div className="h-4 rounded-sm bg-slate-950 border-2 border-[#ffd62e]/80 overflow-hidden shadow-inner">
+            <div
+              className="h-full bg-gradient-to-b from-[#4ade80] via-[#16b84e] to-[#0f6b2f] transition-all duration-150"
+              style={{ width: `${pHp}%` }}
+            />
           </div>
         </div>
 
-        <div className="w-14 h-12 rounded-xl bg-slate-950 border-2 border-[#ef3340] flex flex-col items-center justify-center font-display font-black leading-none text-[#ff5a66] tabular-nums">
+        <div className="w-14 h-12 rounded-xl bg-slate-950 border-2 border-[#ffd62e] flex flex-col items-center justify-center font-display font-black leading-none text-[#ffd62e] tabular-nums shadow-md">
           <span className="text-lg">{timer}</span>
           <span className="text-[8px] text-slate-400">SEG</span>
         </div>
 
-        <div className="space-y-1">
-          <div className="flex justify-between text-[11px] font-black uppercase text-red-400">
+        <div className="space-y-0.5">
+          <div className="flex justify-between text-[11px] font-black uppercase text-amber-300">
             <span className="tabular-nums">{cHp}%</span>
             <span className="truncate">{cpu.name}</span>
           </div>
-          <div className="h-4 rounded-md bg-slate-900 border border-white/25 overflow-hidden flex justify-end">
-            <div className="h-full bg-gradient-to-l from-[#ef3340] to-orange-400 transition-all duration-150" style={{ width: `${cHp}%` }} />
+          <div className="h-4 rounded-sm bg-slate-950 border-2 border-amber-400/80 overflow-hidden flex justify-end shadow-inner">
+            <div
+              className="h-full bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#b45309] transition-all duration-150"
+              style={{ width: `${cHp}%` }}
+            />
           </div>
         </div>
       </div>
 
-      {/* Arena with selected background + hit shake */}
+      {/* 16-Bit SNES Fighting Arena */}
       <div
         className={`relative rounded-2xl overflow-hidden border-2 transition-transform duration-75 ${
-          fullscreen ? 'flex-1 w-full min-h-[260px]' : 'h-64 sm:h-72'
-        } ${
-          arenaShake ? 'translate-x-1 -translate-y-0.5 scale-[1.01]' : ''
-        } ${status === 'finisher' ? 'ring-4 ring-[#ef3340]' : ''}`}
+          fullscreen ? 'flex-1 w-full min-h-[260px]' : 'h-72 sm:h-80'
+        } ${arenaShake ? 'translate-x-1 -translate-y-0.5 scale-[1.01]' : ''} ${
+          status === 'finisher' ? 'ring-4 ring-[#ffd62e]' : ''
+        }`}
         style={{
-          borderColor: `${arena.accent}88`,
-          background: `linear-gradient(180deg, ${arena.skyTop} 0%, ${arena.skyMid} 55%, ${arena.skyBot} 100%)`,
+          borderColor: `${arena.accent}aa`,
+          background: `linear-gradient(180deg, ${arena.skyTop} 0%, ${arena.skyMid} 54%, ${arena.skyBot} 100%)`,
         }}
       >
-        <ArenaLandmark arena={arena} />
+        <ArenaLandmark arena={arena} frame={frame} />
 
-        {/* Arena floor */}
+        {/* Subtle CRT scanline sheen for authentic SNES vibe */}
         <div
-          className="absolute inset-x-0 bottom-0 h-14 border-t-2"
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none opacity-[0.07] z-20"
           style={{
-            borderColor: `${arena.accent}99`,
-            backgroundImage: `linear-gradient(180deg, ${arena.floorTop} 0%, ${arena.floorBot} 100%), repeating-linear-gradient(90deg,transparent 0px,transparent 46px,rgba(255,255,255,0.09) 46px,rgba(255,255,255,0.09) 48px)`,
+            backgroundImage: 'repeating-linear-gradient(0deg, #000 0px, #000 1px, transparent 1px, transparent 3px)',
           }}
         />
 
-        <div className="absolute top-2.5 inset-x-2 flex items-center justify-between gap-2 z-10 pointer-events-none">
-          <span className="px-2 py-0.5 rounded-full bg-black/60 text-[10px] font-bold text-slate-200 border border-white/15">
+        {/* Perspective Stone/Wood Arcade Floor */}
+        <div
+          className="absolute inset-x-0 bottom-0 h-16 border-t-2"
+          style={{
+            borderColor: `${arena.accent}cc`,
+            backgroundImage: `linear-gradient(180deg, ${arena.floorTop} 0%, ${arena.floorMid} 45%, ${arena.floorBot} 100%), repeating-linear-gradient(90deg, transparent 0px, transparent 42px, rgba(255,255,255,0.09) 42px, rgba(255,255,255,0.09) 44px)`,
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-7 h-px bg-white/15 pointer-events-none"
+        />
+
+        {/* HUD Pills */}
+        <div className="absolute top-2.5 inset-x-2 flex items-center justify-between gap-2 z-30 pointer-events-none">
+          <span className="px-2 py-0.5 rounded-full bg-black/65 text-[10px] font-bold text-slate-100 border border-white/20">
             {arena.name}
           </span>
-          <span className="inline-block px-3 py-1 rounded-full bg-black/75 border border-[#ef3340]/60 text-[#ff5a66] font-display font-black text-xs uppercase">
+          <span className="inline-block px-3 py-1 rounded-full bg-black/75 border border-[#ffd62e]/70 text-[#ffd62e] font-display font-black text-xs uppercase">
             {banner}
           </span>
           <button
@@ -1029,16 +1518,26 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
               const curIdx = ARENAS.findIndex((a) => a.id === arenaId);
               setArenaId(ARENAS[(curIdx + 1) % ARENAS.length].id);
             }}
-            className="pointer-events-auto px-2 py-0.5 rounded-full bg-black/65 hover:bg-black/85 text-[10px] font-bold text-sky-300 border border-sky-400/40 cursor-pointer"
+            className="pointer-events-auto px-2 py-0.5 rounded-full bg-black/70 hover:bg-black/90 text-[10px] font-bold text-sky-300 border border-sky-400/50 cursor-pointer"
           >
             Cambiar
           </button>
         </div>
 
-        {/* Stylized Retro 16-bit Comic/Arcade KO Finisher Flash (NO gore/blood/dismemberment) */}
+        {/* Ground Dust Puff */}
+        {dustPuff !== null && (
+          <div
+            className="absolute bottom-7 -translate-x-1/2 z-10 pointer-events-none flex gap-1"
+            style={{ left: `${dustPuff}%` }}
+          >
+            <span className="w-5 h-3 rounded-full bg-amber-100/60 blur-[1px] animate-ping" />
+            <span className="w-4 h-2.5 rounded-full bg-white/45 blur-[1px] animate-pulse" />
+          </div>
+        )}
+
+        {/* Finisher Flash */}
         {status === 'finisher' && activeFinisherInfo && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pointer-events-none overflow-hidden bg-slate-950/60">
-            {/* Comic burst star rays */}
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pointer-events-none overflow-hidden bg-slate-950/65">
             {Array.from({ length: 14 }).map((_, idx) => (
               <span
                 key={idx}
@@ -1046,14 +1545,14 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
                 style={{
                   left: `${10 + ((idx * 19) % 80)}%`,
                   top: `${12 + ((idx * 23) % 72)}%`,
-                  color: idx % 2 === 0 ? '#ef3340' : activeFinisherInfo.color,
+                  color: idx % 2 === 0 ? '#ffd62e' : activeFinisherInfo.color,
                   animationDuration: `${0.6 + (idx % 3) * 0.25}s`,
                 }}
               >
                 {idx % 3 === 0 ? '★' : idx % 3 === 1 ? '✦' : '⚡'}
               </span>
             ))}
-            <div className="text-6xl sm:text-7xl drop-shadow-[0_0_30px_#ef3340] animate-bounce">
+            <div className="text-6xl sm:text-7xl drop-shadow-[0_0_30px_#ffd62e] animate-bounce">
               {activeFinisherInfo.emoji}
             </div>
             <p
@@ -1062,7 +1561,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
             >
               FINISH · K.O.!
             </p>
-            <p className="text-sm font-black text-white uppercase tracking-wider mt-1 px-3 py-1 rounded-full bg-black/65 border border-[#ef3340]/60">
+            <p className="text-sm font-black text-white uppercase tracking-wider mt-1 px-3 py-1 rounded-full bg-black/70 border border-[#ffd62e]/60">
               {activeFinisherInfo.label} · {activeFinisherInfo.desc}
             </p>
           </div>
@@ -1071,36 +1570,45 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         {/* Special Beam VFX */}
         {specialBeam && (
           <>
-            <div className="absolute inset-0 bg-gradient-to-r from-red-500/25 via-red-200/30 to-white/35 z-20 pointer-events-none animate-pulse" />
-            <div className="absolute left-[32%] right-[20%] bottom-[38%] h-12 rounded-full bg-gradient-to-r from-[#f97316] via-[#ef3340] to-white shadow-[0_0_45px_#ef3340,0_0_75px_#f97316] z-20 animate-pulse" />
-            <div className="absolute left-[32%] right-[20%] bottom-[42%] h-4 rounded-full bg-white shadow-[0_0_24px_#ffffff] z-30" />
+            <div className="absolute inset-0 bg-gradient-to-r from-amber-500/20 via-amber-200/30 to-white/35 z-20 pointer-events-none animate-pulse" />
+            <div
+              className="absolute bottom-[40%] h-12 rounded-full bg-gradient-to-r from-orange-500 via-[#ffd62e] to-white shadow-[0_0_45px_#ffd62e,0_0_75px_#f97316] z-20 animate-pulse"
+              style={{ left: `${pPos + 6}%`, right: `${100 - cPos + 4}%` }}
+            />
+            <div
+              className="absolute bottom-[44%] h-4 rounded-full bg-white shadow-[0_0_24px_#ffffff] z-30"
+              style={{ left: `${pPos + 6}%`, right: `${100 - cPos + 4}%` }}
+            />
           </>
         )}
 
-        {/* Visible FIRE / ARROW Projectile */}
+        {/* Fireball / Arrow Projectile */}
         {projectile && (
           <div
-            className="absolute bottom-[40%] -translate-x-1/2 z-30 transition-all duration-100 pointer-events-none"
+            className="absolute bottom-[42%] -translate-x-1/2 z-30 transition-all duration-100 pointer-events-none"
             style={{ left: `${projectile.x}%` }}
           >
             {projectile.kind === 'arrow' ? (
               <div className="flex items-center">
-                <span className="w-14 h-1.5 bg-[#fca5a5] shadow-[0_0_10px_#fca5a5]" />
-                <span className="w-0 h-0 border-y-[7px] border-y-transparent border-l-[14px] border-l-white" />
+                <span className="w-14 h-2 bg-amber-200 shadow-[0_0_12px_#ffd62e] rounded-full" />
+                <span className="w-0 h-0 border-y-[8px] border-y-transparent border-l-[15px] border-l-white" />
               </div>
             ) : (
-              <div className="w-14 h-9 rounded-full bg-gradient-to-r from-red-600 via-orange-500 to-red-200 shadow-[0_0_28px_#f97316] flex items-center justify-end pr-1.5">
-                <span className="w-5 h-5 rounded-full bg-white/95" />
+              <div className="w-16 h-10 rounded-full bg-gradient-to-r from-orange-600 via-[#ffd62e] to-white shadow-[0_0_28px_#f97316] flex items-center justify-end pr-1.5 border border-white/60">
+                <span className="w-5 h-5 rounded-full bg-white" />
               </div>
             )}
           </div>
         )}
 
-        {/* Strong Comic Hit Sparks */}
+        {/* Hit Spark Callout */}
         {impactSpark && (
-          <div className="absolute bottom-[48%] -translate-x-1/2 z-30 pointer-events-none" style={{ left: `${impactSpark.x}%` }}>
+          <div
+            className="absolute bottom-[50%] -translate-x-1/2 z-30 pointer-events-none"
+            style={{ left: `${impactSpark.x}%` }}
+          >
             <div
-              className="px-2.5 py-1 rounded-xl text-slate-950 font-black text-xs sm:text-sm -rotate-6 border-2 border-white shadow-[0_0_22px_#ef3340] animate-bounce"
+              className="px-2.5 py-1 rounded-xl text-slate-950 font-black text-xs sm:text-sm -rotate-6 border-2 border-white shadow-[0_0_22px_#ffd62e] animate-bounce"
               style={{ backgroundColor: impactSpark.color }}
             >
               ★ {impactSpark.text}
@@ -1108,24 +1616,33 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           </div>
         )}
 
-        <div className="absolute bottom-5 -translate-x-1/2 transition-all duration-150 z-10" style={{ left: `${pPos}%` }}>
-          <ArticulatedFighter fighter={p1} action={pAction} facing="right" walkTick={walkTick} />
+        {/* Player Fighter */}
+        <div
+          className="absolute bottom-3 -translate-x-1/2 transition-all duration-100 z-10"
+          style={{ left: `${pPos}%` }}
+        >
+          <SnesFighterSprite fighter={p1} action={pAction} facing="right" frame={frame} uid={`p1-${p1.id}`} />
         </div>
 
-        <div className="absolute bottom-5 -translate-x-1/2 transition-all duration-150 z-10" style={{ left: `${cPos}%` }}>
-          <ArticulatedFighter
+        {/* CPU Fighter */}
+        <div
+          className="absolute bottom-3 -translate-x-1/2 transition-all duration-100 z-10"
+          style={{ left: `${cPos}%` }}
+        >
+          <SnesFighterSprite
             fighter={cpu}
             action={cAction}
             facing="left"
-            walkTick={walkTick + 1}
+            frame={frame + 1}
             ko={status === 'finish_ko' || status === 'finisher'}
+            uid={`cpu-${cpu.id}`}
           />
         </div>
 
-        {/* Arcade KO Finisher Selector Overlay */}
+        {/* KO Finisher Selector */}
         {status === 'finish_ko' && (
           <div className="absolute inset-0 bg-black/78 backdrop-blur-xs flex flex-col items-center justify-center gap-2.5 p-3 text-center z-40">
-            <h3 className="font-display text-2xl font-black text-[#ff5a66] animate-pulse tracking-wider">
+            <h3 className="font-display text-2xl font-black text-[#ffd62e] animate-pulse tracking-wider">
               ¡FINISH! ELIGE TU K.O.
             </h3>
             <p className="text-[11px] text-slate-200 font-bold">Efecto final estilo arcade 16-bit:</p>
@@ -1135,7 +1652,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
                   key={fin.id}
                   type="button"
                   onClick={() => triggerFinisher(fin.id)}
-                  className="min-h-[40px] px-2 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-[#ef3340]/70 text-white text-[10px] font-black cursor-pointer flex items-center justify-center gap-1"
+                  className="min-h-[40px] px-2 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-[#ffd62e]/70 text-white text-[10px] font-black cursor-pointer flex items-center justify-center gap-1"
                 >
                   <span>{fin.emoji}</span>
                   <span className="truncate">{fin.label}</span>
@@ -1145,9 +1662,10 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           </div>
         )}
 
+        {/* Start / End Overlay */}
         {(status === 'ready' || status === 'done') && (
           <div className="absolute inset-0 bg-black/62 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-4 text-center z-40">
-            {status === 'done' && <Trophy className="w-10 h-10 text-[#ff5a66]" />}
+            {status === 'done' && <Trophy className="w-10 h-10 text-[#ffd62e]" />}
             <h3 className="font-display text-xl sm:text-2xl font-extrabold">{banner}</h3>
             <p className="text-xs text-slate-200">
               {p1.name} vs {cpu.name} · Arena: {arena.name}
@@ -1155,7 +1673,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
             <button
               type="button"
               onClick={startFight}
-              className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#ef3340] hover:bg-red-600 font-black text-sm inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#ffd62e] hover:bg-amber-400 text-slate-950 font-black text-sm inline-flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               <span>{status === 'done' ? 'Revancha' : '¡Comenzar pelea!'}</span>
@@ -1164,98 +1682,38 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         )}
       </div>
 
-      {/* Special Power Bar */}
+      {/* Power Gauge */}
       <div className="space-y-1">
         <div className="flex justify-between text-[11px] font-bold">
-          <span className="text-[#ff5a66]">
-            Poder (Patada Poder: 20% · FIRE/Flecha: 25% · ESPECIAL: 50% · x{Math.floor(specialCharge / 50)})
+          <span className="text-[#ffd62e]">
+            Energía Especial ({p1.archetype === 'archer' ? 'Flecha' : 'Fuego'}: 25% · Especial: 50%)
           </span>
           <span className="tabular-nums">{specialCharge}%</span>
         </div>
-        <div className="relative h-2.5 rounded-full bg-slate-800 overflow-hidden">
+        <div className="relative h-2.5 rounded-full bg-slate-800 overflow-hidden border border-white/10">
           <div
-            className="h-full bg-gradient-to-r from-orange-500 via-[#ef3340] to-white transition-all duration-150"
+            className="h-full bg-gradient-to-r from-orange-500 via-[#ffd62e] to-white transition-all duration-150"
             style={{ width: `${specialCharge}%` }}
           />
-          <span aria-hidden="true" className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-white/80" />
+          <span aria-hidden="true" className="absolute top-0 bottom-0 left-1/4 w-px bg-white/60" />
+          <span aria-hidden="true" className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-white/90" />
         </div>
       </div>
 
-      {/* Full Move Set Buttons (transparent overlay when fullscreen) */}
-      <div className={fullscreen ? 'fixed inset-x-2 bottom-2 z-50 grid grid-cols-4 sm:grid-cols-7 gap-1.5 pointer-events-auto' : 'grid grid-cols-4 sm:grid-cols-7 gap-1.5'}>
-        <button
-          type="button"
-          disabled={status !== 'playing'}
-          onClick={() => doAction('jump')}
-          className={`min-h-[44px] rounded-xl font-black text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 ${
-            fullscreen ? 'bg-indigo-600/35 hover:bg-indigo-500/60 backdrop-blur-xs border border-white/35 text-white' : 'bg-indigo-600 hover:bg-indigo-500'
-          }`}
-        >
-          <ArrowUp className="w-3.5 h-3.5" /> <span>Saltar</span>
-        </button>
-        <button
-          type="button"
-          disabled={status !== 'playing'}
-          onClick={() => doAction('crouch')}
-          className={`min-h-[44px] rounded-xl font-black text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 ${
-            fullscreen ? 'bg-black/35 hover:bg-black/55 backdrop-blur-xs border border-white/35 text-white' : 'bg-slate-600 hover:bg-slate-500'
-          }`}
-        >
-          <ArrowDown className="w-3.5 h-3.5" /> <span>Agachar</span>
-        </button>
-        <button
-          type="button"
-          disabled={status !== 'playing'}
-          onClick={() => doAction('block')}
-          className={`min-h-[44px] rounded-xl font-black text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 ${
-            fullscreen ? 'bg-sky-950/40 hover:bg-sky-900/60 backdrop-blur-xs border border-sky-300/45 text-white' : 'bg-slate-800 hover:bg-slate-700 border border-sky-400/50'
-          }`}
-        >
-          <Shield className="w-3.5 h-3.5 text-sky-300" /> <span>Defensa</span>
-        </button>
-        <button
-          type="button"
-          disabled={status !== 'playing'}
-          onClick={() => doAction('punch')}
-          className={`min-h-[44px] rounded-xl font-black text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 ${
-            fullscreen ? 'bg-[#16b84e]/40 hover:bg-[#16b84e]/70 backdrop-blur-xs border border-white/40 text-white' : 'bg-[#16b84e] hover:bg-[#13a043]'
-          }`}
-        >
-          <Swords className="w-3.5 h-3.5" /> <span>Puño</span>
-        </button>
-        <button
-          type="button"
-          disabled={status !== 'playing' || specialCharge < 20}
-          onClick={() => doAction('powerkick')}
-          className={`min-h-[44px] rounded-xl font-black text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
-            fullscreen ? 'bg-sky-600/40 hover:bg-sky-500/70 backdrop-blur-xs border border-white/40 text-white' : 'bg-sky-600 hover:bg-sky-500'
-          }`}
-        >
-          <Zap className="w-3.5 h-3.5" /> <span>Pat.Poder</span>
-        </button>
-        <button
-          type="button"
-          disabled={status !== 'playing' || specialCharge < 25}
-          onClick={() => doAction('fire')}
-          className={`min-h-[44px] rounded-xl font-black text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
-            fullscreen ? 'bg-orange-600/45 hover:bg-orange-500/75 backdrop-blur-xs border border-white/40 text-white' : 'bg-gradient-to-r from-red-600 to-orange-500 text-white'
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5" /> <span>{p1.archetype === 'archer' ? 'Flecha' : 'FIRE'}</span>
-        </button>
-        <button
-          type="button"
-          disabled={status !== 'playing' || specialCharge < 50}
-          onClick={() => doAction('special')}
-          className={`col-span-2 sm:col-span-1 min-h-[44px] rounded-xl font-black text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
-            fullscreen
-              ? 'bg-[#ef3340]/45 hover:bg-[#ef3340]/75 backdrop-blur-xs border border-white/50 text-white'
-              : 'bg-gradient-to-r from-[#ef3340] to-red-300 text-slate-950 shadow-[0_0_12px_rgba(239, 51, 64,0.35)]'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5" /> <span>Especial</span>
-        </button>
-      </div>
+      {/* Unified SNES Gamepad Controller */}
+      <RetroGamepad
+        fullscreen={fullscreen}
+        centerLabel={`PODER ${specialCharge}%`}
+        dpadLabels={{
+          up: 'Saltar',
+          down: 'Agachar',
+          left: 'Retroceder',
+          right: 'Avanzar',
+        }}
+        onDirectionHoldStart={handleDpadStart}
+        onDirectionHoldEnd={handleDpadEnd}
+        actions={gamepadActions}
+      />
     </div>
   );
 };

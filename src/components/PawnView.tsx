@@ -134,7 +134,7 @@ export const PawnView: React.FC<PawnViewProps> = ({
           className={`px-3.5 py-2 rounded-xl text-xs font-bold border ${
             isTodayPawnActive
               ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-              : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-800 dark:text-red-200'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
           }`}
         >
           {!pawnServiceEnabled
@@ -194,7 +194,7 @@ export const PawnView: React.FC<PawnViewProps> = ({
           </h2>
 
           {!pawnServiceEnabled && (
-            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-900 dark:text-red-200">
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
               Las nuevas solicitudes de empeño están pausadas por el Gestor Total en este momento.
             </div>
           )}

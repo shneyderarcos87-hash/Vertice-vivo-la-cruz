@@ -84,7 +84,7 @@ const RoutePolylineLayer: React.FC<{
       progressLine = new gmaps.Polyline({
         path: [userPos, dest],
         geodesic: true,
-        strokeColor: '#ef3340',
+        strokeColor: '#ffd62e',
         strokeOpacity: 0.9,
         strokeWeight: 3,
         map,
@@ -190,7 +190,7 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
 
   if (!apiKey) {
     return (
-      <div className="rounded-2xl border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-950/40 p-5 text-xs text-red-900 dark:text-red-200 space-y-2">
+      <div className="rounded-2xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-5 text-xs text-amber-900 dark:text-amber-200 space-y-2">
         <p className="font-bold">Mapa satelital GPS pendiente de clave.</p>
         <p>
           Aún puedes abrir ubicaciones directamente en{' '}
@@ -297,7 +297,7 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
             {destPoint && (
               <AdvancedMarker position={{ lat: destPoint.lat, lng: destPoint.lng }} title={destPoint.label || 'Destino'}>
                 <div className="flex flex-col items-center">
-                  <div className="w-7 h-7 rounded-full bg-[#ef3340] border-2 border-white shadow-lg flex items-center justify-center text-white text-xs font-black">
+                  <div className="w-7 h-7 rounded-full bg-[#ffd62e] border-2 border-white shadow-lg flex items-center justify-center text-slate-950 text-xs font-black">
                     B
                   </div>
                 </div>
@@ -308,7 +308,7 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
             {pickMode && pickTarget === 'store' && pickedCoords && (
               <AdvancedMarker position={pickedCoords} title="Punto seleccionado para el registro">
                 <div className="flex flex-col items-center">
-                  <div className="w-7 h-7 rounded-full bg-[#ef3340] border-2 border-white shadow-lg flex items-center justify-center text-white">
+                  <div className="w-7 h-7 rounded-full bg-[#ffd62e] border-2 border-white shadow-lg flex items-center justify-center text-slate-950">
                     <MapPin className="w-4 h-4" />
                   </div>
                 </div>
@@ -343,7 +343,7 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="w-8 h-8 rounded-xl bg-red-500 border-2 border-white shadow-lg flex items-center justify-center text-slate-950 cursor-pointer">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500 border-2 border-white shadow-lg flex items-center justify-center text-slate-950 cursor-pointer">
                       <Store className="w-4 h-4" />
                     </div>
                   )}
@@ -441,13 +441,13 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
           <span className="w-3 h-3 rounded-full bg-[#16b84e] inline-block" /> Conductor activo (bolita verde)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-red-500 inline-block" /> Tienda registrada
+          <span className="w-3 h-3 rounded-sm bg-amber-500 inline-block" /> Tienda registrada
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-sky-500 inline-block" /> Tu ubicación GPS
         </span>
         {pickMode && (
-          <span className="text-[#ef3340] font-bold">
+          <span className="text-[#ffd62e] font-bold">
             ·{' '}
             {pickTarget === 'origin'
               ? 'Toca el mapa para fijar el Punto de Origen (A)'

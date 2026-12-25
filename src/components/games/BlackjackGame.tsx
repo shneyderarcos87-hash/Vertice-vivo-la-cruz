@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Crown, RotateCcw, Sparkles, Star, Trophy, AlertTriangle } from 'lucide-react';
+import { RetroGamepad } from './RetroGamepad';
 
 interface Card {
   suit: '♠' | '♥' | '♦' | '♣';
@@ -259,7 +260,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
   const renderCard = (card: Card, hidden = false) => {
     if (hidden) {
       return (
-        <div className="w-13 h-20 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-br from-[#7c1d24] via-[#541016] to-[#2c0609] border-2 border-[#f4d37a] shadow-[0_10px_18px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.25)] flex items-center justify-center text-[#ff5a66] font-display font-black text-base tracking-wider transform -rotate-1">
+        <div className="w-13 h-20 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-br from-[#7c1d24] via-[#541016] to-[#2c0609] border-2 border-[#f4d37a] shadow-[0_10px_18px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.25)] flex items-center justify-center text-[#ffd62e] font-display font-black text-base tracking-wider transform -rotate-1">
           VV
         </div>
       );
@@ -287,8 +288,8 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
           aria-hidden="true"
           className="pointer-events-none select-none flex flex-col items-center justify-center absolute inset-x-6 top-[40%] opacity-25"
         >
-          <div className="w-full max-w-md border-t-2 border-dashed border-[#ef3340] rounded-t-full pt-2 text-center">
-            <p className="font-display text-[10px] sm:text-xs font-black tracking-[0.22em] text-[#ff5a66] uppercase">
+          <div className="w-full max-w-md border-t-2 border-dashed border-[#ffd62e] rounded-t-full pt-2 text-center">
+            <p className="font-display text-[10px] sm:text-xs font-black tracking-[0.22em] text-[#ffd62e] uppercase">
               Blackjack paga 3 a 2 · La casa se planta en 17
             </p>
           </div>
@@ -298,21 +299,21 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-lg sm:text-xl font-extrabold flex items-center gap-2 drop-shadow">
-              <Trophy className="w-5 h-5 text-[#ff5a66]" />
+              <Trophy className="w-5 h-5 text-[#ffd62e]" />
               <span>Mesa Blackjack 21 · Casino La Cruz</span>
             </h3>
             <p className="text-xs text-emerald-100/90 mt-0.5">{message}</p>
           </div>
           <div className="flex items-center gap-2">
             {phase === 'play' && (
-              <div className="rounded-2xl bg-black/40 border border-[#ef3340]/45 px-3 py-1.5 text-right shadow-md">
-                <p className="text-[10px] uppercase text-red-200 font-bold">En mesa</p>
+              <div className="rounded-2xl bg-black/40 border border-[#ffd62e]/45 px-3 py-1.5 text-right shadow-md">
+                <p className="text-[10px] uppercase text-amber-200 font-bold">En mesa</p>
                 <p className="font-display text-base sm:text-lg font-extrabold text-white tabular-nums">{totalStaked}</p>
               </div>
             )}
             <div className="rounded-2xl bg-black/40 border border-[#d4af37]/60 px-3.5 py-1.5 text-right shadow-md">
               <p className="text-[10px] uppercase text-emerald-200 font-bold">Tus fichas</p>
-              <p className="font-display text-lg sm:text-xl font-extrabold text-[#ff5a66] tabular-nums">{chips}</p>
+              <p className="font-display text-lg sm:text-xl font-extrabold text-[#ffd62e] tabular-nums">{chips}</p>
             </div>
           </div>
         </div>
@@ -323,9 +324,9 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
             <div
               className={`relative max-w-sm w-full rounded-3xl p-6 text-center border-2 shadow-[0_20px_50px_rgba(0,0,0,0.7)] space-y-3 overflow-hidden ${
                 outcome === 'win'
-                  ? 'bg-gradient-to-b from-emerald-600 via-emerald-800 to-slate-950 border-[#ef3340]'
+                  ? 'bg-gradient-to-b from-emerald-600 via-emerald-800 to-slate-950 border-[#ffd62e]'
                   : outcome === 'loss'
-                    ? 'bg-gradient-to-b from-red-700 via-red-900 to-slate-950 border-red-400'
+                    ? 'bg-gradient-to-b from-amber-700 via-amber-900 to-slate-950 border-amber-400'
                     : 'bg-gradient-to-b from-slate-700 to-slate-950 border-slate-300'
               }`}
             >
@@ -334,7 +335,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                   {Array.from({ length: 14 }).map((_, i) => (
                     <Star
                       key={i}
-                      className="w-4 h-4 text-[#ff5a66] fill-[#ef3340] absolute animate-ping"
+                      className="w-4 h-4 text-[#ffd62e] fill-[#ffd62e] absolute animate-ping"
                       style={{
                         left: `${8 + ((i * 19) % 84)}%`,
                         top: `${6 + ((i * 23) % 72)}%`,
@@ -347,9 +348,9 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
 
               <div className="relative z-10 flex flex-col items-center gap-1.5">
                 {outcome === 'win' ? (
-                  <Sparkles className="w-12 h-12 text-[#ff5a66] animate-bounce drop-shadow" />
+                  <Sparkles className="w-12 h-12 text-[#ffd62e] animate-bounce drop-shadow" />
                 ) : outcome === 'loss' ? (
-                  <AlertTriangle className="w-12 h-12 text-red-300 animate-pulse" />
+                  <AlertTriangle className="w-12 h-12 text-amber-300 animate-pulse" />
                 ) : (
                   <Trophy className="w-11 h-11 text-slate-200" />
                 )}
@@ -358,7 +359,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                   {outcome === 'win' ? '¡GANASTE!' : outcome === 'loss' ? 'PERDISTE' : 'EMPATE'}
                 </p>
 
-                <p className="text-base sm:text-lg font-extrabold text-[#ff5a66] tabular-nums">
+                <p className="text-base sm:text-lg font-extrabold text-[#ffd62e] tabular-nums">
                   {outcomeDelta > 0
                     ? `+${outcomeDelta} fichas ganadas`
                     : outcomeDelta < 0
@@ -377,7 +378,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                   <button
                     type="button"
                     onClick={dealNewHand}
-                    className="min-h-[40px] px-5 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white text-xs font-black cursor-pointer shadow"
+                    className="min-h-[40px] px-5 rounded-xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 text-xs font-black cursor-pointer shadow"
                   >
                     Nueva mano
                   </button>
@@ -390,8 +391,8 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
         {/* Broke Modal: ¿Volver a empezar? (Sí / No) */}
         {showBrokeModal && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/78 backdrop-blur-sm p-4">
-            <div className="max-w-sm w-full rounded-3xl bg-gradient-to-b from-slate-900 to-black border-2 border-[#ef3340] p-6 text-center space-y-4 shadow-2xl">
-              <AlertTriangle className="w-12 h-12 text-[#ef3340] mx-auto animate-pulse" />
+            <div className="max-w-sm w-full rounded-3xl bg-gradient-to-b from-slate-900 to-black border-2 border-[#ffd62e] p-6 text-center space-y-4 shadow-2xl">
+              <AlertTriangle className="w-12 h-12 text-[#ffd62e] mx-auto animate-pulse" />
               <div className="space-y-1">
                 <h4 className="font-display text-2xl font-black text-white uppercase">
                   ¡Perdiste todas las fichas!
@@ -437,14 +438,14 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
         <div className="relative z-10 rounded-2xl bg-black/25 border border-white/15 px-4 py-3 space-y-2 shadow-[inset_0_2px_10px_rgba(0,0,0,0.4)]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-full bg-red-500/25 border border-[#ef3340]/70 flex items-center justify-center shrink-0">
-                <Crown className="w-3.5 h-3.5 text-[#ff5a66]" />
+              <div className="w-6 h-6 rounded-full bg-amber-500/25 border border-[#ffd62e]/70 flex items-center justify-center shrink-0">
+                <Crown className="w-3.5 h-3.5 text-[#ffd62e]" />
               </div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-200">
                 Crupier / Casa ({phase === 'play' ? '?' : handTotal(dealerHand)})
               </p>
             </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-red-200/80">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200/80">
               Banca
             </span>
           </div>
@@ -476,7 +477,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
 
         {/* Pair Split Prompt */}
         {isInitialPair && (
-          <div className="relative z-10 rounded-2xl bg-[#ef3340]/20 border-2 border-[#ef3340] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-red-100 shadow-md">
+          <div className="relative z-10 rounded-2xl bg-[#ffd62e]/20 border-2 border-[#ffd62e] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-100 shadow-md">
             <span>
               ¡Par de {hands[0][0].rank} y {hands[0][1].rank}! Separa tus cartas para jugar dos manos independientes.
             </span>
@@ -484,12 +485,12 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
               <button
                 type="button"
                 onClick={handleSplitPair}
-                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white font-black cursor-pointer shadow"
+                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 font-black cursor-pointer shadow"
               >
                 Separar par en 2 manos
               </button>
             ) : (
-              <span className="text-red-300">No alcanzan fichas para separar</span>
+              <span className="text-amber-300">No alcanzan fichas para separar</span>
             )}
           </div>
         )}
@@ -501,20 +502,20 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
           }`}
         >
           {hands.length === 0 ? (
-            <div className="rounded-2xl bg-black/20 border-2 border-dashed border-[#ef3340]/40 p-4 flex flex-col items-center justify-center min-h-[120px] gap-1.5">
+            <div className="rounded-2xl bg-black/20 border-2 border-dashed border-[#ffd62e]/40 p-4 flex flex-col items-center justify-center min-h-[120px] gap-1.5">
               {playerAvatar ? (
                 <img
                   src={playerAvatar}
                   alt={playerName}
                   referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-full object-cover ring-2 ring-[#ef3340]"
+                  className="w-7 h-7 rounded-full object-cover ring-2 ring-[#ffd62e]"
                 />
               ) : (
                 <div className="w-7 h-7 rounded-full bg-[#16b84e] text-white text-xs font-black flex items-center justify-center ring-2 ring-white/40">
                   {playerName.slice(0, 1).toUpperCase()}
                 </div>
               )}
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[#ff5a66]">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#ffd62e]">
                 {playerName} · Tu puesto en la mesa
               </p>
               <p className="text-[11px] text-emerald-100/75">
@@ -533,11 +534,11 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                   onClick={() => isOpen && setActiveHandIdx(hIdx)}
                   className={`space-y-3 rounded-2xl p-3.5 border-2 transition-all backdrop-blur-xs shadow-lg ${
                     isOpen && hIdx === activeHandIdx
-                      ? 'bg-emerald-950/55 border-[#ef3340] shadow-[0_0_20px_rgba(239, 51, 64,0.28)]'
+                      ? 'bg-emerald-950/55 border-[#ffd62e] shadow-[0_0_20px_rgba(239, 51, 64,0.28)]'
                       : singleOutcome === 'win'
-                        ? 'bg-emerald-700/35 border-[#ef3340]'
+                        ? 'bg-emerald-700/35 border-[#ffd62e]'
                         : singleOutcome === 'loss'
-                          ? 'bg-red-900/35 border-red-400/80'
+                          ? 'bg-amber-900/35 border-amber-400/80'
                           : 'bg-black/25 border-white/20'
                   }`}
                 >
@@ -548,23 +549,23 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                           src={playerAvatar}
                           alt={playerName}
                           referrerPolicy="no-referrer"
-                          className="w-5 h-5 rounded-full object-cover ring-1 ring-[#ef3340] shrink-0"
+                          className="w-5 h-5 rounded-full object-cover ring-1 ring-[#ffd62e] shrink-0"
                         />
                       ) : (
                         <div className="w-5 h-5 rounded-full bg-[#16b84e] text-white text-[9px] font-black flex items-center justify-center shrink-0">
                           {playerName.slice(0, 1).toUpperCase()}
                         </div>
                       )}
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#ff5a66]">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#ffd62e]">
                         {hands.length > 1 ? `Mano ${hIdx + 1}` : playerName} ({total})
                       </span>
                       {status === 'bust' && (
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-red-600 text-white uppercase">
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-600 text-white uppercase">
                           Pasaste
                         </span>
                       )}
                       {status === 'stand' && phase === 'play' && (
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-red-400/90 text-white uppercase">
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-400/90 text-slate-950 uppercase">
                           Plantada
                         </span>
                       )}
@@ -572,9 +573,9 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                         <span
                           className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
                             singleOutcome === 'win'
-                              ? 'bg-[#ef3340] text-white'
+                              ? 'bg-[#ffd62e] text-slate-950'
                               : singleOutcome === 'loss'
-                                ? 'bg-red-600 text-white'
+                                ? 'bg-amber-600 text-white'
                                 : 'bg-slate-200 text-slate-900'
                           }`}
                         >
@@ -601,10 +602,10 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                       aria-label={`Total de ${hands.length > 1 ? `Mano ${hIdx + 1}` : playerName}`}
                       className={`shrink-0 min-w-[68px] sm:min-w-[82px] h-[68px] sm:h-[82px] rounded-2xl border-2 flex flex-col items-center justify-center shadow-lg ${
                         total > 21
-                          ? 'bg-red-900/80 border-red-400 text-red-100'
+                          ? 'bg-amber-900/80 border-amber-400 text-amber-100'
                           : total === 21
-                            ? 'bg-red-500/30 border-[#ef3340] text-[#ff5a66]'
-                            : 'bg-black/55 border-[#ef3340]/85 text-[#ff5a66]'
+                            ? 'bg-amber-500/30 border-[#ffd62e] text-[#ffd62e]'
+                            : 'bg-black/55 border-[#ffd62e]/85 text-[#ffd62e]'
                       }`}
                     >
                       <span className="text-[9px] uppercase font-bold tracking-wider text-white/85">
@@ -634,7 +635,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                           e.stopPropagation();
                           handleStand(hIdx);
                         }}
-                        className="flex-1 min-w-[100px] min-h-[42px] px-3 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white font-extrabold text-xs cursor-pointer shadow"
+                        className="flex-1 min-w-[100px] min-h-[42px] px-3 rounded-xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 font-extrabold text-xs cursor-pointer shadow"
                       >
                         Plantarme
                       </button>
@@ -645,7 +646,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                             e.stopPropagation();
                             handleDoubleDown(hIdx);
                           }}
-                          className="flex-1 min-w-[100px] min-h-[42px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs cursor-pointer shadow"
+                          className="flex-1 min-w-[100px] min-h-[42px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-extrabold text-xs cursor-pointer shadow"
                         >
                           Doblar x2
                         </button>
@@ -668,14 +669,14 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                 onClick={() => setBet(v)}
                 className={`min-h-[44px] min-w-[66px] px-3.5 rounded-full border-2 border-dashed font-extrabold text-xs cursor-pointer tabular-nums shadow-[0_6px_12px_rgba(0,0,0,0.45)] transition-transform active:scale-95 ${
                   bet === v
-                    ? 'bg-[#ef3340] border-white text-white scale-105'
+                    ? 'bg-[#ffd62e] border-white text-slate-950 scale-105'
                     : v === 25
                       ? 'bg-emerald-700 border-white/60 text-white hover:bg-emerald-600'
                       : v === 50
-                        ? 'bg-red-700 border-white/60 text-white hover:bg-red-600'
+                        ? 'bg-amber-700 border-white/60 text-white hover:bg-amber-600'
                         : v === 100
-                          ? 'bg-slate-900 border-[#ef3340]/80 text-[#ff5a66] hover:bg-slate-800'
-                          : 'bg-red-700 border-white/60 text-white hover:bg-red-600'
+                          ? 'bg-slate-900 border-[#ffd62e]/80 text-[#ffd62e] hover:bg-slate-800'
+                          : 'bg-amber-700 border-white/60 text-white hover:bg-amber-600'
                 }`}
               >
                 {v}
@@ -692,7 +693,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                   setPhase('bet');
                   setMessage('¡Recargaste 500 fichas! Suerte en la mesa.');
                 }}
-                className="min-h-[46px] px-5 py-2 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white font-black text-sm inline-flex items-center gap-1.5 cursor-pointer ml-auto shadow-lg"
+                className="min-h-[46px] px-5 py-2 rounded-xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 font-black text-sm inline-flex items-center gap-1.5 cursor-pointer ml-auto shadow-lg"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Recargar 500 fichas</span>
@@ -710,6 +711,70 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
           </div>
         )}
       </div>
+
+      {/* Unified Retro Gamepad Controller */}
+      <RetroGamepad
+        centerLabel={`${chips} FICHAS · AP. ${bet}`}
+        dpadLabels={{ up: 'Mano arriba', down: 'Mano abajo', left: 'Bajar apuesta', right: 'Subir apuesta' }}
+        onDirectionPress={(dir) => {
+          const bets = [25, 50, 100, 200];
+          const idx = Math.max(0, bets.indexOf(bet));
+          if (dir === 'left') setBet(bets[Math.max(0, idx - 1)]);
+          if (dir === 'right') setBet(bets[Math.min(bets.length - 1, idx + 1)]);
+          if (dir === 'up' && hands.length > 1) setActiveHandIdx((i) => Math.max(0, i - 1));
+          if (dir === 'down' && hands.length > 1) setActiveHandIdx((i) => Math.min(hands.length - 1, i + 1));
+        }}
+        actions={[
+          {
+            id: 'hit',
+            label: 'Pedir',
+            disabled: phase !== 'play' || handStatuses[activeHandIdx] !== 'play',
+            colorClass: 'bg-[#16b84e] hover:bg-[#1ed45b] border-emerald-200 text-white',
+            onPress: () => handleHit(activeHandIdx),
+          },
+          {
+            id: 'stand',
+            label: 'Plantar',
+            disabled: phase !== 'play' || handStatuses[activeHandIdx] !== 'play',
+            colorClass: 'bg-sky-600 hover:bg-sky-500 border-sky-200 text-white',
+            onPress: () => handleStand(activeHandIdx),
+          },
+          {
+            id: 'double',
+            label: 'Doblar',
+            disabled: phase !== 'play' || !canDoubleHand(activeHandIdx),
+            colorClass: 'bg-amber-600 hover:bg-amber-500 border-amber-200 text-slate-950',
+            onPress: () => handleDoubleDown(activeHandIdx),
+          },
+          {
+            id: 'bet_up',
+            label: `Apuesta`,
+            sublabel: `${bet}`,
+            onPress: () => {
+              const bets = [25, 50, 100, 200];
+              setBet(bets[(bets.indexOf(bet) + 1) % bets.length]);
+            },
+          },
+          {
+            id: 'deal',
+            label: chips <= 0 ? 'Recarga' : 'Repartir',
+            icon: <RotateCcw className="w-4 h-4" />,
+            disabled: phase === 'play',
+            colorClass: 'bg-[#ffd62e] hover:bg-amber-400 border-white text-slate-950',
+            onPress: () => {
+              if (chips <= 0) {
+                setChips(500);
+                setDeclinedRestart(false);
+                setShowBrokeModal(false);
+                setPhase('bet');
+                setMessage('¡Recargaste 500 fichas! Suerte en la mesa.');
+              } else {
+                dealNewHand();
+              }
+            },
+          },
+        ]}
+      />
     </div>
   );
 };

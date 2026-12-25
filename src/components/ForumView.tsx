@@ -494,7 +494,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                     setShowExitConfirm(false);
                     onBack?.();
                   }}
-                  className="flex-1 min-h-[42px] rounded-xl bg-[#ef3340] text-white font-bold text-xs cursor-pointer"
+                  className="flex-1 min-h-[42px] rounded-xl bg-[#ffd62e] text-slate-950 font-bold text-xs cursor-pointer"
                 >
                   Sí, salir
                 </button>
@@ -527,8 +527,8 @@ export const ForumView: React.FC<ForumViewProps> = ({
               <h1 className="font-display font-extrabold text-sm sm:text-base truncate">
                 Foro Chat · La Cruz en Vivo
               </h1>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#ff5a66] shrink-0">
-                <Wifi className={`w-3 h-3 ${connected ? 'text-[#16b84e]' : 'text-red-300'}`} />
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#ffd62e] shrink-0">
+                <Wifi className={`w-3 h-3 ${connected ? 'text-[#16b84e]' : 'text-amber-300'}`} />
                 <span>{connected ? 'En línea' : 'Conectando...'}</span>
               </span>
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/15 text-[10px] font-extrabold text-white tabular-nums shrink-0">
@@ -548,7 +548,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
           title={showOnlineList ? 'Ocultar lista de personas en sala' : 'Mostrar lista de personas en sala'}
           className="min-h-[36px] px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border border-white/20"
         >
-          <Users className="w-4 h-4 text-[#ff5a66]" />
+          <Users className="w-4 h-4 text-[#ffd62e]" />
           <span className="hidden sm:inline">{showOnlineList ? 'Ocultar sala' : 'Ver sala'}</span>
           <span className="tabular-nums">({Math.max(1, onlineUsers.length)})</span>
         </button>
@@ -771,7 +771,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
       {/* Bottom Sticky Composer Bar */}
       <div className="relative border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f27] p-2.5 sm:p-3 pb-safe shrink-0 space-y-2">
         {chatNotice && (
-          <p className="text-xs text-red-600 dark:text-red-400 px-1">{chatNotice}</p>
+          <p className="text-xs text-amber-600 dark:text-amber-400 px-1">{chatNotice}</p>
         )}
 
         {(attachedImage || attachedVideo || attachedAudio) && (
@@ -882,7 +882,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
             title={isRecording ? 'Detener audio' : 'Nota de voz'}
             className={`min-h-[42px] px-2.5 rounded-xl border flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
               isRecording
-                ? 'border-red-500 bg-red-500 text-white animate-pulse'
+                ? 'border-amber-500 bg-amber-500 text-slate-950 animate-pulse'
                 : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
             }`}
           >
@@ -959,7 +959,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
             )}
 
             {reportStatus && (
-              <div className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-700 px-3 py-2 text-[11px] font-semibold text-red-800 dark:text-red-200 flex items-center justify-center gap-1.5">
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>{reportStatus}</span>
               </div>
@@ -998,7 +998,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleReportUser(selectedUser)}
-                  className="w-full min-h-[42px] rounded-xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800 text-[#ef3340] dark:text-red-300 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[42px] rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 text-[#ffd62e] dark:text-amber-300 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Flag className="w-4 h-4" />
                   <span>Reportar</span>
@@ -1045,7 +1045,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                   setShowExitConfirm(false);
                   onBack?.();
                 }}
-                className="flex-1 min-h-[44px] rounded-xl bg-[#ef3340] hover:bg-red-600 text-white font-bold text-xs sm:text-sm cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl bg-[#ffd62e] hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer"
               >
                 Sí, salir
               </button>

@@ -28,9 +28,9 @@ export const DRIVER_STATUS_META: Record<
   },
   descansando: {
     label: 'Descansando',
-    dotClass: 'bg-red-400',
+    dotClass: 'bg-amber-400',
     badgeClass:
-      'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800',
+      'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
     priority: 2,
   },
   en_viaje: {
@@ -454,7 +454,7 @@ export const DeliveryPickerModal: React.FC<DeliveryPickerModalProps> = ({
               </div>
 
               {errorMsg && (
-                <p className="text-xs font-semibold text-red-600 dark:text-red-400">{errorMsg}</p>
+                <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{errorMsg}</p>
               )}
 
               <div className="flex flex-wrap items-center justify-end gap-2 pt-1">

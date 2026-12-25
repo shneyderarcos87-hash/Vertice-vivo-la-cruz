@@ -290,8 +290,8 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
               aria-label="Guardar en favoritos"
               className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
                 isFavorite
-                  ? 'bg-red-50 border-red-200 text-[#ef3340] dark:bg-red-950/40 dark:border-red-800'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-[#ef3340]'
+                  ? 'bg-amber-50 border-amber-200 text-[#ffd62e] dark:bg-amber-950/40 dark:border-amber-800'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-[#ffd62e]'
               }`}
             >
               <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
@@ -374,7 +374,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
               </div>
               {post.category !== 'eventos' && (
                 isGuest ? (
-                  <p className="text-xs font-bold text-red-700 dark:text-[#ff5a66]">
+                  <p className="text-xs font-bold text-amber-700 dark:text-[#ffd62e]">
                     Inicia sesión para ver valor
                   </p>
                 ) : (
@@ -430,8 +430,8 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                       }
                       className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
                         isSellerFavorite
-                          ? 'bg-red-50 border-red-200 text-[#ef3340] dark:bg-red-950/40 dark:border-red-800'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#ef3340]'
+                          ? 'bg-amber-50 border-amber-200 text-[#ffd62e] dark:bg-amber-950/40 dark:border-amber-800'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#ffd62e]'
                       }`}
                     >
                       <Heart className={`w-3 h-3 ${isSellerFavorite ? 'fill-current' : ''}`} />
@@ -630,7 +630,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                 </button>
               </form>
               {directError && (
-                <p className="text-xs text-red-600 dark:text-red-400">{directError}</p>
+                <p className="text-xs text-amber-600 dark:text-amber-400">{directError}</p>
               )}
             </div>
           )}
@@ -664,8 +664,8 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
           {/* Direct Contact — strictly masked in guest mode and HIDDEN on Fotos y lugares */}
           {post.contact && post.category !== 'lugares' && (
             isGuest ? (
-              <div className="rounded-2xl bg-red-50/80 dark:bg-red-950/30 border border-red-200 dark:border-red-800/60 p-4 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs sm:text-sm text-red-900 dark:text-red-200">
+              <div className="rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs sm:text-sm text-amber-900 dark:text-amber-200">
                   Modo invitado: los teléfonos, enlaces de WhatsApp, medios de pago y precios son solo para usuarios registrados.
                 </p>
                 <button
@@ -878,12 +878,12 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                               key={n}
                               className={`w-3.5 h-3.5 ${
                                 n <= parsed.stars!
-                                  ? 'fill-[#ef3340] text-[#ff5a66]'
+                                  ? 'fill-[#ffd62e] text-[#ffd62e]'
                                   : 'text-slate-300 dark:text-slate-700'
                               }`}
                             />
                           ))}
-                          <span className="text-[11px] font-bold text-red-600 dark:text-[#ff5a66] ml-1 tabular-nums">
+                          <span className="text-[11px] font-bold text-amber-600 dark:text-[#ffd62e] ml-1 tabular-nums">
                             {parsed.stars}/5
                           </span>
                         </div>

@@ -4,7 +4,7 @@ export const ASSETS = {
   PUEBLO_BG: '/assets/aistudio/pueblo.png_7044268c.jpg',
   IGLESIA_HERO: '/assets/aistudio/iglesia.png_a9fdf3d9.png',
   BRAND_POSTER: '/assets/aistudio/me_la_diste_tu_2_34d2f8b9.png',
-  APP_LOGO: '/assets/aistudio/vertice_vivo_logo_red.png',
+  APP_LOGO: '/assets/aistudio/50b6e00c-d4c1-42bd-90f2-7180be46c968__1_.png_23382e91.webp',
 } as const;
 
 export const LA_CRUZ_ZONES = [
@@ -73,8 +73,8 @@ export function getStationEmblemSpec(station: RadioStationItem): StationEmblemSp
   if (hay.includes('la-mia') || hay.includes('la mía') || hay.includes('la mia') || hay.includes('106.1')) {
     return {
       kind: 'mic',
-      bgClass: 'from-rose-600 via-red-500 to-red-700',
-      accentHex: '#fecaca',
+      bgClass: 'from-amber-500 via-yellow-500 to-amber-600',
+      accentHex: '#fef08a',
       shortLabel: 'LM',
     };
   }
@@ -82,7 +82,7 @@ export function getStationEmblemSpec(station: RadioStationItem): StationEmblemSp
     return {
       kind: 'waves',
       bgClass: 'from-emerald-700 via-[#16b84e] to-teal-400',
-      accentHex: '#ff5a66',
+      accentHex: '#ffd62e',
       shortLabel: 'VF',
     };
   }
@@ -95,8 +95,8 @@ export function getStationEmblemSpec(station: RadioStationItem): StationEmblemSp
     };
   }
   const palette: StationEmblemSpec[] = [
-    { kind: 'disc', bgClass: 'from-violet-700 via-purple-600 to-fuchsia-500', accentHex: '#fecaca', shortLabel: 'FM' },
-    { kind: 'antenna', bgClass: 'from-red-600 via-rose-500 to-red-700', accentHex: '#fee2e2', shortLabel: 'ON' },
+    { kind: 'disc', bgClass: 'from-violet-700 via-purple-600 to-fuchsia-500', accentHex: '#fef08a', shortLabel: 'FM' },
+    { kind: 'antenna', bgClass: 'from-amber-600 via-yellow-500 to-amber-700', accentHex: '#fef9c3', shortLabel: 'ON' },
     { kind: 'spark', bgClass: 'from-cyan-700 via-teal-600 to-emerald-500', accentHex: '#e0f2fe', shortLabel: 'RD' },
   ];
   let hash = 0;

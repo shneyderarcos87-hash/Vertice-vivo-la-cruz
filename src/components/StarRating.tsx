@@ -26,10 +26,10 @@ export const StarRatingDisplay: React.FC<StarRatingDisplayProps> = ({
 
   return (
     <span
-      className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-[#ff5a66] tabular-nums"
+      className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-[#ffd62e] tabular-nums"
       title={`${rounded} de 5 estrellas (${count} valoraciones)`}
     >
-      <Star className={`${iconCls} fill-[#ef3340] text-[#ff5a66]`} />
+      <Star className={`${iconCls} fill-[#ffd62e] text-[#ffd62e]`} />
       <span>{rounded.toFixed(1)}</span>
       <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
         ({count})
@@ -62,12 +62,12 @@ export const StarRatingPicker: React.FC<StarRatingPickerProps> = ({
               onClick={() => onChange(star)}
               aria-label={`${star} estrella${star === 1 ? '' : 's'}`}
               aria-checked={value === star}
-              className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+              className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
             >
               <Star
                 className={`w-5 h-5 transition-colors ${
                   active
-                    ? 'fill-[#ef3340] text-[#ff5a66]'
+                    ? 'fill-[#ffd62e] text-[#ffd62e]'
                     : 'text-slate-300 dark:text-slate-600'
                 }`}
               />
@@ -76,7 +76,7 @@ export const StarRatingPicker: React.FC<StarRatingPickerProps> = ({
         })}
       </div>
       {value > 0 && (
-        <span className="text-xs font-bold text-red-600 dark:text-[#ff5a66] tabular-nums">
+        <span className="text-xs font-bold text-amber-600 dark:text-[#ffd62e] tabular-nums">
           {value}/5
         </span>
       )}

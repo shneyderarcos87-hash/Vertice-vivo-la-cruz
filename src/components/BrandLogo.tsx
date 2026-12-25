@@ -11,7 +11,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md' }) => {
     size === 'lg'
       ? 'w-72 h-72 sm:w-80 sm:h-80'
       : size === 'sm'
-        ? 'w-11 h-11 sm:w-14 sm:h-14'
+        ? 'w-12 h-12 sm:w-16 sm:h-16'
         : 'w-28 h-28 sm:w-36 sm:h-36';
 
   return (

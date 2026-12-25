@@ -466,7 +466,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     <button
                       type="button"
                       onClick={handleBulkTrash}
-                      className="px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 font-bold inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 font-bold inline-flex items-center gap-1 cursor-pointer"
                     >
                       {folder === 'papelera' ? (
                         <>
@@ -516,7 +516,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                           onClick={() => toggleStar(t.threadKey)}
                           aria-label={isStarred ? 'Quitar destacado' : 'Destacar mensaje'}
                           className={`p-1 cursor-pointer shrink-0 ${
-                            isStarred ? 'text-red-500' : 'text-slate-300 hover:text-red-400'
+                            isStarred ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
                           }`}
                         >
                           <Star className={`w-4 h-4 ${isStarred ? 'fill-current' : ''}`} />
@@ -604,7 +604,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     onClick={() => toggleStar(activeThread.threadKey)}
                     className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${
                       starredKeys.includes(activeThread.threadKey)
-                        ? 'text-red-500 bg-red-50 dark:bg-red-950/40'
+                        ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/40'
                         : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -624,7 +624,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       setSelectedKey(null);
                     }}
                     title="Mover a papelera"
-                    className="w-9 h-9 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-full text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -675,7 +675,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               </div>
 
               {errorMsg && (
-                <p className="px-4 py-2 text-xs text-red-600 dark:text-red-400">{errorMsg}</p>
+                <p className="px-4 py-2 text-xs text-amber-600 dark:text-amber-400">{errorMsg}</p>
               )}
 
               <form

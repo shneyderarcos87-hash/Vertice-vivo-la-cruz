@@ -92,7 +92,7 @@ export const SixPhotoUploader: React.FC<SixPhotoUploaderProps> = ({
       </div>
 
       {errorMsg && (
-        <p className="text-xs text-red-600 dark:text-red-400">{errorMsg}</p>
+        <p className="text-xs text-amber-600 dark:text-amber-400">{errorMsg}</p>
       )}
 
       <div
@@ -123,7 +123,7 @@ export const SixPhotoUploader: React.FC<SixPhotoUploaderProps> = ({
                     type="button"
                     onClick={() => handleClearSlot(idx)}
                     aria-label={`Quitar foto ${angle}`}
-                    className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                    className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/70 hover:bg-amber-600 text-white flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

@@ -192,7 +192,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onClick={onToggleDark}
             className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
-            {darkMode ? <Sun className="w-4 h-4 text-[#ff5a66]" /> : <Moon className="w-4 h-4" />}
+            {darkMode ? <Sun className="w-4 h-4 text-[#ffd62e]" /> : <Moon className="w-4 h-4" />}
             <span>{darkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
           </button>
         </div>
@@ -401,7 +401,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <Mail className="w-4 h-4" />
               <span>Bandeja</span>
               {unreadMessagesCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#ef3340] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#ffd62e] text-slate-950 text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {unreadMessagesCount}
                 </span>
               )}
@@ -432,13 +432,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onClick={onToggleDark}
             className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
-            {darkMode ? <Sun className="w-4 h-4 text-[#ff5a66]" /> : <Moon className="w-4 h-4" />}
+            {darkMode ? <Sun className="w-4 h-4 text-[#ffd62e]" /> : <Moon className="w-4 h-4" />}
             <span>{darkMode ? 'Claro' : 'Oscuro'}</span>
           </button>
           <button
             type="button"
             onClick={onLogout}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-amber-200 dark:border-amber-900/60 text-amber-700 dark:text-amber-400 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span>Salir</span>
@@ -787,7 +787,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             {!waLinkInfo.url ? (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="text-xs text-amber-700 dark:text-amber-300">
                 Escribe arriba tu número de Celular / WhatsApp y guarda tus datos para generar tu enlace automático.
               </p>
             ) : (
@@ -976,7 +976,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         </>
                       ) : (
                         <>
-                          <PauseCircle className="w-4 h-4 text-red-500" />
+                          <PauseCircle className="w-4 h-4 text-amber-500" />
                           <span>Pausar</span>
                         </>
                       )}
@@ -985,7 +985,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       type="button"
                       onClick={() => handleDeletePost(p.id)}
                       aria-label="Eliminar anuncio"
-                      className="min-h-[40px] min-w-[40px] rounded-xl border border-red-200 dark:border-red-900/60 text-red-600 flex items-center justify-center cursor-pointer shrink-0"
+                      className="min-h-[40px] min-w-[40px] rounded-xl border border-amber-200 dark:border-amber-900/60 text-amber-600 flex items-center justify-center cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1058,7 +1058,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         type="button"
                         onClick={() => onToggleFavoriteSeller(seller)}
                         aria-label="Quitar perfil de favoritos"
-                        className="min-h-[40px] min-w-[40px] rounded-xl text-[#ef3340] flex items-center justify-center cursor-pointer"
+                        className="min-h-[40px] min-w-[40px] rounded-xl text-[#ffd62e] flex items-center justify-center cursor-pointer"
                       >
                         <Heart className="w-4 h-4 fill-current" />
                       </button>
@@ -1099,7 +1099,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       type="button"
                       onClick={() => onToggleFavorite(p.id)}
                       aria-label="Quitar de favoritos"
-                      className="min-h-[40px] min-w-[40px] rounded-xl text-[#ef3340] flex items-center justify-center cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] rounded-xl text-[#ffd62e] flex items-center justify-center cursor-pointer"
                     >
                       <Heart className="w-4 h-4 fill-current" />
                     </button>

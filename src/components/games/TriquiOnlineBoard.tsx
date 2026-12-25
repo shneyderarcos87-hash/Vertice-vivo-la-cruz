@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { Grid3X3, RotateCcw, Trophy } from 'lucide-react';
 import { arcadeSfx } from '../../lib/arcadeAudio';
+import { RetroGamepad } from './RetroGamepad';
 
 type CellValue = 'X' | 'O' | null;
 
@@ -70,6 +71,7 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
   muted,
   onMatchFinished,
 }) => {
+  const [cursorIdx, setCursorIdx] = useState<number>(4);
   const [board, setBoard] = useState<CellValue[]>(Array(9).fill(null));
   const [turn, setTurn] = useState<'X' | 'O'>('X');
   const [winState, setWinState] = useState<{ winner: 'X' | 'O' | 'draw' | null; line: number[] }>({
@@ -229,14 +231,14 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
             </p>
             <p className="text-[10px] text-slate-400">tablas</p>
           </div>
-          <div className="rounded-2xl bg-red-950/70 border border-red-500/70 p-2.5">
-            <p className="text-[10px] uppercase font-bold text-red-200 truncate">
+          <div className="rounded-2xl bg-amber-950/70 border border-amber-500/70 p-2.5">
+            <p className="text-[10px] uppercase font-bold text-amber-200 truncate">
               O · {player2Name}
             </p>
-            <p className="font-display text-2xl sm:text-3xl font-black text-[#ff5a66] tabular-nums leading-tight">
+            <p className="font-display text-2xl sm:text-3xl font-black text-[#ffd62e] tabular-nums leading-tight">
               {scoreO}
             </p>
-            <p className="text-[10px] text-red-200/80">victorias</p>
+            <p className="text-[10px] text-amber-200/80">victorias</p>
           </div>
         </div>
       </div>
@@ -244,7 +246,7 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
       {/* Turn Indicator */}
       <div className="text-center">
         {winState.winner ? (
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 text-[#ff5a66] font-display font-bold text-sm">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 text-[#ffd62e] font-display font-bold text-sm">
             <Trophy className="w-4 h-4" />
             <span>
               {winState.winner === 'draw'
@@ -273,12 +275,14 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
               onClick={() => handleCellClick(idx)}
               aria-label={`Casilla ${idx + 1}${cell ? `: ${cell}` : ''}`}
               className={`h-24 sm:h-28 rounded-2xl border-2 flex items-center justify-center transition-all cursor-pointer disabled:cursor-default ${
+                cursorIdx === idx ? 'ring-2 ring-[#ffd62e] ring-offset-2 ring-offset-slate-950' : ''
+              } ${
                 isWinCell
-                  ? 'bg-gradient-to-b from-[#1ed15c] to-[#0f7a34] border-[#ef3340] shadow-[0_6px_0_#0a5223,0_10px_20px_rgba(22,184,78,0.45)] scale-[1.04]'
+                  ? 'bg-gradient-to-b from-[#1ed15c] to-[#0f7a34] border-[#ffd62e] shadow-[0_6px_0_#0a5223,0_10px_20px_rgba(22,184,78,0.45)] scale-[1.04]'
                   : cell === 'X'
                     ? 'bg-gradient-to-b from-emerald-950/90 to-[#062415] border-emerald-600/80 shadow-[0_6px_0_#04180e,inset_0_2px_6px_rgba(255,255,255,0.08)]'
                     : cell === 'O'
-                      ? 'bg-gradient-to-b from-red-950/90 to-[#241604] border-red-500/80 shadow-[0_6px_0_#140c02,inset_0_2px_6px_rgba(255,255,255,0.08)]'
+                      ? 'bg-gradient-to-b from-amber-950/90 to-[#241604] border-amber-500/80 shadow-[0_6px_0_#140c02,inset_0_2px_6px_rgba(255,255,255,0.08)]'
                       : 'bg-gradient-to-b from-slate-800 to-slate-900 border-slate-700 shadow-[0_6px_0_#0b0f14,inset_0_1px_2px_rgba(255,255,255,0.12)] hover:border-[#16b84e] active:translate-y-1 active:shadow-[0_2px_0_#0b0f14]'
               }`}
             >
@@ -329,7 +333,7 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
                   <defs>
                     <linearGradient id={`oTop-${idx}`} x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor={isWinCell ? '#ffffff' : '#fef08a'} />
-                      <stop offset="48%" stopColor={isWinCell ? '#fee2e2' : '#ef3340'} />
+                      <stop offset="48%" stopColor={isWinCell ? '#fee2e2' : '#ffd62e'} />
                       <stop offset="100%" stopColor={isWinCell ? '#f87171' : '#c27803'} />
                     </linearGradient>
                   </defs>
@@ -380,6 +384,69 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
           <span>{winState.winner ? 'jugar revancha' : 'reiniciar tablero'}</span>
         </button>
       </div>
+
+      {/* Unified Retro Gamepad Controller */}
+      <RetroGamepad
+        centerLabel={`CASILLA ${cursorIdx + 1}`}
+        dpadLabels={{ up: 'Arriba', down: 'Abajo', left: 'Izquierda', right: 'Derecha' }}
+        onDirectionPress={(dir) => {
+          setCursorIdx((cur) => {
+            const r = Math.floor(cur / 3);
+            const c = cur % 3;
+            const nr = dir === 'up' ? (r + 2) % 3 : dir === 'down' ? (r + 1) % 3 : r;
+            const nc = dir === 'left' ? (c + 2) % 3 : dir === 'right' ? (c + 1) % 3 : c;
+            return nr * 3 + nc;
+          });
+        }}
+        actions={[
+          {
+            id: 'mark',
+            label: 'Marcar',
+            icon: <Grid3X3 className="w-4 h-4" />,
+            disabled: !isMyTurn || Boolean(winState.winner) || Boolean(board[cursorIdx]),
+            onPress: () => handleCellClick(cursorIdx),
+          },
+          {
+            id: 'center',
+            label: 'Centro',
+            disabled: !isMyTurn || Boolean(winState.winner) || Boolean(board[4]),
+            onPress: () => {
+              setCursorIdx(4);
+              handleCellClick(4);
+            },
+          },
+          {
+            id: 'corner',
+            label: 'Esquina',
+            disabled: !isMyTurn || Boolean(winState.winner),
+            onPress: () => {
+              const free = [0, 2, 6, 8].find((i) => !board[i]);
+              if (free !== undefined) {
+                setCursorIdx(free);
+                handleCellClick(free);
+              }
+            },
+          },
+          {
+            id: 'free',
+            label: 'Libre',
+            disabled: !isMyTurn || Boolean(winState.winner),
+            onPress: () => {
+              const free = board.findIndex((c) => !c);
+              if (free !== -1) {
+                setCursorIdx(free);
+                handleCellClick(free);
+              }
+            },
+          },
+          {
+            id: 'reset',
+            label: winState.winner ? 'Revancha' : 'Nueva',
+            icon: <RotateCcw className="w-4 h-4" />,
+            onPress: () => handleReset(true),
+          },
+        ]}
+      />
     </div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ArrowDown, ArrowUp, Pause, Play, RotateCcw, Snowflake, Trophy } from 'lucide-react';
 import { arcadeSfx } from '../../lib/arcadeAudio';
+import { RetroGamepad } from './RetroGamepad';
 
 interface PongSnesCanvasProps {
   mode: 'online' | 'cpu';
@@ -419,14 +420,14 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
           ctx.beginPath();
           ctx.arc(p1cx + 3, p1cy + 4, 24, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = '#ef3340';
+          ctx.fillStyle = '#ffd62e';
           ctx.beginPath();
           ctx.arc(p1cx, p1cy, 23, 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = '#7f1d1d';
           ctx.lineWidth = 3;
           ctx.stroke();
-          ctx.fillStyle = '#ef3340';
+          ctx.fillStyle = '#ffd62e';
           ctx.beginPath();
           ctx.arc(p1cx, p1cy, 10, 0, Math.PI * 2);
           ctx.fill();
@@ -459,7 +460,7 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
           ctx.beginPath();
           ctx.arc(s.bx, s.by, 12, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = '#ef3340';
+          ctx.strokeStyle = '#ffd62e';
           ctx.lineWidth = 2.5;
           ctx.stroke();
           ctx.fillStyle = 'rgba(255,255,255,0.22)';
@@ -473,7 +474,7 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
           ctx.fillRect(W - PADDLE_MARGIN - PADDLE_W + 4, s.p2y + 5, PADDLE_W, PADDLE_H);
 
           // P1 3D Gold Paddle
-          ctx.fillStyle = '#ef3340';
+          ctx.fillStyle = '#ffd62e';
           ctx.fillRect(PADDLE_MARGIN, s.p1y, PADDLE_W, PADDLE_H);
           ctx.fillStyle = '#fff9c4';
           ctx.fillRect(PADDLE_MARGIN, s.p1y, 4, PADDLE_H);
@@ -560,22 +561,22 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
           <div
             className={`rounded-2xl px-3 py-2 border transition-all ${
               lastScorer === 'p1'
-                ? 'bg-red-500/25 border-[#ef3340] shadow-[0_0_18px_rgba(239, 51, 64,0.45)]'
-                : 'bg-black/40 border-red-500/35'
+                ? 'bg-amber-500/25 border-[#ffd62e] shadow-[0_0_18px_rgba(239, 51, 64,0.45)]'
+                : 'bg-black/40 border-amber-500/35'
             }`}
           >
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#ef3340] shrink-0" />
-              <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-red-300 truncate">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#ffd62e] shrink-0" />
+              <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-amber-300 truncate">
                 P1 · {player1Name}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
-              <span className="font-mono text-3xl sm:text-5xl font-black tabular-nums leading-none text-[#ff5a66]">
+              <span className="font-mono text-3xl sm:text-5xl font-black tabular-nums leading-none text-[#ffd62e]">
                 {String(scores.s1).padStart(2, '0')}
               </span>
               {lastScorer === 'p1' ? (
-                <span className="text-[10px] font-black uppercase text-[#ff5a66] animate-pulse">+1</span>
+                <span className="text-[10px] font-black uppercase text-[#ffd62e] animate-pulse">+1</span>
               ) : myPaddleSide === 'p1' ? (
                 <span className="text-[10px] font-bold text-emerald-400">tú</span>
               ) : null}
@@ -712,7 +713,7 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
 
           {phase === 'finished' && (
             <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
-              <Trophy className="w-10 h-10 text-[#ff5a66]" />
+              <Trophy className="w-10 h-10 text-[#ffd62e]" />
               <h3 className="font-display text-2xl font-extrabold">Ganó {winnerName}</h3>
               <p className="font-mono text-sm text-emerald-200 tabular-nums">
                 Marcador final: {scores.s1} - {scores.s2}
@@ -730,49 +731,68 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
         </div>
       </div>
 
-      {/* Large Mobile Thumb Controls */}
-      <div className={fullscreen ? 'fixed inset-x-3 bottom-3 z-50 grid grid-cols-2 gap-3 max-w-md mx-auto' : 'grid grid-cols-2 gap-3 sm:max-w-md sm:mx-auto'}>
-        <button
-          type="button"
-          onPointerDown={() => {
-            stateRef.current.keys.up = true;
-          }}
-          onPointerUp={() => {
-            stateRef.current.keys.up = false;
-          }}
-          onPointerLeave={() => {
-            stateRef.current.keys.up = false;
-          }}
-          className={`min-h-[52px] rounded-2xl font-bold text-sm flex items-center justify-center gap-2 select-none cursor-pointer ${
-            fullscreen
-              ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
-              : 'bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 active:bg-emerald-50 dark:active:bg-emerald-950/50'
-          }`}
-        >
-          <ArrowUp className="w-5 h-5 text-[#16b84e]" />
-          <span>subir</span>
-        </button>
-        <button
-          type="button"
-          onPointerDown={() => {
-            stateRef.current.keys.down = true;
-          }}
-          onPointerUp={() => {
-            stateRef.current.keys.down = false;
-          }}
-          onPointerLeave={() => {
-            stateRef.current.keys.down = false;
-          }}
-          className={`min-h-[52px] rounded-2xl font-bold text-sm flex items-center justify-center gap-2 select-none cursor-pointer ${
-            fullscreen
-              ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
-              : 'bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 active:bg-emerald-50 dark:active:bg-emerald-950/50'
-          }`}
-        >
-          <ArrowDown className="w-5 h-5 text-[#16b84e]" />
-          <span>bajar</span>
-        </button>
-      </div>
+      {/* Unified SNES Gamepad Controller */}
+      <RetroGamepad
+        fullscreen={fullscreen}
+        centerLabel={`${scores.s1} - ${scores.s2}`}
+        dpadLabels={{ up: 'Subir paleta', down: 'Bajar paleta', left: 'Subir', right: 'Bajar' }}
+        onDirectionHoldStart={(dir) => {
+          if (dir === 'up' || dir === 'left') stateRef.current.keys.up = true;
+          if (dir === 'down' || dir === 'right') stateRef.current.keys.down = true;
+        }}
+        onDirectionHoldEnd={(dir) => {
+          if (dir === 'up' || dir === 'left') stateRef.current.keys.up = false;
+          if (dir === 'down' || dir === 'right') stateRef.current.keys.down = false;
+        }}
+        actions={[
+          {
+            id: 'up',
+            label: 'Subir',
+            icon: <ArrowUp className="w-4 h-4" />,
+            colorClass: fullscreen
+              ? 'bg-[#16b84e]/55 hover:bg-[#16b84e]/85 border-emerald-200/80 text-white'
+              : 'bg-[#16b84e] hover:bg-[#1ed45b] border-emerald-200 text-white',
+            onHoldStart: () => { stateRef.current.keys.up = true; },
+            onHoldEnd: () => { stateRef.current.keys.up = false; },
+          },
+          {
+            id: 'down',
+            label: 'Bajar',
+            icon: <ArrowDown className="w-4 h-4" />,
+            colorClass: fullscreen
+              ? 'bg-sky-600/55 hover:bg-sky-500/85 border-sky-200/80 text-white'
+              : 'bg-sky-600 hover:bg-sky-500 border-sky-200 text-white',
+            onHoldStart: () => { stateRef.current.keys.down = true; },
+            onHoldEnd: () => { stateRef.current.keys.down = false; },
+          },
+          {
+            id: 'pause',
+            label: phase === 'paused' ? 'Seguir' : 'Pausa',
+            icon: phase === 'paused' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />,
+            disabled: mode !== 'cpu' || (phase !== 'playing' && phase !== 'paused'),
+            onPress: () => {
+              const next = phase === 'playing' ? 'paused' : 'playing';
+              stateRef.current.phase = next;
+              setPhase(next);
+            },
+          },
+          {
+            id: 'theme',
+            label: tableTheme === 'hielo' ? 'Verde' : 'Hielo',
+            icon: <Snowflake className="w-4 h-4" />,
+            onPress: () => setTableTheme((t) => (t === 'clasico' ? 'hielo' : 'clasico')),
+          },
+          {
+            id: 'restart',
+            label: phase === 'finished' ? 'Revancha' : 'Saque',
+            icon: <RotateCcw className="w-4 h-4" />,
+            colorClass: fullscreen
+              ? 'bg-[#ffd62e]/60 hover:bg-[#ffd62e]/90 border-white text-slate-950'
+              : 'bg-[#ffd62e] hover:bg-amber-400 border-white text-slate-950',
+            onPress: () => resetMatch(phase === 'finished'),
+          },
+        ]}
+      />
     </div>
   );
 };

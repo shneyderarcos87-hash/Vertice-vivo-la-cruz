@@ -47,6 +47,7 @@ import { MallView } from './components/MallView';
 import { MarketplaceView } from './components/MarketplaceView';
 import { ActiveThreadTarget, MessagesView } from './components/MessagesView';
 import { MobilityView } from './components/MobilityView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PawnView } from './components/PawnView';
 import { PetAdoptionView } from './components/PetAdoptionView';
 import { PharmaciesOnDutyView } from './components/PharmaciesOnDutyView';
@@ -54,6 +55,7 @@ import { PhotoPlacesView } from './components/PhotoPlacesView';
 import { PostDetailModal } from './components/PostDetailModal';
 import { ProfileView } from './components/ProfileView';
 import { PublishView } from './components/PublishView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { RadioView } from './components/RadioView';
 import { RulesAgreementModal } from './components/RulesAgreementModal';
 import { SplashView } from './components/SplashView';
@@ -1265,32 +1267,32 @@ export default function App() {
           className="fixed inset-0 w-full h-full object-cover opacity-20 pointer-events-none z-0"
         />
       )}
-      {/* Desktop / Tablet Top Bar (compact mobile fit, red & green wordmark, global mute) */}
+      {/* Desktop / Tablet Top Bar (compact mobile fit, green & yellow wordmark, global mute) */}
       <header className="sticky top-0 z-30 w-full bg-white/80 dark:bg-[#0e1419]/80 backdrop-blur-lg border-b border-slate-200/60 dark:border-slate-800/60">
-        <div className="max-w-[1600px] w-full mx-auto px-2 sm:px-5 h-14 sm:h-20 flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
+        <div className="max-w-[1600px] w-full mx-auto px-2 sm:px-5 h-16 sm:h-20 flex items-center justify-between gap-1 sm:gap-3 min-w-0">
           {/* Zone 1: Expressive Brand Wordmark — always shows full "Vértice VIVO" without clipping */}
           <button
             type="button"
             onClick={() => handleNavigate('home')}
-            className="flex items-center gap-1.5 sm:gap-3 text-left whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1 sm:gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer"
           >
             <BrandLogo size="sm" />
             {(!visualSettings.brandTitle ||
               visualSettings.brandTitle.trim().toLowerCase() === 'vértice vivo' ||
               visualSettings.brandTitle.trim().toLowerCase() === 'vertice vivo') ? (
               <span className="inline-flex items-baseline gap-1 leading-none select-none whitespace-nowrap">
-                <span className="vv-wordmark font-extrabold text-[13px] sm:text-xl bg-gradient-to-r from-[#0d7a33] via-[#16b84e] to-[#ef3340] dark:from-[#4ade80] dark:via-[#22c55e] dark:to-[#ff5a66] bg-clip-text text-transparent flex items-baseline">
-                  <span className="text-[1.18em] leading-[0.88] font-black -mr-[0.03em] bg-gradient-to-b from-[#ef3340] via-[#16b84e] to-[#0a5c26] dark:from-[#ff5a66] dark:via-[#4ade80] dark:to-[#16b84e] bg-clip-text text-transparent">
+                <span className="vv-wordmark font-extrabold text-[12px] sm:text-xl bg-gradient-to-r from-[#0d7a33] via-[#16b84e] to-[#f59e0b] dark:from-[#4ade80] dark:via-[#22c55e] dark:to-[#ffd62e] bg-clip-text text-transparent flex items-baseline">
+                  <span className="text-[1.18em] leading-[0.88] font-black -mr-[0.03em] bg-gradient-to-b from-[#ffd62e] via-[#16b84e] to-[#0a5c26] dark:from-[#ffe066] dark:via-[#4ade80] dark:to-[#16b84e] bg-clip-text text-transparent">
                     V
                   </span>
                   <span>értice</span>
                 </span>
-                <span className="vv-wordmark-vivo font-black text-[11px] sm:text-base uppercase bg-gradient-to-r from-[#dc2626] via-[#ef3340] to-[#ff6b77] bg-clip-text text-transparent">
+                <span className="vv-wordmark-vivo font-black text-[10.5px] sm:text-base uppercase bg-gradient-to-r from-[#d97706] via-[#f59e0b] to-[#ffd62e] bg-clip-text text-transparent">
                   <span className="text-[1.12em] leading-[0.88] inline-block -mr-[0.01em]">V</span>IVO
                 </span>
               </span>
             ) : (
-              <span className="vv-wordmark font-extrabold text-[13px] sm:text-lg tracking-tight bg-gradient-to-r from-[#16b84e] to-[#ef3340] bg-clip-text text-transparent whitespace-nowrap">
+              <span className="vv-wordmark font-extrabold text-[12px] sm:text-lg tracking-tight bg-gradient-to-r from-[#16b84e] to-[#f59e0b] bg-clip-text text-transparent whitespace-nowrap">
                 {visualSettings.brandTitle}
               </span>
             )}
@@ -1354,7 +1356,7 @@ export default function App() {
               title={globalMuted ? 'Sonidos silenciados (toca para activar)' : 'Silenciar sonidos, emisora y juegos'}
               className={`min-h-[34px] min-w-[34px] sm:min-h-[40px] sm:min-w-[40px] px-1 sm:px-2 flex items-center justify-center gap-1 rounded-xl border transition-colors cursor-pointer ${
                 globalMuted
-                  ? 'border-red-300 dark:border-red-800/70 bg-red-50/80 dark:bg-red-950/40 text-red-500'
+                  ? 'border-amber-300 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/40 text-amber-600 dark:text-[#ffd62e]'
                   : 'border-slate-200/80 dark:border-slate-700/80 bg-white/60 dark:bg-slate-800/50 text-[#16b84e] hover:border-[#16b84e]'
               }`}
             >
@@ -1369,7 +1371,7 @@ export default function App() {
               aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
               className="md:hidden min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white/60 dark:bg-slate-800/50 cursor-pointer"
             >
-              {darkMode ? <Sun className="w-3.5 h-3.5 text-[#ff4d58]" /> : <Moon className="w-3.5 h-3.5" />}
+              {darkMode ? <Sun className="w-3.5 h-3.5 text-[#ffd62e]" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
@@ -1385,7 +1387,7 @@ export default function App() {
               <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#16b84e]" />
               <span className="hidden lg:inline text-xs font-semibold">Bandeja</span>
               {unreadMessagesCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ef3340] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow">
+                <span className="absolute -top-1.5 -right-1 text-xs sm:text-sm font-black leading-none tabular-nums text-amber-600/90 dark:text-[#ffd62e]/90 pointer-events-none select-none">
                   {unreadMessagesCount}
                 </span>
               )}
@@ -1487,14 +1489,16 @@ export default function App() {
               </button>
               {screen === 'admin' ? (
                 <span className="min-h-[34px] px-3 py-1 rounded-full bg-[#16b84e]/15 border border-[#16b84e]/40 text-[#0f8f3b] dark:text-[#4ade80] text-xs font-extrabold inline-flex items-center gap-1.5 tabular-nums">
-                  <span>Total:</span>
+                  <span className="font-semibold">Número de registros:</span>
                   <span>{moduleCountsData.totalRecords}</span>
-                  <span className="font-semibold">registros</span>
                 </span>
               ) : typeof moduleCountsData.byScreen[screen] === 'number' ? (
                 <span className="min-h-[34px] px-3 py-1 rounded-full bg-white/95 dark:bg-[#161f27]/95 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold inline-flex items-center gap-1.5 tabular-nums shadow-xs">
-                  <span className="text-[#16b84e]">{moduleCountsData.byScreen[screen]}</span>
                   <span className="font-semibold text-slate-600 dark:text-slate-300">
+                    Número de registros:
+                  </span>
+                  <span className="text-[#16b84e]">{moduleCountsData.byScreen[screen]}</span>
+                  <span className="hidden sm:inline font-semibold text-slate-500 dark:text-slate-400">
                     {getModuleUnitLabel(screen, moduleCountsData.byScreen[screen] || 0)}
                   </span>
                 </span>
@@ -1503,6 +1507,7 @@ export default function App() {
           )}
           {screen === 'home' && (
             <div className="flex items-center gap-2 flex-wrap">
+              <PWAInstallButton variant="compact" />
               {isAdmin && !isGuest && (
                 <button
                   type="button"
@@ -1656,7 +1661,7 @@ export default function App() {
                           type="button"
                           onClick={() => toggleFavoriteSeller(seller)}
                           aria-label="Quitar perfil de favoritos"
-                          className="min-h-[40px] min-w-[40px] rounded-xl text-[#ef3340] flex items-center justify-center cursor-pointer"
+                          className="min-h-[40px] min-w-[40px] rounded-xl text-amber-500 dark:text-[#ffd62e] flex items-center justify-center cursor-pointer"
                         >
                           <Heart className="w-4 h-4 fill-current" />
                         </button>
@@ -1757,7 +1762,7 @@ export default function App() {
                                   type="button"
                                   onClick={() => toggleFavorite(post.id)}
                                   aria-label="Quitar de favoritos"
-                                  className="min-h-[34px] min-w-[34px] rounded-xl text-[#ef3340] hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center cursor-pointer"
+                                  className="min-h-[34px] min-w-[34px] rounded-xl text-amber-500 dark:text-[#ffd62e] hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center justify-center cursor-pointer"
                                 >
                                   <Heart className="w-4 h-4 fill-current" />
                                 </button>
@@ -2251,7 +2256,7 @@ export default function App() {
       {mediaConflictMsg && (
         <div
           role="status"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-24px)] rounded-2xl bg-slate-950/95 text-white border border-[#ef3340]/80 px-4 py-3 shadow-2xl flex items-center justify-between gap-3 vv-pop-in"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-24px)] rounded-2xl bg-slate-950/95 text-white border border-[#ffd62e]/80 px-4 py-3 shadow-2xl flex items-center justify-between gap-3 vv-pop-in"
         >
           <p className="text-xs font-semibold leading-snug">{mediaConflictMsg}</p>
           <button
@@ -2274,10 +2279,10 @@ export default function App() {
             className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
           >
             <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-              <Radio className={`w-4 h-4 text-[#ff5a66] ${radioPlaying ? 'animate-pulse' : ''}`} />
+              <Radio className={`w-4 h-4 text-[#ffd62e] ${radioPlaying ? 'animate-pulse' : ''}`} />
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#ff5a66]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#ffd62e]">
                 {radioBuffering ? 'Conectando...' : radioPlaying ? 'Sonando en vivo' : 'En pausa'}
               </p>
               <p className="text-xs font-bold truncate">{activeRadio.name}</p>
@@ -2313,14 +2318,14 @@ export default function App() {
       {incomingMsgToast && screen !== 'mensajes' && (
         <div
           role="alert"
-          className="fixed top-20 right-3 left-3 sm:left-auto sm:w-96 z-50 rounded-2xl bg-[#0d3b20] text-white border-2 border-[#ef3340] shadow-2xl p-3.5 flex items-start gap-3 vv-pop-in"
+          className="fixed top-20 right-3 left-3 sm:left-auto sm:w-96 z-50 rounded-2xl bg-[#0d3b20] text-white border-2 border-[#ffd62e] shadow-2xl p-3.5 flex items-start gap-3 vv-pop-in"
         >
           {incomingMsgToast.senderAvatar ? (
             <img
               src={incomingMsgToast.senderAvatar}
               alt={incomingMsgToast.senderName}
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-full object-cover ring-2 ring-[#ef3340] shrink-0"
+              className="w-10 h-10 rounded-full object-cover ring-2 ring-[#ffd62e] shrink-0"
             />
           ) : (
             <div className="w-10 h-10 rounded-full bg-[#16b84e] text-white font-display font-extrabold text-sm flex items-center justify-center shrink-0">
@@ -2330,7 +2335,7 @@ export default function App() {
           <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#ff5a66]">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#ffd62e]">
                   Nuevo mensaje privado
                 </p>
                 <p className="text-sm font-extrabold truncate">{incomingMsgToast.senderName}</p>
@@ -2360,7 +2365,7 @@ export default function App() {
                   });
                   handleNavigate('mensajes');
                 }}
-                className="min-h-[34px] px-3.5 rounded-xl bg-[#ef3340] hover:bg-[#d92532] text-white font-extrabold text-xs cursor-pointer"
+                className="min-h-[34px] px-3.5 rounded-xl bg-[#ffd62e] hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
               >
                 Leerlo
               </button>
@@ -2411,7 +2416,7 @@ export default function App() {
               <Icon className="w-5 h-5" />
               <span>{item.label}</span>
               {item.badge && item.badge > 0 ? (
-                <span className="absolute top-1 right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#ef3340] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 right-3 text-sm font-black leading-none tabular-nums text-amber-600/90 dark:text-[#ffd62e]/90 pointer-events-none select-none">
                   {item.badge}
                 </span>
               ) : null}
@@ -2558,7 +2563,7 @@ export default function App() {
                     onChange={(e) => setThemePrimaryDraft(e.target.value)}
                     className="w-11 h-10 rounded-xl border border-slate-300 dark:border-slate-700 cursor-pointer"
                   />
-                  {['#16b84e', '#0d9488', '#2563eb', '#ef3340', '#dc2626'].map((hex) => (
+                  {['#16b84e', '#0d9488', '#2563eb', '#d97706', '#dc2626'].map((hex) => (
                     <button
                       key={hex}
                       type="button"
@@ -2645,7 +2650,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setThemeBgImageDraft('')}
-                      className="min-h-[38px] px-3 rounded-xl border border-red-200 dark:border-red-900/50 text-xs font-semibold text-red-600 cursor-pointer"
+                      className="min-h-[38px] px-3 rounded-xl border border-amber-200 dark:border-amber-900/50 text-xs font-semibold text-amber-700 dark:text-amber-300 cursor-pointer"
                     >
                       quitar imagen
                     </button>
@@ -2799,7 +2804,7 @@ export default function App() {
 
                 <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
                   <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                    <Eye className="w-4 h-4 text-[#ef3340]" />
+                    <Eye className="w-4 h-4 text-amber-500 dark:text-[#ffd62e]" />
                     <span>Visión</span>
                   </h3>
                   <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
@@ -2840,6 +2845,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <OfflineIndicator />
     </div>
   );
 }

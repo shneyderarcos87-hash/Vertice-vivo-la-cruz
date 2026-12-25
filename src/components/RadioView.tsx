@@ -212,11 +212,11 @@ export const RadioView: React.FC<RadioViewProps> = ({
               <StationEmblem station={activeStation} size="lg" isPlaying={isPlaying} />
             ) : (
               <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 relative">
-                <Headphones className="w-7 h-7 text-[#ff5a66]" />
+                <Headphones className="w-7 h-7 text-[#ffd62e]" />
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#ff5a66]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#ffd62e]">
                 {isBuffering
                   ? 'Conectando audio...'
                   : isPlaying
@@ -277,14 +277,14 @@ export const RadioView: React.FC<RadioViewProps> = ({
               value={muted ? 0 : volume}
               onChange={(e) => onChangeVolume(Number(e.target.value))}
               aria-label="Volumen"
-              className="w-24 accent-[#ef3340] cursor-pointer"
+              className="w-24 accent-[#ffd62e] cursor-pointer"
             />
           </div>
         </div>
 
         {playerError && (
           <div className="mt-4 p-3 rounded-2xl bg-black/25 border border-white/15 text-xs text-emerald-50 flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-[#ff5a66] shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-[#ffd62e] shrink-0 mt-0.5" />
             <span>{playerError}</span>
           </div>
         )}
@@ -306,7 +306,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
           </div>
 
           {formError && (
-            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300">
               {formError}
             </div>
           )}
@@ -419,8 +419,8 @@ export const RadioView: React.FC<RadioViewProps> = ({
                       title={isFav ? 'Favorita' : 'Marcar favorita'}
                       className={`min-h-[32px] min-w-[32px] rounded-xl flex items-center justify-center cursor-pointer ${
                         isFav
-                          ? 'text-red-500 bg-red-50 dark:bg-red-950/40'
-                          : 'text-slate-400 hover:text-red-500'
+                          ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/40'
+                          : 'text-slate-400 hover:text-amber-500'
                       }`}
                     >
                       <Star className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
@@ -448,7 +448,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                         type="button"
                         onClick={() => onRemoveCustomStation(station.id)}
                         aria-label={`Eliminar ${station.name}`}
-                        className="min-h-[32px] min-w-[32px] rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center transition-colors cursor-pointer"
+                        className="min-h-[32px] min-w-[32px] rounded-xl text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

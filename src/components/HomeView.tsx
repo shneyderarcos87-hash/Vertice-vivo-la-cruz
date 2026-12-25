@@ -237,7 +237,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             stroke="#16b84e"
             strokeWidth="2"
           />
-          <path d="M6 11h28" stroke="#ef3340" strokeWidth="2.2" />
+          <path d="M6 11h28" stroke="#ffd62e" strokeWidth="2.2" />
           <path
             d="M14 33V19a6 6 0 0 1 12 0v14"
             fill="#16b84e"
@@ -246,16 +246,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             strokeWidth="2"
           />
           <line x1="20" y1="13" x2="20" y2="33" stroke="#16b84e" strokeWidth="1.5" />
-          <circle cx="17.8" cy="25" r="1.1" fill="#ef3340" />
-          <circle cx="22.2" cy="25" r="1.1" fill="#ef3340" />
+          <circle cx="17.8" cy="25" r="1.1" fill="#ffd62e" />
+          <circle cx="22.2" cy="25" r="1.1" fill="#ffd62e" />
           <rect x="9" y="16" width="3" height="6" rx="0.8" fill="#16b84e" fillOpacity="0.35" />
           <rect x="28" y="16" width="3" height="6" rx="0.8" fill="#16b84e" fillOpacity="0.35" />
           <path d="M2 33h36" stroke="#16b84e" strokeWidth="2" strokeLinecap="round" />
         </svg>
       ),
     },
-    { screen: 'bolsa', label: 'bolsa · prox.', icon: <TrendingUp className="w-6 h-6 text-[#ef3340] dark:text-[#ff5a66]" />, accentClass: 'bg-red-500/15 dark:bg-red-500/20' },
-    { screen: 'marketplace', label: 'anuncios', icon: <Megaphone className="w-6 h-6 text-[#ef3340]" />, accentClass: 'bg-red-500/15 dark:bg-red-500/20' },
+    { screen: 'bolsa', label: 'bolsa · prox.', icon: <TrendingUp className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />, accentClass: 'bg-amber-500/15 dark:bg-amber-500/20' },
+    { screen: 'marketplace', label: 'anuncios', icon: <Megaphone className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />, accentClass: 'bg-amber-500/15 dark:bg-amber-500/20' },
     {
       screen: 'mensajes',
       label: 'bandeja',
@@ -272,14 +272,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
       badge: forumTodayCount,
     },
     { screen: 'empleo', category: 'empleo', label: 'empleo', icon: <Briefcase className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />, accentClass: 'bg-indigo-500/15 dark:bg-indigo-500/20' },
-    { screen: 'inmuebles', category: 'inmuebles', label: 'inmuebles', icon: <Building2 className="w-6 h-6 text-rose-600 dark:text-rose-400" />, accentClass: 'bg-rose-500/15 dark:bg-rose-500/20' },
+    { screen: 'inmuebles', category: 'inmuebles', label: 'inmuebles', icon: <Building2 className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />, accentClass: 'bg-amber-500/15 dark:bg-amber-500/20' },
     { screen: 'vehiculos', category: 'vehiculos', label: 'vehículos', icon: <Car className="w-6 h-6 text-slate-700 dark:text-slate-300" />, accentClass: 'bg-slate-500/15 dark:bg-slate-400/20' },
     { screen: 'campo', category: 'campo', label: 'campo', icon: <Sprout className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />, accentClass: 'bg-emerald-500/15 dark:bg-emerald-500/20' },
-    { screen: 'eventos', category: 'eventos', label: 'eventos', icon: <Calendar className="w-6 h-6 text-[#ef3340] dark:text-[#ff5a66]" />, accentClass: 'bg-red-500/15 dark:bg-red-500/20' },
+    { screen: 'eventos', category: 'eventos', label: 'eventos', icon: <Calendar className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />, accentClass: 'bg-amber-500/15 dark:bg-amber-500/20' },
     { screen: 'calendario', label: 'calendario', icon: <CalendarDays className="w-6 h-6 text-[#16b84e]" />, accentClass: 'bg-emerald-500/15 dark:bg-emerald-500/20' },
     { screen: 'lugares', category: 'lugares', label: 'lugares y fotos', icon: <Camera className="w-6 h-6 text-[#16b84e]" />, accentClass: 'bg-teal-500/15 dark:bg-teal-500/20' },
     { screen: 'mascotas', category: 'mascotas', label: 'adopta mascotas', icon: <PawPrint className="w-6 h-6 text-[#16b84e]" />, accentClass: 'bg-orange-500/15 dark:bg-orange-500/20' },
-    { screen: 'perdidos', category: 'perdidos', label: 'objetos perdidos', icon: <PackageSearch className="w-6 h-6 text-[#ef3340] dark:text-[#ff5a66]" />, accentClass: 'bg-red-500/15 dark:bg-red-500/20' },
+    { screen: 'perdidos', category: 'perdidos', label: 'objetos perdidos', icon: <PackageSearch className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />, accentClass: 'bg-amber-500/15 dark:bg-amber-500/20' },
     {
       screen: 'gps',
       label: 'GPS',
@@ -290,11 +290,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       screen: 'farmacias_turno',
       label: 'farmacias de turno',
-      accentClass: 'bg-red-500/15 dark:bg-red-500/20',
-      icon: <Pill className="w-6 h-6 text-[#ef3340]" />,
+      accentClass: 'bg-amber-500/15 dark:bg-amber-500/20',
+      icon: <Pill className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />,
     },
     { screen: 'emisoras', label: 'emisoras', icon: <Radio className="w-6 h-6 text-[#16b84e]" />, accentClass: 'bg-emerald-500/15 dark:bg-emerald-500/20' },
-    { screen: 'favoritos', label: 'favoritos', icon: <Heart className="w-6 h-6 text-[#ef3340]" />, accentClass: 'bg-rose-500/15 dark:bg-rose-500/20' },
+    { screen: 'favoritos', label: 'favoritos', icon: <Heart className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />, accentClass: 'bg-amber-500/15 dark:bg-amber-500/20' },
     { screen: 'info', label: 'info local', icon: <Compass className="w-6 h-6 text-teal-600 dark:text-teal-400" />, accentClass: 'bg-teal-500/15 dark:bg-teal-500/20' },
   ];
 
@@ -432,7 +432,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Top Location & Weather Strip */}
           <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between gap-4 px-4 sm:px-6 pt-3 sm:pt-4 text-[11px] sm:text-sm font-semibold text-white/95">
             <div className="flex items-center gap-1.5 drop-shadow">
-              <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#ff4d58] shrink-0" />
+              <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#ffd62e] shrink-0" />
               <span>{locationLabel}</span>
             </div>
             <span className="text-right text-emerald-100 drop-shadow truncate">{celebration}</span>
@@ -442,7 +442,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Bottom Focal Anchor: Slogan + Search + Compro/Vendo (no blue strip, no Publicar button) */}
         <div className="sm:absolute sm:bottom-0 sm:inset-x-0 z-10 px-4 py-4 sm:px-6 sm:pb-5 sm:pt-12 space-y-3 bg-gradient-to-b from-[#0b3a1f] to-[#0e4b27] sm:bg-none">
           <div className="max-w-2xl">
-            <p className="text-[11px] sm:text-xs uppercase tracking-wider font-bold text-[#ff5a66] drop-shadow">
+            <p className="text-[11px] sm:text-xs uppercase tracking-wider font-bold text-[#ffd62e] drop-shadow">
               {homeKicker}
             </p>
             <h1 className="font-display text-xl sm:text-3xl font-extrabold tracking-tight text-white text-balance drop-shadow">
@@ -530,8 +530,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {isGuest && (
-        <div className="rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-red-900 dark:text-red-200">
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-amber-950 dark:text-amber-100">
             Estás explorando en modo invitado. Inicia sesión o crea tu cuenta para publicar, ofertar o comentar.
           </p>
           <button
@@ -556,39 +556,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
             />
           </div>
           <div className="max-w-lg mx-auto grid grid-cols-4 gap-2 sm:gap-5 justify-items-center">
-            {quickModules.map((item) => {
-              const count = moduleCounts[item.screen] ?? 0;
-              return (
-                <button
-                  key={item.screen}
-                  type="button"
-                  onClick={() => onNavigate(item.screen)}
-                  title={`${item.subtitle}${count > 0 ? ` · ${count} registros` : ''}`}
-                  className="group relative flex flex-col items-center justify-center gap-1.5 p-1.5 text-center cursor-pointer transition-transform active:scale-95"
+            {quickModules.map((item) => (
+              <button
+                key={item.screen}
+                type="button"
+                onClick={() => onNavigate(item.screen)}
+                title={item.subtitle}
+                className="group relative flex flex-col items-center justify-center gap-1.5 p-1.5 text-center cursor-pointer transition-transform active:scale-95"
+              >
+                <div
+                  className={`relative w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-full ${item.accentClass} border border-slate-200 dark:border-slate-700/80 group-hover:border-[#16b84e] shadow-sm flex items-center justify-center transition-colors`}
                 >
-                  <div
-                    className={`relative w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-full ${item.accentClass} border border-slate-200 dark:border-slate-700/80 group-hover:border-[#16b84e] shadow-sm flex items-center justify-center transition-colors`}
-                  >
-                    {item.icon}
-                    {count > 0 && (
-                      <span
-                        title={`${count} registros`}
-                        className={`absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] px-1 rounded-full text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow border border-white dark:border-[#161f27] ${
-                          item.screen === 'subastas'
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-[#16b84e] text-white'
-                        }`}
-                      >
-                        {count}
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="font-display font-bold text-xs sm:text-sm text-slate-900 dark:text-white group-hover:text-[#16b84e] transition-colors whitespace-nowrap">
-                    {item.title}
-                  </h2>
-                </button>
-              );
-            })}
+                  {item.icon}
+                </div>
+                <h2 className="font-display font-bold text-xs sm:text-sm text-slate-900 dark:text-white group-hover:text-[#16b84e] transition-colors whitespace-nowrap">
+                  {item.title}
+                </h2>
+              </button>
+            ))}
           </div>
         </section>
       )}
@@ -608,7 +593,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <svg viewBox="0 0 32 32" className="w-7 h-7" fill="none" aria-hidden="true">
                   <path
                     d="M7.5 18.5a9.5 9.5 0 0 1 0-9m17 9a9.5 9.5 0 0 0 0-9"
-                    stroke="#ef3340"
+                    stroke="#ffd62e"
                     strokeWidth="2.2"
                     strokeLinecap="round"
                   />
@@ -618,7 +603,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     strokeWidth="2.2"
                     strokeLinecap="round"
                   />
-                  <circle cx="16" cy="14" r="2.4" fill="#ef3340" />
+                  <circle cx="16" cy="14" r="2.4" fill="#ffd62e" />
                   <path
                     d="M16 16.5V25m-4 0h8"
                     stroke="#ffffff"
@@ -629,7 +614,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {radioPlaying && (
                   <span
                     aria-hidden="true"
-                    className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#ef3340] border-2 border-white dark:border-[#161f27] animate-pulse"
+                    className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#ffd62e] border-2 border-white dark:border-[#161f27] animate-pulse"
                   />
                 )}
               </div>
@@ -705,7 +690,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {radioOpen && (
             <div className="px-4 sm:px-5 pb-4 pt-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#111920]/60 space-y-2.5">
               {radioError && (
-                <p className="text-xs text-red-600 dark:text-red-400 px-1">{radioError}</p>
+                <p className="text-xs text-amber-700 dark:text-amber-300 px-1">{radioError}</p>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -862,10 +847,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span className="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate">
                     Vértice Box
                   </span>
-                  <span className="text-[11px] font-bold text-[#16b84e] uppercase shrink-0 tabular-nums">
-                    {(moduleCounts.vertice_box ?? 0) > 0
-                      ? `${moduleCounts.vertice_box} reg.`
-                      : 'activo'}
+                  <span className="text-[11px] font-bold text-[#16b84e] uppercase shrink-0">
+                    activo
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -964,30 +947,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
           {gridModules.map((mod) => {
-            const isMessageOrForum = mod.screen === 'mensajes' || mod.screen === 'foro';
-            const displayCount =
-              typeof mod.badge === 'number'
-                ? mod.badge
-                : mod.screen !== 'juegos' && mod.screen !== 'info'
-                  ? moduleCounts[mod.screen] ?? 0
-                  : 0;
+            // Bare translucent counter badges strictly on: anuncios (marketplace), bandeja (mensajes), and foro & chat (foro - daily)
+            const showBadge =
+              mod.screen === 'marketplace' ||
+              mod.screen === 'mensajes' ||
+              mod.screen === 'foro';
+            const displayCount = showBadge
+              ? mod.screen === 'marketplace'
+                ? moduleCounts.marketplace ?? 0
+                : typeof mod.badge === 'number'
+                  ? mod.badge
+                  : 0
+              : 0;
             const badgeTitle =
               mod.screen === 'mensajes'
                 ? `${displayCount} sin leer`
                 : mod.screen === 'foro'
                   ? `${displayCount} chats hoy`
-                  : mod.screen === 'lugares'
-                    ? `${displayCount} fotos`
-                    : mod.screen === 'emisoras'
-                      ? `${displayCount} emisoras`
-                      : `${displayCount} registros`;
+                  : `${displayCount} registros`;
+            const badgeColorClass =
+              mod.screen === 'mensajes'
+                ? 'text-[#16b84e]/85 dark:text-[#4ade80]/85'
+                : mod.screen === 'foro'
+                  ? 'text-sky-600/80 dark:text-sky-400/85'
+                  : 'text-amber-600/80 dark:text-[#ffd62e]/85';
 
             return (
               <button
                 key={mod.label}
                 type="button"
                 onClick={() => onNavigate(mod.screen, mod.category)}
-                title={`${MODULE_HELP_TEXT[mod.screen] || mod.label}${displayCount > 0 ? ` · ${badgeTitle}` : ''}`}
+                title={`${MODULE_HELP_TEXT[mod.screen] || mod.label}${showBadge && displayCount > 0 ? ` · ${badgeTitle}` : ''}`}
                 className={`group relative min-h-[104px] p-3 rounded-3xl flex flex-col items-center justify-center gap-2 text-center transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
                   mod.highlight
                     ? 'bg-white/45 dark:bg-[#161f27]/45 hover:bg-white/75 dark:hover:bg-[#161f27]/70 border-2 border-[#16b84e] shadow-sm hover:shadow-emerald-500/20 hover:shadow-md'
@@ -1013,18 +1003,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     en vivo
                   </span>
                 )}
-                {displayCount > 0 ? (
+                {showBadge && displayCount > 0 ? (
                   <span
                     title={badgeTitle}
-                    className={`absolute top-2 right-2 min-w-[20px] h-[20px] px-1.5 rounded-full text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow ${
-                      mod.screen === 'mensajes'
-                        ? 'bg-[#ef3340] text-white'
-                        : mod.screen === 'foro'
-                          ? 'bg-[#16b84e] text-white ring-2 ring-white/80 dark:ring-[#161f27]'
-                          : isMessageOrForum
-                            ? 'bg-[#ef3340] text-white'
-                            : 'bg-slate-900/80 dark:bg-white/90 text-white dark:text-slate-900'
-                    }`}
+                    className={`absolute top-2 right-2.5 text-lg sm:text-xl font-black tracking-wide tabular-nums leading-none pointer-events-none select-none ${badgeColorClass}`}
                   >
                     {displayCount}
                   </span>
@@ -1067,7 +1049,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           className={`relative rounded-3xl overflow-hidden bg-gradient-to-br ${activeSlide.bgClass} text-white min-h-[220px] sm:min-h-[250px] p-6 sm:p-8 flex flex-col justify-between shadow-md border border-white/10 transition-all duration-300`}
         >
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#ff5a66]">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#ffd62e]">
               {activeSlide.kicker}
             </span>
             <span className="text-xs text-emerald-100 tabular-nums capitalize">
@@ -1105,7 +1087,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     onClick={() => setBannerIndex(idx)}
                     className={`h-2 rounded-full transition-all cursor-pointer ${
                       idx === bannerIndex % bannerSlides.length
-                        ? 'w-6 bg-[#ef3340]'
+                        ? 'w-6 bg-[#ffd62e]'
                         : 'w-2 bg-white/40 hover:bg-white/70'
                     }`}
                   />

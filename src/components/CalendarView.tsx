@@ -77,9 +77,9 @@ const NOTE_KIND_DOT_COLOR: Record<CalendarNoteItem['kind'], string> = {
   cita: 'bg-sky-500',
   pago: 'bg-sky-500',
   empeno: 'bg-sky-500',
-  especial: 'bg-[#ef3340]',
-  festivo: 'bg-[#ef3340]',
-  subasta: 'bg-red-500',
+  especial: 'bg-[#ffd62e]',
+  festivo: 'bg-[#ffd62e]',
+  subasta: 'bg-amber-500',
   comunidad: 'bg-[#16b84e]',
   feria: 'bg-[#16b84e]',
 };
@@ -89,9 +89,9 @@ const NOTE_KIND_TEXT_COLOR: Record<CalendarNoteItem['kind'], string> = {
   cita: 'text-sky-600 dark:text-sky-400',
   pago: 'text-sky-600 dark:text-sky-400',
   empeno: 'text-sky-600 dark:text-sky-400',
-  especial: 'text-[#ef3340]',
-  festivo: 'text-[#ef3340]',
-  subasta: 'text-red-600 dark:text-[#ff5a66]',
+  especial: 'text-[#ffd62e]',
+  festivo: 'text-[#ffd62e]',
+  subasta: 'text-amber-600 dark:text-[#ffd62e]',
   comunidad: 'text-[#16b84e]',
   feria: 'text-[#16b84e]',
 };
@@ -290,7 +290,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           key: `${monthPrefix}-${String(d).padStart(2, '0')}`,
           day: d,
           label,
-          dotColor: 'bg-[#ef3340]',
+          dotColor: 'bg-[#ffd62e]',
           kindLabel: 'Festivo',
         });
       }
@@ -459,7 +459,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <span
                         title={holiday}
                         className={`w-1.5 h-1.5 rounded-full ${
-                          isSelected ? 'bg-white' : 'bg-[#ef3340]'
+                          isSelected ? 'bg-white' : 'bg-[#ffd62e]'
                         }`}
                       />
                     )}
@@ -467,7 +467,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <span
                         title="Jornada de subastas"
                         className={`w-1.5 h-1.5 rounded-full ${
-                          isSelected ? 'bg-[#ef3340]' : 'bg-red-500'
+                          isSelected ? 'bg-[#ffd62e]' : 'bg-amber-500'
                         }`}
                       />
                     )}
@@ -497,11 +497,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           {/* Quiet text legend */}
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#ef3340]" />
+              <span className="w-2 h-2 rounded-full bg-[#ffd62e]" />
               Festivo / fecha especial
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-red-500" />
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
               Subastas (Jue y Sáb)
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -617,7 +617,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <div className="space-y-3">
               {selectedFixedHoliday && (
                 <div className="py-2.5 border-b border-slate-100 dark:border-slate-800">
-                  <p className="text-xs font-semibold text-[#ef3340]">
+                  <p className="text-xs font-semibold text-[#ffd62e]">
                     Fecha especial · Colombia / La Cruz
                   </p>
                   <p className="font-display font-bold text-sm text-slate-900 dark:text-white mt-0.5">
@@ -629,7 +629,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {selectedIsAuctionDay && (
                 <div className="py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold text-red-600 dark:text-[#ff5a66]">
+                    <p className="text-xs font-semibold text-amber-600 dark:text-[#ffd62e]">
                       Jornada comercial
                     </p>
                     <p className="font-display font-bold text-sm text-slate-900 dark:text-white">
@@ -642,7 +642,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('subastas')}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-[#ff5a66] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-[#ffd62e] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     <Gavel className="w-3.5 h-3.5" />
                     <span>ver subastas</span>
@@ -714,7 +714,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         type="button"
                         onClick={() => onDeleteNote(n.id)}
                         aria-label="Eliminar recordatorio"
-                        className="min-h-[36px] min-w-[36px] rounded-xl text-slate-400 hover:text-[#ef3340] flex items-center justify-center cursor-pointer"
+                        className="min-h-[36px] min-w-[36px] rounded-xl text-slate-400 hover:text-[#ffd62e] flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

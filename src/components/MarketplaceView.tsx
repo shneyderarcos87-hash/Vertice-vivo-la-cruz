@@ -253,7 +253,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     {post.category !== 'eventos' && (
                       <div className="flex items-center gap-2">
                         {isGuest ? (
-                          <p className="text-xs font-semibold text-red-700 dark:text-[#ff5a66]">
+                          <p className="text-xs font-semibold text-amber-700 dark:text-[#ffd62e]">
                             Inicia sesión para ver valor
                           </p>
                         ) : (
@@ -308,8 +308,8 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                       aria-label="Favorito"
                       className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
                         isFav
-                          ? 'bg-red-50 border-red-200 text-[#ef3340] dark:bg-red-950/40 dark:border-red-800'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-[#ef3340]'
+                          ? 'bg-amber-50 border-amber-200 text-[#ffd62e] dark:bg-amber-950/40 dark:border-amber-800'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-[#ffd62e]'
                       }`}
                     >
                       <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />

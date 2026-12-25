@@ -61,7 +61,7 @@ export const StationEmblem: React.FC<StationEmblemProps> = ({
       {isPlaying && (
         <span
           aria-hidden="true"
-          className="absolute top-0.5 right-0.5 w-3 h-3 rounded-full bg-[#ef3340] border-2 border-white dark:border-[#161f27] animate-pulse"
+          className="absolute top-0.5 right-0.5 w-3 h-3 rounded-full bg-[#ffd62e] border-2 border-white dark:border-[#161f27] animate-pulse"
         />
       )}
     </div>

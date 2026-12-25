@@ -181,7 +181,7 @@ export const PharmaciesOnDutyView: React.FC<PharmaciesOnDutyViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#ef3340] to-rose-600 text-white flex items-center justify-center shadow-sm">
+            <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#ffd62e] to-amber-500 text-slate-950 flex items-center justify-center shadow-sm">
               <Pill className="w-5 h-5" />
             </span>
             <span>Farmacias de Turno</span>
@@ -212,7 +212,7 @@ export const PharmaciesOnDutyView: React.FC<PharmaciesOnDutyViewProps> = ({
         <div
           className={`rounded-2xl px-4 py-3 text-xs font-semibold flex items-center gap-2 border ${
             feedback.isError
-              ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
               : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
           }`}
         >
@@ -225,10 +225,10 @@ export const PharmaciesOnDutyView: React.FC<PharmaciesOnDutyViewProps> = ({
       {showForm && (
         <form
           onSubmit={handlePublish}
-          className="rounded-3xl bg-white dark:bg-[#161f27] border-2 border-[#ef3340]/50 p-5 space-y-3.5 shadow-sm"
+          className="rounded-3xl bg-white dark:bg-[#161f27] border-2 border-[#ffd62e]/50 p-5 space-y-3.5 shadow-sm"
         >
           <h2 className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-            <Pill className="w-4 h-4 text-[#ef3340]" />
+            <Pill className="w-4 h-4 text-[#ffd62e]" />
             <span>Registrar farmacia o droguería de turno</span>
           </h2>
 
@@ -389,7 +389,7 @@ export const PharmaciesOnDutyView: React.FC<PharmaciesOnDutyViewProps> = ({
           onClick={() => setFilter24hOnly((v) => !v)}
           className={`min-h-[42px] px-4 rounded-xl text-xs font-extrabold border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             filter24hOnly
-              ? 'bg-[#ef3340] text-white border-[#ef3340]'
+              ? 'bg-[#ffd62e] text-slate-950 border-[#ffd62e]'
               : 'bg-white dark:bg-[#161f27] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
           }`}
         >
@@ -401,7 +401,7 @@ export const PharmaciesOnDutyView: React.FC<PharmaciesOnDutyViewProps> = ({
       {/* Pharmacies List */}
       {pharmacies.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-2">
-          <Pill className="w-8 h-8 text-[#ef3340] mx-auto" />
+          <Pill className="w-8 h-8 text-[#ffd62e] mx-auto" />
           <p className="font-display font-bold text-sm text-slate-800 dark:text-slate-200">
             Aún no hay farmacias de turno publicadas
           </p>
@@ -433,7 +433,7 @@ export const PharmaciesOnDutyView: React.FC<PharmaciesOnDutyViewProps> = ({
                       className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md inline-flex items-center gap-1 ${
                         isFull24
                           ? 'bg-[#16b84e] text-white'
-                          : 'bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-[#ff5a66]'
+                          : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-[#ffd62e]'
                       }`}
                     >
                       <Clock className="w-3 h-3" />
@@ -451,7 +451,7 @@ export const PharmaciesOnDutyView: React.FC<PharmaciesOnDutyViewProps> = ({
                   </h3>
 
                   <p className="text-xs text-slate-600 dark:text-slate-300 inline-flex items-start gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#ef3340] shrink-0 mt-0.5" />
+                    <MapPin className="w-3.5 h-3.5 text-[#ffd62e] shrink-0 mt-0.5" />
                     <span>
                       {info?.address || p.zone}
                       {info?.address && info.address !== p.zone ? ` · ${p.zone}` : ''}

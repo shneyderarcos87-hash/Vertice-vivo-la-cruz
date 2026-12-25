@@ -143,7 +143,7 @@ interface BolsaViewProps {
 }
 
 const REGION_META = {
-  colombia: { label: 'Colombia (BVC)', flag: 'CO', color: '#ef3340', stroke: '#16b84e' },
+  colombia: { label: 'Colombia (BVC)', flag: 'CO', color: '#ffd62e', stroke: '#16b84e' },
   eeuu: { label: 'Estados Unidos', flag: 'US', color: '#38bdf8', stroke: '#0ea5e9' },
   europa: { label: 'Europa', flag: 'EU', color: '#a78bfa', stroke: '#8b5cf6' },
 } as const;
@@ -377,7 +377,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
                   <ArrowLeft className="w-4 h-4" />
                 </button>
               )}
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#ff5a66]">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#ffd62e]">
                 <Lock className="w-3.5 h-3.5" />
                 Módulo en preparación · Próximamente
               </span>
@@ -394,7 +394,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
           </div>
           <div className="rounded-2xl bg-white/10 border border-white/20 px-4 py-3 text-right shrink-0">
             <p className="text-[11px] text-emerald-100 uppercase font-semibold">Mercados</p>
-            <p className="font-display text-xl font-extrabold text-[#ff5a66] tabular-nums">
+            <p className="font-display text-xl font-extrabold text-[#ffd62e] tabular-nums">
               CO · EE. UU. · EU
             </p>
             <p className="text-[11px] text-white/75">Vista solo lectura</p>
@@ -454,7 +454,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
                   className={`inline-flex items-center gap-1 text-xs font-extrabold tabular-nums ${
                     isPositive
                       ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-red-600 dark:text-red-400'
+                      : 'text-amber-600 dark:text-amber-400'
                   }`}
                 >
                   {isPositive ? (
@@ -582,7 +582,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
       </section>
 
       {visualSettings?.bolsaMarketNotice?.trim() && (
-        <div className="rounded-2xl bg-red-50 dark:bg-red-950/35 border border-red-300 dark:border-red-800 px-4 py-3 text-xs sm:text-sm text-red-900 dark:text-red-100">
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800 px-4 py-3 text-xs sm:text-sm text-amber-900 dark:text-amber-100">
           <span className="font-extrabold">Comunicado del Gestor de Bolsa ({expectedName}): </span>
           {visualSettings.bolsaMarketNotice}
         </div>
@@ -592,7 +592,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
         <div
           className={`rounded-2xl px-4 py-3 text-xs font-semibold border flex items-center gap-2 ${
             inquiryFeedback.isError
-              ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
               : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
           }`}
         >
@@ -730,10 +730,10 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
 
       {/* Panel exclusivo del Gestor de Bolsa (desbloqueado solo con 3 campos correctos) */}
       {gestorUnlocked && (
-        <section className="rounded-3xl bg-gradient-to-br from-[#0d2818] to-[#111920] text-white border-2 border-[#ef3340] p-5 space-y-5 shadow-lg">
+        <section className="rounded-3xl bg-gradient-to-br from-[#0d2818] to-[#111920] text-white border-2 border-[#ffd62e] p-5 space-y-5 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-3">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#ff5a66] inline-flex items-center gap-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#ffd62e] inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4" />
                 <span>Panel exclusivo · Gestor de Bolsa</span>
               </p>
@@ -762,7 +762,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
 
           {/* Editar referencia del índice activo y comunicado */}
           <form onSubmit={handleSaveOverride} className="space-y-3 rounded-2xl bg-white/5 border border-white/10 p-4">
-            <h4 className="font-display font-bold text-sm text-[#ff5a66]">
+            <h4 className="font-display font-bold text-sm text-[#ffd62e]">
               Editar referencia de {activeIndex.symbol}
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -819,7 +819,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
           {/* Bandeja de entrada de interesados en invertir */}
           <div className="space-y-2.5">
             <h4 className="font-display font-bold text-sm text-white inline-flex items-center gap-2">
-              <Inbox className="w-4 h-4 text-[#ff5a66]" />
+              <Inbox className="w-4 h-4 text-[#ffd62e]" />
               <span>Bandeja de solicitudes ({inboxMessages.length})</span>
             </h4>
             {inboxMessages.length === 0 ? (
@@ -841,7 +841,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
                       className="rounded-2xl bg-white/10 border border-white/15 p-3.5 space-y-1.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-[#ff5a66]">{msg.title}</span>
+                        <span className="font-bold text-[#ffd62e]">{msg.title}</span>
                         <span className="text-[10px] text-emerald-100/70">
                           {new Date(msg.created_at).toLocaleString('es-CO')}
                         </span>
@@ -906,7 +906,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
             </p>
           </div>
           {loginError && (
-            <p className="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 rounded-xl px-3 py-2">
+            <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 rounded-xl px-3 py-2">
               {loginError}
             </p>
           )}

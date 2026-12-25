@@ -180,7 +180,7 @@ export const PetAdoptionView: React.FC<PetAdoptionViewProps> = ({
       {/* Header */}
       <div className="rounded-3xl bg-gradient-to-r from-[#0d3b20] via-[#136936] to-[#16b84e] text-white p-5 sm:p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#ff5a66] flex items-center gap-1.5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#ffd62e] flex items-center gap-1.5">
             <PawPrint className="w-4 h-4" />
             <span>Comunidad solidaria · La Cruz</span>
           </p>
@@ -201,7 +201,7 @@ export const PetAdoptionView: React.FC<PetAdoptionViewProps> = ({
             }
             setShowForm((v) => !v);
           }}
-          className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#ef3340] hover:bg-[#d92532] text-white font-extrabold text-sm inline-flex items-center gap-2 shadow cursor-pointer"
+          className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 font-extrabold text-sm inline-flex items-center gap-2 shadow cursor-pointer"
         >
           {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
           <span>{showForm ? 'Cerrar formulario' : 'Publicar mascota'}</span>
@@ -212,7 +212,7 @@ export const PetAdoptionView: React.FC<PetAdoptionViewProps> = ({
         <div
           className={`rounded-2xl px-4 py-3 text-xs font-semibold border ${
             notice.isError
-              ? 'bg-red-50 dark:bg-red-950/35 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+              ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
               : 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
           }`}
         >
@@ -517,7 +517,7 @@ export const PetAdoptionView: React.FC<PetAdoptionViewProps> = ({
                         <PawPrint className="w-12 h-12" />
                       </div>
                     )}
-                    <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-[#0d3b20]/90 text-[#ff5a66] text-[11px] font-extrabold">
+                    <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-[#0d3b20]/90 text-[#ffd62e] text-[11px] font-extrabold">
                       {info?.animal === 'Otro' && info?.species
                         ? info.species
                         : info?.animal || 'Mascota'}
@@ -545,7 +545,7 @@ export const PetAdoptionView: React.FC<PetAdoptionViewProps> = ({
                           </>
                         ) : (
                           <>
-                            <Syringe className="w-3.5 h-3.5 text-red-500" />
+                            <Syringe className="w-3.5 h-3.5 text-amber-500" />
                             <span>Sin vacuna</span>
                           </>
                         )}

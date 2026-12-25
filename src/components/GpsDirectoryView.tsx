@@ -433,7 +433,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
         <div>
           <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2.5">
             <span className="w-10 h-10 rounded-full bg-[#16b84e] text-white flex items-center justify-center shadow-sm">
-              <Navigation className="w-5 h-5 text-[#ff5a66]" />
+              <Navigation className="w-5 h-5 text-[#ffd62e]" />
             </span>
             <span>Mapa GPS · La Cruz, Nariño</span>
           </h1>
@@ -495,7 +495,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
         <div
           className={`rounded-2xl px-4 py-3 text-xs font-semibold flex items-center gap-2 border ${
             formMsg.isError
-              ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
               : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
           }`}
         >
@@ -518,7 +518,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
                 onClick={toggleLiveTracking}
                 className={`min-h-[34px] px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
                   trackingLive
-                    ? 'bg-[#ef3340] text-white animate-pulse'
+                    ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white'
                 }`}
               >
@@ -604,10 +604,10 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
             </div>
 
             {/* Destination */}
-            <div className="rounded-2xl bg-red-50/70 dark:bg-red-950/25 border border-red-200 dark:border-red-800/60 p-3 space-y-2">
+            <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-red-800 dark:text-red-300 inline-flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-full bg-[#ef3340] text-white text-[10px] inline-flex items-center justify-center font-black">
+                <span className="text-xs font-extrabold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-full bg-[#ffd62e] text-slate-950 text-[10px] inline-flex items-center justify-center font-black">
                     B
                   </span>
                   <span>Punto de Destino</span>
@@ -620,8 +620,8 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
                   }}
                   className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer border ${
                     pickTarget === 'dest'
-                      ? 'bg-[#ef3340] text-white border-[#ef3340]'
-                      : 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-300 border-red-300'
+                      ? 'bg-[#ffd62e] text-slate-950 border-[#ffd62e]'
+                      : 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 border-amber-300'
                   }`}
                 >
                   Marcar en mapa
@@ -647,7 +647,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
                 </button>
               </div>
               {destPoint && (
-                <p className="text-[11px] font-semibold text-red-800 dark:text-red-300 truncate">
+                <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 truncate">
                   {destPoint.label}
                 </p>
               )}
@@ -657,7 +657,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
           {routeStats && destPoint && (
             <div className="rounded-2xl bg-slate-900 text-white p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <p className="text-[11px] uppercase tracking-wider font-bold text-[#ff5a66]">
+                <p className="text-[11px] uppercase tracking-wider font-bold text-[#ffd62e]">
                   {trackingLive ? 'Distancia restante desde donde vas' : 'Distancia estimada de la ruta'}
                 </p>
                 <p className="font-display font-black text-xl tabular-nums">
@@ -666,7 +666,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10">
-                  <Footprints className="w-4 h-4 text-[#ff5a66]" />
+                  <Footprints className="w-4 h-4 text-[#ffd62e]" />
                   <span>A pie: ~{routeStats.walkMin} min</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10">
@@ -701,7 +701,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-[#ef3340]" />
+                <MapPin className="w-4 h-4 text-[#ffd62e]" />
                 <span>Registrar ubicación GPS de mi negocio</span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">

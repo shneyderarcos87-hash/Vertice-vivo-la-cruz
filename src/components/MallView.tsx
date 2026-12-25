@@ -329,7 +329,7 @@ export const MallView: React.FC<MallViewProps> = ({
       <section className="rounded-3xl bg-gradient-to-br from-[#073a1c] via-[#0f582d] to-[#111820] text-white p-5 sm:p-6 shadow-md space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 max-w-2xl">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#ff5a66]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#ffd62e]">
               Vértice Vivo · Comercio local y digital
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -344,7 +344,7 @@ export const MallView: React.FC<MallViewProps> = ({
             <p className="text-[11px] uppercase font-bold inline-flex items-center gap-1.5">
               <span
                 className={`w-2.5 h-2.5 rounded-full ${
-                  isMallOpen ? 'bg-[#16b84e]' : 'bg-red-400'
+                  isMallOpen ? 'bg-[#16b84e]' : 'bg-amber-400'
                 }`}
               />
               {isMallOpen ? 'Abierto ahora' : 'Cerrado · abre 7 a. m.'}
@@ -450,7 +450,7 @@ export const MallView: React.FC<MallViewProps> = ({
                       className="w-full h-36 object-cover bg-slate-100 dark:bg-slate-800"
                     />
                   ) : (
-                    <div className="w-full h-24 bg-gradient-to-br from-emerald-500/15 to-red-400/15 flex items-center justify-center">
+                    <div className="w-full h-24 bg-gradient-to-br from-emerald-500/15 to-amber-400/15 flex items-center justify-center">
                       {store.meta.storeType === 'virtual' ? (
                         <Wifi className="w-8 h-8 text-[#16b84e]" />
                       ) : (
@@ -598,7 +598,7 @@ export const MallView: React.FC<MallViewProps> = ({
       {mallTab === 'ranking' && (
         <section className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
           <div className="flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-red-500" />
+            <Trophy className="w-5 h-5 text-amber-500" />
             <h2 className="font-display font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
               Ranking del Centro Comercial Virtual
             </h2>
@@ -615,7 +615,7 @@ export const MallView: React.FC<MallViewProps> = ({
                   className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-[#ff5a66] font-display font-extrabold text-sm flex items-center justify-center shrink-0">
+                    <span className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-[#ffd62e] font-display font-extrabold text-sm flex items-center justify-center shrink-0">
                       #{idx + 1}
                     </span>
                     <div className="min-w-0">
@@ -651,7 +651,7 @@ export const MallView: React.FC<MallViewProps> = ({
             Publica tu tienda en el Centro Comercial Virtual
           </h2>
           {isGuest && (
-            <div className="rounded-2xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800 p-3.5 text-xs text-red-900 dark:text-red-200 flex items-center justify-between gap-2">
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
               <span>Inicia sesión para registrar y publicar tu tienda.</span>
               <button
                 type="button"
@@ -866,7 +866,7 @@ export const MallView: React.FC<MallViewProps> = ({
           </div>
 
           {errorMsg && (
-            <p className="text-xs font-semibold text-red-600 dark:text-red-400">{errorMsg}</p>
+            <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{errorMsg}</p>
           )}
 
           <button
