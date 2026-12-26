@@ -26,6 +26,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { OnlinePlatformUser, PlatformGameInvite } from '../lib/globalPresence';
 import { arcadeSfx } from '../lib/arcadeAudio';
 import { supabase } from '../lib/supabase';
 import { DealRecord, ProfileRecord } from '../types';
@@ -40,7 +41,15 @@ import { TriquiOnlineBoard } from './games/TriquiOnlineBoard';
 import { WormsArtilleryCanvas } from './games/WormsArtilleryCanvas';
 import { BingoGame } from './games/BingoGame';
 
-type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo';
+export type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo';
+
+export interface PendingAutoRoom {
+  roomCode: string;
+  game: GameKind;
+  role: 'host' | 'guest';
+  opponentId: string;
+  opponentName: string;
+}
 
 interface GamesViewProps {
   currentUserId: string | null;
@@ -48,6 +57,10 @@ interface GamesViewProps {
   isGuest: boolean;
   globalMuted?: boolean;
   onRequireAuth: () => void;
+  platformUsers?: OnlinePlatformUser[];
+  onSendPlatformGameInvite?: (invite: PlatformGameInvite) => Promise<void> | void;
+  pendingAutoRoom?: PendingAutoRoom | null;
+  onConsumePendingAutoRoom?: () => void;
 }
 
 interface LobbyPlayer {
@@ -58,6 +71,7 @@ interface LobbyPlayer {
   status: 'libre' | 'esperando' | 'en_partida';
   selectedGame: GameKind;
   openRoomCode?: string | null;
+  inAppOnly?: boolean;
 }
 
 interface IncomingChallenge {
@@ -192,6 +206,10 @@ export const GamesView: React.FC<GamesViewProps> = ({
   isGuest,
   globalMuted = false,
   onRequireAuth,
+  platformUsers = [],
+  onSendPlatformGameInvite,
+  pendingAutoRoom = null,
+  onConsumePendingAutoRoom,
 }) => {
   const [selectedGame, setSelectedGame] = useState<GameKind>('pong');
   const [playMode, setPlayMode] = useState<'online' | 'cpu'>('online');
@@ -323,6 +341,25 @@ export const GamesView: React.FC<GamesViewProps> = ({
   useEffect(() => {
     reviewsRef.current = reviews;
   }, [reviews]);
+
+  // Auto-enter online room when an invite is accepted globally across the app
+  useEffect(() => {
+    if (!pendingAutoRoom) return;
+    setOutgoingInviteTo(null);
+    setIncomingChallenge(null);
+    setNotice(null);
+    setSelectedGame(pendingAutoRoom.game);
+    setPlayMode('online');
+    setActiveRoom({
+      roomCode: pendingAutoRoom.roomCode,
+      game: pendingAutoRoom.game,
+      role: pendingAutoRoom.role,
+      opponentId: pendingAutoRoom.opponentId,
+      opponentName: pendingAutoRoom.opponentName,
+      opponentConnected: true,
+    });
+    onConsumePendingAutoRoom?.();
+  }, [pendingAutoRoom, onConsumePendingAutoRoom]);
 
   // Connect to shared Supabase Realtime Lobby WebSocket
   useEffect(() => {
@@ -613,25 +650,43 @@ export const GamesView: React.FC<GamesViewProps> = ({
   );
 
   const handleChallengePlayer = async (target: LobbyPlayer) => {
-    if (!lobbyChannelRef.current || !currentUserId) return;
+    if (!currentUserId || isGuest) {
+      onRequireAuth();
+      return;
+    }
     const roomCode = generateRoomCode();
+    const gameTitle = GAME_CATALOG.find((g) => g.id === selectedGame)?.title || selectedGame;
     setOutgoingInviteTo(target.displayName);
-    setNotice(
-      `Invitación enviada a ${target.displayName} para ${GAME_CATALOG.find((g) => g.id === selectedGame)?.title}.`
-    );
+    setNotice(`Invitación enviada a ${target.displayName} para ${gameTitle}.`);
 
-    await lobbyChannelRef.current.send({
-      type: 'broadcast',
-      event: 'arcade:invite',
-      payload: {
-        toUserId: target.userId,
+    if (lobbyChannelRef.current) {
+      await lobbyChannelRef.current.send({
+        type: 'broadcast',
+        event: 'arcade:invite',
+        payload: {
+          toUserId: target.userId,
+          fromUserId: currentUserId,
+          fromName: myName,
+          fromAvatar: myAvatar,
+          game: selectedGame,
+          roomCode,
+        },
+      });
+    }
+
+    if (onSendPlatformGameInvite) {
+      await onSendPlatformGameInvite({
+        inviteId: roomCode,
         fromUserId: currentUserId,
         fromName: myName,
         fromAvatar: myAvatar,
+        toUserId: target.userId,
         game: selectedGame,
+        gameTitle,
         roomCode,
-      },
-    });
+        createdAt: new Date().toISOString(),
+      });
+    }
   };
 
   const handleAcceptChallenge = async () => {
@@ -793,9 +848,32 @@ export const GamesView: React.FC<GamesViewProps> = ({
     });
   };
 
-  const otherPlayers = useMemo(
-    () => lobbyPlayers.filter((p) => p.userId !== currentUserId),
-    [lobbyPlayers, currentUserId]
+  const otherPlayers = useMemo(() => {
+    const byUser = new Map<string, LobbyPlayer>();
+    lobbyPlayers.forEach((p) => {
+      if (!p.userId || p.userId === currentUserId) return;
+      byUser.set(p.userId, { ...p, inAppOnly: false });
+    });
+    platformUsers.forEach((u) => {
+      if (!u.userId || u.isGuest || u.userId === currentUserId) return;
+      if (!byUser.has(u.userId)) {
+        byUser.set(u.userId, {
+          userId: u.userId,
+          displayName: u.displayName || 'Vecino de La Cruz',
+          avatarUrl: u.avatarUrl || null,
+          zone: u.zone || 'La Cruz',
+          status: 'libre',
+          selectedGame,
+          inAppOnly: true,
+        });
+      }
+    });
+    return Array.from(byUser.values());
+  }, [lobbyPlayers, platformUsers, currentUserId, selectedGame]);
+
+  const totalConnectedCount = useMemo(
+    () => Math.max(1, otherPlayers.length + (currentUserId && !isGuest ? 1 : 0)),
+    [otherPlayers.length, currentUserId, isGuest]
   );
 
   const visibleRankings = useMemo(() => {
@@ -954,8 +1032,8 @@ export const GamesView: React.FC<GamesViewProps> = ({
             onClick={() => setShowPlayersModal(true)}
             className="min-h-[46px] px-4 py-2 rounded-2xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 shadow-sm cursor-pointer"
           >
-            <Radio className={`w-4 h-4 ${lobbyConnected ? 'animate-pulse' : ''}`} />
-            <span className="tabular-nums">{Math.max(1, lobbyPlayers.length)}</span>
+            <Radio className={`w-4 h-4 ${lobbyConnected || platformUsers.length > 0 ? 'animate-pulse' : ''}`} />
+            <span className="tabular-nums">{totalConnectedCount}</span>
             <span>activos · retar 1v1</span>
           </button>
 
@@ -1687,7 +1765,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
                 <Users className="w-5 h-5 text-[#16b84e]" />
-                <span>Activos para jugar ({Math.max(1, lobbyPlayers.length)})</span>
+                <span>Activos en la plataforma ({totalConnectedCount})</span>
               </h2>
               <button
                 type="button"
@@ -1698,7 +1776,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
               </button>
             </div>
             <p className="text-xs text-slate-500">
-              Toca el nombre de un jugador para enviarle alerta de reto 1v1 en{' '}
+              Toca el nombre de cualquier persona conectada para enviarle una solicitud de juego 1v1 en{' '}
               <b>{GAME_CATALOG.find((g) => g.id === selectedGame)?.title}</b>.
             </p>
             <div className="space-y-2 max-h-64 overflow-y-auto">
@@ -1723,7 +1801,9 @@ export const GamesView: React.FC<GamesViewProps> = ({
                         <p className="font-display font-bold text-sm truncate text-slate-900 dark:text-white">
                           {pl.displayName}
                         </p>
-                        <p className="text-[11px] text-slate-500 truncate">{pl.zone}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {pl.zone} · {pl.inAppOnly ? 'En la app' : 'En juegos'}
+                        </p>
                       </div>
                     </div>
                     <span className="px-3 py-1 rounded-xl bg-[#16b84e] text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0">

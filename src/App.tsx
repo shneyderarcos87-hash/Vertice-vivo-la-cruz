@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import {
   ArrowLeft,
   Check,
   Copy,
   Eye,
+  Gamepad2,
   Heart,
   HelpCircle,
   Home,
@@ -36,7 +38,8 @@ import { BrandLogo } from './components/BrandLogo';
 import { CalendarNoteItem, CalendarView } from './components/CalendarView';
 import { DirectoryView } from './components/DirectoryView';
 import { ForumView } from './components/ForumView';
-import { GamesView } from './components/GamesView';
+import { FloatingChatBubble } from './components/FloatingChatBubble';
+import { GameKind, GamesView, PendingAutoRoom } from './components/GamesView';
 import { GestorTotalGate } from './components/GestorTotalGate';
 import { GpsDirectoryView } from './components/GpsDirectoryView';
 import { HelpTip } from './components/HelpTip';
@@ -51,6 +54,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PawnView } from './components/PawnView';
 import { PetAdoptionView } from './components/PetAdoptionView';
 import { PharmaciesOnDutyView } from './components/PharmaciesOnDutyView';
+import { normalizePhoneActionTarget, PhoneActionModal, PhoneActionTarget } from './components/PhoneActionModal';
 import { PhotoPlacesView } from './components/PhotoPlacesView';
 import { PostDetailModal } from './components/PostDetailModal';
 import { ProfileView } from './components/ProfileView';
@@ -59,7 +63,10 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { RadioView } from './components/RadioView';
 import { RulesAgreementModal } from './components/RulesAgreementModal';
 import { SplashView } from './components/SplashView';
+import { FacebookLiveCard } from './components/FacebookLiveCard';
+import { TokenBankModal } from './components/TokenBankModal';
 import { VerticeBoxTab, VerticeBoxView } from './components/VerticeBoxView';
+import { VerticeChatbot } from './components/VerticeChatbot';
 import { CATEGORY_LABELS, DEFAULT_RADIO_STATIONS } from './constants/assets';
 import {
   clearGestorSessionFlag,
@@ -76,12 +83,38 @@ import {
 } from './lib/appSounds';
 import {
   countTodayForumMessages,
+  emitForumCountChanged,
+  filterTodayForumMessages,
+  FORUM_CHAT_STORAGE_KEY,
   FORUM_COUNT_EVENT,
+  loadTodayForumMessages,
 } from './lib/forumDaily';
+import { syncAppUnreadBadge } from './lib/appBadge';
+import {
+  clearNavState,
+  isSameNavEntry,
+  NavEntry,
+  normalizeNavEntry,
+  pushStackEntry,
+  readInitialNavState,
+  saveNavState,
+  screenToHash,
+} from './lib/navState';
 import {
   computeModuleCounts,
   getModuleUnitLabel,
 } from './lib/moduleCounts';
+import {
+  getNotificationPermission,
+  requestDeviceNotificationPermission,
+  showDeviceNotification,
+} from './lib/pushAlerts';
+import {
+  getOrCreateTabPresenceKey,
+  OnlinePlatformUser,
+  PLATFORM_PRESENCE_CHANNEL,
+  PlatformGameInvite,
+} from './lib/globalPresence';
 import { readPostViewsCache, writePostViewsCache } from './lib/lifetimeCounters';
 import { uploadMediaFile } from './lib/media';
 import { encodeDirectMessageNotes, parseDirectMessage, ParsedDirectMessage } from './lib/messages';
@@ -124,12 +157,37 @@ const DEFAULT_SETTINGS: AppVisualSettings = {
 };
 
 export default function App() {
-  const [screen, setScreen] = useState<AppScreen>('splash');
-  const [marketFilter, setMarketFilter] = useState<string>('all');
-  const [marketQuery, setMarketQuery] = useState<string>('');
-  const [publishCategory, setPublishCategory] = useState<string>('compra_venta');
-  const [publishIntent, setPublishIntent] = useState<'compra' | 'venta' | 'servicio'>('venta');
-  const [verticeBoxTab, setVerticeBoxTab] = useState<VerticeBoxTab>('cinehoy');
+  const initialNavRef = useRef(readInitialNavState());
+  const navStackRef = useRef<NavEntry[]>(initialNavRef.current.stack);
+  const selectedPostRef = useRef<ParsedPost | null>(null);
+  const recoveryOpenRef = useRef<boolean>(false);
+  const currentUserIdRef = useRef<string | null>(null);
+  const isGuestRef = useRef<boolean>(false);
+  const isHandlingPopRef = useRef<boolean>(false);
+
+  const [screen, setScreen] = useState<AppScreen>(initialNavRef.current.current.screen);
+  const [marketFilter, setMarketFilter] = useState<string>(initialNavRef.current.current.marketFilter);
+  const [marketQuery, setMarketQuery] = useState<string>(initialNavRef.current.current.marketQuery);
+  const [publishCategory, setPublishCategory] = useState<string>(initialNavRef.current.current.publishCategory);
+  const [publishIntent, setPublishIntent] = useState<'compra' | 'venta' | 'servicio'>(initialNavRef.current.current.publishIntent);
+  const [verticeBoxTab, setVerticeBoxTab] = useState<VerticeBoxTab>(initialNavRef.current.current.verticeBoxTab);
+
+  const currentNavEntry: NavEntry = useMemo(
+    () => ({
+      screen,
+      marketFilter,
+      marketQuery,
+      publishCategory,
+      publishIntent,
+      verticeBoxTab,
+    }),
+    [screen, marketFilter, marketQuery, publishCategory, publishIntent, verticeBoxTab]
+  );
+  const currentNavEntryRef = useRef<NavEntry>(currentNavEntry);
+  useEffect(() => {
+    currentNavEntryRef.current = currentNavEntry;
+    saveNavState(currentNavEntry, navStackRef.current);
+  }, [currentNavEntry]);
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -219,6 +277,91 @@ export default function App() {
   useEffect(() => {
     setForumTodayCount(countTodayForumMessages());
   }, [screen]);
+
+  const [tokenBankOpen, setTokenBankOpen] = useState(false);
+  const tokenBankOpenRef = useRef(false);
+  useEffect(() => {
+    tokenBankOpenRef.current = tokenBankOpen;
+  }, [tokenBankOpen]);
+
+  const [phoneActionTarget, setPhoneActionTarget] = useState<PhoneActionTarget | null>(null);
+  const phoneActionTargetRef = useRef<PhoneActionTarget | null>(null);
+  useEffect(() => {
+    phoneActionTargetRef.current = phoneActionTarget;
+  }, [phoneActionTarget]);
+
+  const [notificationPermission, setNotificationPermission] = useState<
+    'default' | 'granted' | 'denied' | 'unsupported'
+  >(() => getNotificationPermission());
+
+  const handleRequestNotifications = useCallback(async () => {
+    const next = await requestDeviceNotificationPermission();
+    setNotificationPermission(next);
+  }, []);
+
+  // Real-time platform presence (active users count + cross-screen game invites)
+  const [onlineUsers, setOnlineUsers] = useState<OnlinePlatformUser[]>([]);
+  const [incomingPlatformInvite, setIncomingPlatformInvite] = useState<PlatformGameInvite | null>(null);
+  const [pendingAutoRoom, setPendingAutoRoom] = useState<PendingAutoRoom | null>(null);
+  const [platformNotice, setPlatformNotice] = useState<string | null>(null);
+  const platformChannelRef = useRef<RealtimeChannel | null>(null);
+  const presenceKeyRef = useRef<string>(getOrCreateTabPresenceKey(null));
+
+  // Global delegated click listener for phone numbers (offers Call or WhatsApp choice)
+  useEffect(() => {
+    const onDocumentClick = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (!targetEl) return;
+      // Do not intercept links inside the PhoneActionModal itself
+      if (targetEl.closest('[role="dialog"][aria-label="Elegir cómo contactar"]')) return;
+      const anchor = targetEl.closest('a[href]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const rawHref = anchor.getAttribute('href') || '';
+      const lower = rawHref.toLowerCase();
+      if (
+        !lower.startsWith('tel:') &&
+        !lower.includes('wa.me/') &&
+        !lower.includes('api.whatsapp.com/send')
+      ) {
+        return;
+      }
+      const parsed = normalizePhoneActionTarget(rawHref);
+      if (!parsed) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPhoneActionTarget(parsed);
+    };
+    document.addEventListener('click', onDocumentClick, true);
+    return () => document.removeEventListener('click', onDocumentClick, true);
+  }, []);
+
+  // Keep daily forum message count updated in real time even when outside the Forum screen
+  useEffect(() => {
+    if (screen === 'foro') return;
+    const channel = supabase.channel('vv:foro:latinchat', {
+      config: { broadcast: { self: false } },
+    });
+    channel
+      .on('broadcast', { event: 'latinchat:msg' }, ({ payload }) => {
+        const incoming = payload as { id?: string; createdAt?: string };
+        if (!incoming?.id || !incoming?.createdAt) return;
+        try {
+          const existing = loadTodayForumMessages<{ id: string; createdAt: string }>(200);
+          if (existing.some((m) => m.id === incoming.id)) return;
+          const next = filterTodayForumMessages([...existing, incoming as { id: string; createdAt: string }]).slice(-120);
+          localStorage.setItem(FORUM_CHAT_STORAGE_KEY, JSON.stringify(next));
+          emitForumCountChanged(next.length);
+        } catch {
+          // ignore storage errors
+        }
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [screen]);
+
   const [rulesModalOpen, setRulesModalOpen] = useState<boolean>(false);
 
   const getRulesStorageKey = (uid?: string | null, mail?: string | null) => {
@@ -293,6 +436,11 @@ export default function App() {
   });
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
+  const infoModalOpenRef = useRef(false);
+  useEffect(() => {
+    infoModalOpenRef.current = infoModalOpen;
+  }, [infoModalOpen]);
+  const [devEmailCopied, setDevEmailCopied] = useState(false);
   const [themePrimaryDraft, setThemePrimaryDraft] = useState('#16b84e');
   const [themeBgColorDraft, setThemeBgColorDraft] = useState('');
   const [themeBgImageDraft, setThemeBgImageDraft] = useState('');
@@ -817,7 +965,17 @@ export default function App() {
         const brandNew = unreadList.filter((m) => !seenUnreadIdsRef.current.has(m.id));
         if (brandNew.length > 0) {
           brandNew.forEach((m) => seenUnreadIdsRef.current.add(m.id));
-          setIncomingMsgToast(brandNew[brandNew.length - 1]);
+          const latest = brandNew[brandNew.length - 1];
+          setIncomingMsgToast(latest);
+          showDeviceNotification({
+            title: `Nuevo mensaje de ${latest.senderName}`,
+            body: latest.postTitle ? `${latest.postTitle}: ${latest.text}` : latest.text,
+            tag: `vv-msg-${latest.id}`,
+            onClick: () => {
+              setInitialMessageThread(null);
+              setScreen('mensajes');
+            },
+          });
         }
       }
     }
@@ -827,6 +985,23 @@ export default function App() {
     if (!currentUserId) return 0;
     return directMessages.filter((m) => m.isUnreadFor(currentUserId)).length;
   }, [directMessages, currentUserId]);
+
+  useEffect(() => {
+    syncAppUnreadBadge(unreadMessagesCount);
+  }, [unreadMessagesCount]);
+
+  useEffect(() => {
+    selectedPostRef.current = selectedPost;
+  }, [selectedPost]);
+
+  useEffect(() => {
+    recoveryOpenRef.current = recoveryOpen;
+  }, [recoveryOpen]);
+
+  useEffect(() => {
+    currentUserIdRef.current = currentUserId;
+    isGuestRef.current = isGuest;
+  }, [currentUserId, isGuest]);
 
   const moduleCountsData = useMemo(
     () =>
@@ -985,21 +1160,235 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUserId || isGuest) return;
-    const timer = setInterval(() => {
-      fetchDirectMessages(currentUserId);
-    }, 10000);
-    return () => clearInterval(timer);
+    const refresh = () => fetchDirectMessages(currentUserId);
+    const timer = setInterval(refresh, 8000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [currentUserId, isGuest, fetchDirectMessages]);
+
+  // Global Supabase Realtime Presence channel for live "personas activas" count & cross-screen game invites
+  const profileRef = useRef<ProfileRecord | null>(profile);
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+
+  const buildPresencePayload = useCallback(
+    (pKey: string): OnlinePlatformUser => ({
+      presenceKey: pKey,
+      userId: currentUserIdRef.current,
+      displayName: profileRef.current?.display_name || (isGuestRef.current ? 'Visitante' : 'Vecino de La Cruz'),
+      avatarUrl: profileRef.current?.avatar_url || null,
+      zone: profileRef.current?.zone || 'La Cruz',
+      isGuest: Boolean(isGuestRef.current || !currentUserIdRef.current),
+      screen: currentNavEntryRef.current.screen,
+      joinedAt: new Date().toISOString(),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    const pKey = getOrCreateTabPresenceKey(currentUserId);
+    presenceKeyRef.current = pKey;
+    const channel = supabase.channel(PLATFORM_PRESENCE_CHANNEL, {
+      config: {
+        presence: { key: pKey },
+        broadcast: { self: false },
+      },
+    });
+    platformChannelRef.current = channel;
+
+    const syncOnlineUsers = () => {
+      const state = channel.presenceState<OnlinePlatformUser>();
+      const byUnique = new Map<string, OnlinePlatformUser>();
+      Object.entries(state).forEach(([key, entries]) => {
+        if (!entries || entries.length === 0) return;
+        const entry = entries[0];
+        const dedupId = entry.userId && !entry.isGuest ? `u:${entry.userId}` : `p:${key}`;
+        if (!byUnique.has(dedupId)) {
+          byUnique.set(dedupId, {
+            ...entry,
+            presenceKey: entry.presenceKey || key,
+          });
+        }
+      });
+      setOnlineUsers(Array.from(byUnique.values()));
+    };
+
+    channel
+      .on('presence', { event: 'sync' }, syncOnlineUsers)
+      .on('presence', { event: 'join' }, syncOnlineUsers)
+      .on('presence', { event: 'leave' }, syncOnlineUsers)
+      .on('broadcast', { event: 'platform:game_invite' }, ({ payload }) => {
+        const invite = payload as PlatformGameInvite | undefined;
+        const myId = currentUserIdRef.current;
+        if (!invite || !myId || invite.toUserId !== myId) return;
+        // GamesView already listens to vv:arcade:lobby when active; show global popup outside Juegos
+        if (currentNavEntryRef.current.screen !== 'juegos') {
+          setIncomingPlatformInvite(invite);
+        }
+        showDeviceNotification({
+          title: `Reto 1v1 de ${invite.fromName}`,
+          body: `Te invitó a jugar ${invite.gameTitle}. Toca para aceptar o rechazar.`,
+          tag: `vv-invite-${invite.roomCode}`,
+        });
+      })
+      .on('broadcast', { event: 'platform:game_accept' }, ({ payload }) => {
+        const data = payload as {
+          toUserId?: string;
+          fromUserId?: string;
+          fromName?: string;
+          game?: string;
+          roomCode?: string;
+        } | null;
+        const myId = currentUserIdRef.current;
+        if (!data || !myId || data.toUserId !== myId || !data.roomCode) return;
+        const game = (data.game as GameKind) || 'pong';
+        setPendingAutoRoom({
+          roomCode: String(data.roomCode),
+          game,
+          role: 'host',
+          opponentId: String(data.fromUserId || ''),
+          opponentName: String(data.fromName || 'Rival'),
+        });
+        setPlatformNotice(`${data.fromName || 'Tu rival'} aceptó el reto. ¡Entrando a la sala!`);
+        window.setTimeout(() => setPlatformNotice(null), 3500);
+        if (currentNavEntryRef.current.screen !== 'juegos') {
+          const nextEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'juegos' };
+          setScreen('juegos');
+          currentNavEntryRef.current = nextEntry;
+        }
+      })
+      .on('broadcast', { event: 'platform:game_decline' }, ({ payload }) => {
+        const data = payload as { toUserId?: string; fromName?: string } | null;
+        const myId = currentUserIdRef.current;
+        if (!data || !myId || data.toUserId !== myId) return;
+        setPlatformNotice(`${data.fromName || 'El jugador'} no pudo aceptar el reto ahora.`);
+        window.setTimeout(() => setPlatformNotice(null), 4000);
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.track(buildPresencePayload(pKey));
+        }
+      });
+
+    const handleLeave = () => {
+      try {
+        channel.untrack();
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('pagehide', handleLeave);
+    window.addEventListener('beforeunload', handleLeave);
+
+    return () => {
+      window.removeEventListener('pagehide', handleLeave);
+      window.removeEventListener('beforeunload', handleLeave);
+      handleLeave();
+      supabase.removeChannel(channel);
+      if (platformChannelRef.current === channel) {
+        platformChannelRef.current = null;
+      }
+    };
+  }, [currentUserId, buildPresencePayload]);
+
+  // Keep presence metadata in sync when user navigates or updates profile
+  useEffect(() => {
+    const channel = platformChannelRef.current;
+    if (!channel) return;
+    channel.track(buildPresencePayload(presenceKeyRef.current)).catch(() => {});
+  }, [screen, profile?.display_name, profile?.avatar_url, profile?.zone, isGuest, buildPresencePayload]);
+
+  const activeUsersCount = useMemo(() => Math.max(1, onlineUsers.length), [onlineUsers.length]);
+
+  const handleSendPlatformGameInvite = useCallback(async (invite: PlatformGameInvite) => {
+    const channel = platformChannelRef.current;
+    if (!channel) return;
+    await channel.send({
+      type: 'broadcast',
+      event: 'platform:game_invite',
+      payload: invite,
+    });
+  }, []);
+
+  const handleAcceptPlatformInvite = useCallback(async () => {
+    if (!incomingPlatformInvite || !currentUserId) return;
+    const inv = incomingPlatformInvite;
+    setIncomingPlatformInvite(null);
+    await platformChannelRef.current?.send({
+      type: 'broadcast',
+      event: 'platform:game_accept',
+      payload: {
+        toUserId: inv.fromUserId,
+        fromUserId: currentUserId,
+        fromName: profile?.display_name || 'Vecino de La Cruz',
+        game: inv.game,
+        roomCode: inv.roomCode,
+      },
+    });
+    setPendingAutoRoom({
+      roomCode: inv.roomCode,
+      game: (inv.game as GameKind) || 'pong',
+      role: 'guest',
+      opponentId: inv.fromUserId,
+      opponentName: inv.fromName,
+    });
+    const nextEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'juegos' };
+    setScreen('juegos');
+    currentNavEntryRef.current = nextEntry;
+  }, [incomingPlatformInvite, currentUserId, profile?.display_name]);
+
+  const handleDeclinePlatformInvite = useCallback(async () => {
+    if (!incomingPlatformInvite) return;
+    const inv = incomingPlatformInvite;
+    setIncomingPlatformInvite(null);
+    await platformChannelRef.current?.send({
+      type: 'broadcast',
+      event: 'platform:game_decline',
+      payload: {
+        toUserId: inv.fromUserId,
+        fromName: profile?.display_name || 'Vecino de La Cruz',
+      },
+    });
+  }, [incomingPlatformInvite, profile?.display_name]);
 
   // Initialize Supabase session + listener
   useEffect(() => {
     fetchSettings();
 
+    // Seed browser history entry so hardware/browser Back button stays inside the app
+    try {
+      const startEntry = currentNavEntryRef.current;
+      if (!window.history.state?.vvNav) {
+        window.history.replaceState({ vvNav: startEntry, vvIdx: navStackRef.current.length }, '', screenToHash(startEntry));
+      }
+    } catch {
+      // ignore history errors
+    }
+
     supabase.auth.getSession().then(({ data }) => {
       const session = data.session;
       if (session?.user) {
         syncUserAccount(session.user.id, session.user.email || null);
-        setScreen('home');
+        // Preserve the user's current screen on refresh; only redirect away from splash/auth
+        if (currentNavEntryRef.current.screen === 'splash' || currentNavEntryRef.current.screen === 'auth') {
+          const homeEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'home' };
+          navStackRef.current = [];
+          setScreen('home');
+          try {
+            window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
+          } catch {
+            // ignore
+          }
+        }
       } else {
         const gestorFlag = readGestorSessionFlag();
         const eligibleFlag = readGestorEligibleFlag();
@@ -1022,7 +1411,16 @@ export default function App() {
             avatar_url: null,
           });
           fetchPosts(activeFallback.userId);
-          setScreen('home');
+          if (currentNavEntryRef.current.screen === 'splash' || currentNavEntryRef.current.screen === 'auth') {
+            const homeEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'home' };
+            navStackRef.current = [];
+            setScreen('home');
+            try {
+              window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
+            } catch {
+              // ignore
+            }
+          }
         } else {
           fetchPosts(null);
         }
@@ -1075,26 +1473,245 @@ export default function App() {
     };
   }, [fetchPosts, fetchSettings, syncUserAccount]);
 
-  const handleNavigate = (next: AppScreen, filterCategory?: string) => {
-    playModuleSound(next);
-    if (screen === 'vertice_box' && next !== 'vertice_box') {
+  const applyNavEntry = useCallback((entry: NavEntry, shouldScroll = true) => {
+    const prevScreen = currentNavEntryRef.current.screen;
+    if (prevScreen === 'vertice_box' && entry.screen !== 'vertice_box') {
       setActiveMediaOwner((cur) => (cur === 'cinehoy' || cur === 'tocadisco' ? null : cur));
     }
-    if (next === 'marketplace') {
-      setMarketFilter(filterCategory || 'all');
-      setMarketQuery('');
-    } else if (next === 'publish') {
-      setPublishCategory(filterCategory === 'venta' ? 'compra_venta' : filterCategory || 'compra_venta');
-      setPublishIntent(filterCategory === 'compra' ? 'compra' : 'venta');
-    } else if (next === 'vertice_box') {
-      setVerticeBoxTab(filterCategory === 'tocadisco' ? 'tocadisco' : 'cinehoy');
-    }
-    if (next !== 'mensajes') {
+    if (entry.screen !== 'mensajes') {
       setInitialMessageThread(null);
     }
-    setScreen(next);
+    setMarketFilter(entry.marketFilter);
+    setMarketQuery(entry.marketQuery);
+    setPublishCategory(entry.publishCategory);
+    setPublishIntent(entry.publishIntent);
+    setVerticeBoxTab(entry.verticeBoxTab);
+    setScreen(entry.screen);
+    currentNavEntryRef.current = entry;
+    saveNavState(entry, navStackRef.current);
+    if (shouldScroll) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const pushNavEntry = useCallback(
+    (nextEntry: NavEntry, shouldScroll = true) => {
+      const prevEntry = currentNavEntryRef.current;
+      if (!isSameNavEntry(prevEntry, nextEntry)) {
+        navStackRef.current = pushStackEntry(navStackRef.current, prevEntry);
+        try {
+          window.history.pushState(
+            { vvNav: nextEntry, vvIdx: navStackRef.current.length },
+            '',
+            screenToHash(nextEntry)
+          );
+        } catch {
+          // ignore history errors
+        }
+      }
+      applyNavEntry(nextEntry, shouldScroll);
+    },
+    [applyNavEntry]
+  );
+
+  const handleGoBack = useCallback(() => {
+    // Step 1: Close the topmost open overlay/modal first (one action back)
+    if (phoneActionTargetRef.current) {
+      setPhoneActionTarget(null);
+      return;
+    }
+    if (infoModalOpenRef.current) {
+      setInfoModalOpen(false);
+      return;
+    }
+    if (tokenBankOpenRef.current) {
+      setTokenBankOpen(false);
+      return;
+    }
+    if (selectedPostRef.current) {
+      setSelectedPost(null);
+      return;
+    }
+    if (recoveryOpenRef.current) {
+      setRecoveryOpen(false);
+      return;
+    }
+
+    const current = currentNavEntryRef.current;
+    const stack = [...navStackRef.current];
+    const loggedIn = Boolean(currentUserIdRef.current) && !isGuestRef.current;
+
+    let target: NavEntry | null = null;
+    while (stack.length > 0) {
+      const candidate = stack.pop()!;
+      if (isSameNavEntry(candidate, current)) continue;
+      // Do not send an authenticated user back to splash/auth on back button
+      if (loggedIn && (candidate.screen === 'splash' || candidate.screen === 'auth')) {
+        continue;
+      }
+      target = candidate;
+      break;
+    }
+
+    navStackRef.current = stack;
+    if (!target) {
+      if (current.screen === 'auth' && !loggedIn) {
+        target = { ...current, screen: 'splash' };
+      } else if (current.screen !== 'home') {
+        target = { ...current, screen: 'home' };
+      } else {
+        return;
+      }
+    }
+
+    try {
+      window.history.replaceState(
+        { vvNav: target, vvIdx: navStackRef.current.length },
+        '',
+        screenToHash(target)
+      );
+    } catch {
+      // ignore
+    }
+    playSoftClick();
+    applyNavEntry(target, true);
+  }, [applyNavEntry]);
+
+  // Intercept browser & Android hardware Back button to step one action/window back
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      if (isHandlingPopRef.current) return;
+
+      // Close open modal first instead of leaving the current screen
+      if (phoneActionTargetRef.current) {
+        setPhoneActionTarget(null);
+        try {
+          window.history.pushState(
+            { vvNav: currentNavEntryRef.current, vvIdx: navStackRef.current.length },
+            '',
+            screenToHash(currentNavEntryRef.current)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (infoModalOpenRef.current) {
+        setInfoModalOpen(false);
+        try {
+          window.history.pushState(
+            { vvNav: currentNavEntryRef.current, vvIdx: navStackRef.current.length },
+            '',
+            screenToHash(currentNavEntryRef.current)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (tokenBankOpenRef.current) {
+        setTokenBankOpen(false);
+        try {
+          window.history.pushState(
+            { vvNav: currentNavEntryRef.current, vvIdx: navStackRef.current.length },
+            '',
+            screenToHash(currentNavEntryRef.current)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (selectedPostRef.current) {
+        setSelectedPost(null);
+        try {
+          window.history.pushState(
+            { vvNav: currentNavEntryRef.current, vvIdx: navStackRef.current.length },
+            '',
+            screenToHash(currentNavEntryRef.current)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (recoveryOpenRef.current) {
+        setRecoveryOpen(false);
+        try {
+          window.history.pushState(
+            { vvNav: currentNavEntryRef.current, vvIdx: navStackRef.current.length },
+            '',
+            screenToHash(currentNavEntryRef.current)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      const loggedIn = Boolean(currentUserIdRef.current) && !isGuestRef.current;
+      const rawNav = event.state?.vvNav as Partial<NavEntry> | undefined;
+      if (rawNav) {
+        const nextEntry = normalizeNavEntry(rawNav);
+        if (loggedIn && (nextEntry.screen === 'splash' || nextEntry.screen === 'auth')) {
+          const homeEntry: NavEntry = { ...nextEntry, screen: 'home' };
+          navStackRef.current = [];
+          try {
+            window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
+          } catch {
+            // ignore
+          }
+          applyNavEntry(homeEntry, true);
+          return;
+        }
+        // Keep internal stack synchronized with browser history index
+        const idx = typeof event.state?.vvIdx === 'number' ? event.state.vvIdx : -1;
+        if (idx >= 0 && idx < navStackRef.current.length) {
+          navStackRef.current = navStackRef.current.slice(0, idx);
+        } else if (navStackRef.current.length > 0) {
+          navStackRef.current = navStackRef.current.slice(0, -1);
+        }
+        applyNavEntry(nextEntry, true);
+        return;
+      }
+
+      // Fallback to internal history stack
+      handleGoBack();
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [applyNavEntry, handleGoBack]);
+
+  const handleNavigate = (next: AppScreen, filterCategory?: string) => {
+    playModuleSound(next);
+    const prev = currentNavEntryRef.current;
+    const nextEntry: NavEntry = {
+      ...prev,
+      screen: next,
+      marketFilter: next === 'marketplace' ? filterCategory || 'all' : prev.marketFilter,
+      marketQuery: next === 'marketplace' ? '' : prev.marketQuery,
+      publishCategory:
+        next === 'publish'
+          ? filterCategory === 'venta'
+            ? 'compra_venta'
+            : filterCategory || 'compra_venta'
+          : prev.publishCategory,
+      publishIntent:
+        next === 'publish'
+          ? filterCategory === 'compra'
+            ? 'compra'
+            : 'venta'
+          : prev.publishIntent,
+      verticeBoxTab:
+        next === 'vertice_box'
+          ? filterCategory === 'tocadisco'
+            ? 'tocadisco'
+            : 'cinehoy'
+          : prev.verticeBoxTab,
+    };
+    pushNavEntry(nextEntry, true);
     trackAppEvent('screen_view', 'screen', next, filterCategory ? { category: filterCategory } : {});
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectPost = (post: ParsedPost) => {
@@ -1108,15 +1725,20 @@ export default function App() {
   };
 
   const handleHomeSearch = (query: string) => {
-    setMarketFilter('all');
-    setMarketQuery(query);
-    setScreen('marketplace');
+    const nextEntry: NavEntry = {
+      ...currentNavEntryRef.current,
+      screen: 'marketplace',
+      marketFilter: 'all',
+      marketQuery: query,
+    };
+    pushNavEntry(nextEntry, true);
     trackAppEvent('search', 'marketplace', query, { query });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLogout = async () => {
     clearGestorSessionFlag();
+    clearNavState();
+    navStackRef.current = [];
     await supabase.auth.signOut();
     setIsGuest(false);
     setIsAdmin(false);
@@ -1126,7 +1748,13 @@ export default function App() {
     setProfile(null);
     setCurrentUserId(null);
     setUserEmail(null);
-    setScreen('splash');
+    const splashEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'splash' };
+    try {
+      window.history.replaceState({ vvNav: splashEntry, vvIdx: 0 }, '', '#/');
+    } catch {
+      // ignore
+    }
+    applyNavEntry(splashEntry, true);
   };
 
   const categoryScreenConfig = useMemo(() => {
@@ -1169,7 +1797,7 @@ export default function App() {
         backgroundUrl={visualSettings.splashBgUrl}
         darkMode={darkMode}
         onToggleDark={toggleDark}
-        onStart={() => setScreen('auth')}
+        onStart={() => pushNavEntry({ ...currentNavEntryRef.current, screen: 'auth' }, true)}
       />
     );
   }
@@ -1179,12 +1807,19 @@ export default function App() {
       <AuthView
         darkMode={darkMode}
         onToggleDark={toggleDark}
-        onBack={() => setScreen('splash')}
+        onBack={handleGoBack}
         onGuest={() => {
           setIsAdmin(false);
           setGestorUnlocked(false);
           setIsGuest(true);
-          setScreen('home');
+          navStackRef.current = [];
+          const homeEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'home' };
+          try {
+            window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
+          } catch {
+            // ignore
+          }
+          applyNavEntry(homeEntry, true);
         }}
         onAuthSuccess={(opts) => {
           const resolvedUid = opts?.userId || null;
@@ -1202,7 +1837,14 @@ export default function App() {
           if (opts?.isNewRegistration || !hasAcceptedRules(resolvedUid, resolvedEmail)) {
             setRulesModalOpen(true);
           }
-          setScreen('home');
+          navStackRef.current = [];
+          const homeEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'home' };
+          try {
+            window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
+          } catch {
+            // ignore
+          }
+          applyNavEntry(homeEntry, true);
         }}
       />
     );
@@ -1267,32 +1909,38 @@ export default function App() {
           className="fixed inset-0 w-full h-full object-cover opacity-20 pointer-events-none z-0"
         />
       )}
-      {/* Desktop / Tablet Top Bar (compact mobile fit, green & yellow wordmark, global mute) */}
+      {/* Desktop / Tablet Top Bar (hidden when inside full-screen Chat Foro) */}
+      {screen !== 'foro' && (
       <header className="sticky top-0 z-30 w-full bg-white/80 dark:bg-[#0e1419]/80 backdrop-blur-lg border-b border-slate-200/60 dark:border-slate-800/60">
-        <div className="max-w-[1600px] w-full mx-auto px-2 sm:px-5 h-16 sm:h-20 flex items-center justify-between gap-1 sm:gap-3 min-w-0">
-          {/* Zone 1: Expressive Brand Wordmark — always shows full "Vértice VIVO" without clipping */}
+        <div className="max-w-[1600px] w-full mx-auto px-2 sm:px-5 h-[76px] sm:h-24 flex items-center justify-between gap-1 sm:gap-3 min-w-0">
+          {/* Zone 1: Enlarged Expressive Brand Wordmark — opens About Vértice Vivo modal */}
           <button
             type="button"
-            onClick={() => handleNavigate('home')}
-            className="flex items-center gap-1 sm:gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => {
+              playSoftClick();
+              setInfoModalOpen(true);
+            }}
+            title="¿Qué es Vértice Vivo? Toca para conocer la plataforma"
+            aria-label="Conoce qué es Vértice Vivo y su desarrollador"
+            className="flex items-center gap-1.5 sm:gap-3 text-left whitespace-nowrap shrink-0 cursor-pointer group"
           >
             <BrandLogo size="sm" />
             {(!visualSettings.brandTitle ||
               visualSettings.brandTitle.trim().toLowerCase() === 'vértice vivo' ||
               visualSettings.brandTitle.trim().toLowerCase() === 'vertice vivo') ? (
-              <span className="inline-flex items-baseline gap-1 leading-none select-none whitespace-nowrap">
-                <span className="vv-wordmark font-extrabold text-[12px] sm:text-xl bg-gradient-to-r from-[#0d7a33] via-[#16b84e] to-[#f59e0b] dark:from-[#4ade80] dark:via-[#22c55e] dark:to-[#ffd62e] bg-clip-text text-transparent flex items-baseline">
-                  <span className="text-[1.18em] leading-[0.88] font-black -mr-[0.03em] bg-gradient-to-b from-[#ffd62e] via-[#16b84e] to-[#0a5c26] dark:from-[#ffe066] dark:via-[#4ade80] dark:to-[#16b84e] bg-clip-text text-transparent">
+              <span className="inline-flex items-baseline gap-1 sm:gap-1.5 leading-none select-none whitespace-nowrap">
+                <span className="vv-wordmark vv-brand-outlined font-black text-[16px] sm:text-2xl lg:text-[26px] flex items-baseline">
+                  <span className="text-[1.15em] leading-[0.88] font-black -mr-[0.02em]">
                     V
                   </span>
                   <span>értice</span>
                 </span>
-                <span className="vv-wordmark-vivo font-black text-[10.5px] sm:text-base uppercase bg-gradient-to-r from-[#d97706] via-[#f59e0b] to-[#ffd62e] bg-clip-text text-transparent">
-                  <span className="text-[1.12em] leading-[0.88] inline-block -mr-[0.01em]">V</span>IVO
+                <span className="vv-wordmark-vivo vv-brand-outlined-vivo font-black text-[13px] sm:text-lg lg:text-xl uppercase">
+                  <span className="text-[1.1em] leading-[0.88] inline-block -mr-[0.01em]">V</span>IVO
                 </span>
               </span>
             ) : (
-              <span className="vv-wordmark font-extrabold text-[12px] sm:text-lg tracking-tight bg-gradient-to-r from-[#16b84e] to-[#f59e0b] bg-clip-text text-transparent whitespace-nowrap">
+              <span className="vv-wordmark vv-brand-outlined font-black text-[15px] sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap">
                 {visualSettings.brandTitle}
               </span>
             )}
@@ -1330,9 +1978,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleNavigate('foro')}
-              className={`hover:text-[#16b84e] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                screen === 'foro' ? 'text-[#16b84e] font-bold' : ''
-              }`}
+              className="hover:text-[#16b84e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Foro
             </button>
@@ -1347,8 +1993,21 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Global Mute + Inbox + Admin/Auth (compact on mobile so full wordmark fits) */}
+          {/* Zone 3: Active Users Count (green number only) + Global Mute + Inbox + Admin/Auth */}
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <div
+              title={`${activeUsersCount} personas activas en la plataforma`}
+              aria-label={`${activeUsersCount} personas activas`}
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-200/90 dark:border-emerald-800/70 bg-emerald-50/75 dark:bg-emerald-950/35 whitespace-nowrap shrink-0 select-none"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#16b84e] animate-pulse shrink-0" />
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                personas activas
+              </span>
+              <span className="text-sm font-black text-[#16b84e] tabular-nums leading-none">
+                {activeUsersCount}
+              </span>
+            </div>
             <button
               type="button"
               onClick={toggleGlobalMuted}
@@ -1381,14 +2040,19 @@ export default function App() {
               className={`relative min-h-[34px] min-w-[34px] sm:min-h-[40px] sm:min-w-[40px] px-1 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-xl border transition-colors cursor-pointer ${
                 screen === 'mensajes'
                   ? 'border-[#16b84e] bg-emerald-50 dark:bg-emerald-950/40 text-[#16b84e]'
-                  : 'border-slate-200/80 dark:border-slate-700/80 bg-white/60 dark:bg-slate-800/50 hover:border-[#16b84e]'
+                  : unreadMessagesCount > 0
+                    ? 'border-red-400/80 dark:border-red-500/70 bg-red-50/70 dark:bg-red-950/30 hover:border-red-500'
+                    : 'border-slate-200/80 dark:border-slate-700/80 bg-white/60 dark:bg-slate-800/50 hover:border-[#16b84e]'
               }`}
             >
-              <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#16b84e]" />
+              <Mail className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${unreadMessagesCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-[#16b84e]'}`} />
               <span className="hidden lg:inline text-xs font-semibold">Bandeja</span>
               {unreadMessagesCount > 0 && (
-                <span className="absolute -top-1.5 -right-1 text-xs sm:text-sm font-black leading-none tabular-nums text-amber-600/90 dark:text-[#ffd62e]/90 pointer-events-none select-none">
-                  {unreadMessagesCount}
+                <span
+                  title={`${unreadMessagesCount} mensaje${unreadMessagesCount === 1 ? '' : 's'} sin leer`}
+                  className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black leading-none tabular-nums flex items-center justify-center shadow-md ring-2 ring-white dark:ring-[#131b22] animate-pulse pointer-events-none select-none"
+                >
+                  {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
                 </span>
               )}
             </button>
@@ -1419,10 +2083,27 @@ export default function App() {
             )}
           </div>
         </div>
+        {/* Compact mobile strip displaying only the green count of personas activas */}
+        <div className="md:hidden border-t border-slate-200/50 dark:border-slate-800/50 bg-emerald-50/55 dark:bg-emerald-950/25 px-3 py-1 flex items-center justify-center gap-1.5 select-none">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#16b84e] animate-pulse shrink-0" />
+          <span className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+            personas activas:
+          </span>
+          <span className="text-[11.5px] font-black text-[#16b84e] tabular-nums leading-none">
+            {activeUsersCount}
+          </span>
+        </div>
       </header>
+      )}
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 pt-4 pb-24 md:pb-10">
+      <main
+        className={
+          screen === 'foro'
+            ? 'flex-1 w-full h-[100dvh] overflow-hidden'
+            : 'flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 pt-4 pb-24 md:pb-10'
+        }
+      >
         {screen === 'home' && !isGuest && currentUserId && (
           <div className="mb-4 flex flex-col items-center justify-center text-center px-4 py-3">
             <button
@@ -1481,11 +2162,11 @@ export default function App() {
             <>
               <button
                 type="button"
-                onClick={() => handleNavigate('home')}
+                onClick={handleGoBack}
                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/95 dark:bg-[#161f27]/95 border border-slate-200 dark:border-slate-800 hover:border-[#16b84e]/50 text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4 text-[#16b84e]" />
-                <span>Volver al inicio</span>
+                <span>Volver</span>
               </button>
               {screen === 'admin' ? (
                 <span className="min-h-[34px] px-3 py-1 rounded-full bg-[#16b84e]/15 border border-[#16b84e]/40 text-[#0f8f3b] dark:text-[#4ade80] text-xs font-extrabold inline-flex items-center gap-1.5 tabular-nums">
@@ -1547,6 +2228,7 @@ export default function App() {
             favorites={favorites}
             postRatings={postRatings}
             isGuest={isGuest}
+            isAdmin={isAdmin}
             unreadMessagesCount={unreadMessagesCount}
             forumTodayCount={forumTodayCount}
             moduleCounts={moduleCountsData.byScreen}
@@ -1561,6 +2243,7 @@ export default function App() {
             onSearch={handleHomeSearch}
             onToggleFavorite={toggleFavorite}
             onSelectPost={handleSelectPost}
+            onOpenTokens={() => setTokenBankOpen(true)}
             onGoToAuth={() => setScreen('auth')}
           />
         )}
@@ -1594,31 +2277,55 @@ export default function App() {
         )}
 
         {categoryScreenConfig && (
-          <MarketplaceView
-            key={screen}
-            title={categoryScreenConfig.title}
-            subtitle={categoryScreenConfig.subtitle}
-            posts={posts}
-            initialCategory={categoryScreenConfig.cat}
-            favorites={favorites}
-            postRatings={postRatings}
-            postViewCounts={postViewCounts}
-            isGuest={isGuest}
-            currentUserId={currentUserId}
-            onToggleFavorite={toggleFavorite}
-            onSelectPost={handleSelectPost}
-            onPublishClick={() => handleNavigate('publish', categoryScreenConfig.cat)}
-            onOpenPrivateMessage={(target) => {
-              setInitialMessageThread({
-                otherUserId: target.userId,
-                otherUserName: target.name,
-                otherUserAvatar: target.avatar || undefined,
-                postId: target.postId,
-                postTitle: target.postTitle || categoryScreenConfig.title,
-              });
-              handleNavigate('mensajes');
-            }}
-          />
+          <>
+            {screen === 'eventos' && (
+              <FacebookLiveCard
+                visualSettings={visualSettings}
+                isAdmin={isAdmin}
+                mode="eventos"
+                onUpdateSettings={async (patch) => {
+                  const nextSettings = { ...visualSettings, ...patch };
+                  setVisualSettings(nextSettings);
+                  try {
+                    localStorage.setItem('vv_visual_config_backup', JSON.stringify(nextSettings));
+                  } catch {
+                    // ignore
+                  }
+                  await supabase.from('app_settings').upsert({
+                    setting_key: 'visual_config',
+                    setting_value: nextSettings,
+                    updated_by: currentUserId || null,
+                    updated_at: new Date().toISOString(),
+                  });
+                }}
+              />
+            )}
+            <MarketplaceView
+              key={screen}
+              title={categoryScreenConfig.title}
+              subtitle={categoryScreenConfig.subtitle}
+              posts={posts}
+              initialCategory={categoryScreenConfig.cat}
+              favorites={favorites}
+              postRatings={postRatings}
+              postViewCounts={postViewCounts}
+              isGuest={isGuest}
+              currentUserId={currentUserId}
+              onToggleFavorite={toggleFavorite}
+              onSelectPost={handleSelectPost}
+              onPublishClick={() => handleNavigate('publish', categoryScreenConfig.cat)}
+              onOpenPrivateMessage={(target) => {
+                setInitialMessageThread({
+                  otherUserId: target.userId,
+                  otherUserName: target.name,
+                  otherUserAvatar: target.avatar || undefined,
+                  postId: target.postId,
+                  postTitle: target.postTitle || categoryScreenConfig.title,
+                });
+                handleNavigate('mensajes');
+              }}
+            />
+          </>
         )}
 
         {screen === 'favoritos' && (() => {
@@ -1884,7 +2591,7 @@ export default function App() {
             onRefreshPosts={() => fetchPosts(currentUserId)}
             onSelectPost={handleSelectPost}
             onRequireAuth={() => setScreen('auth')}
-            onBack={() => handleNavigate('home')}
+            onBack={handleGoBack}
             onOpenPrivateMessage={(target) => {
               setInitialMessageThread({
                 otherUserId: target.userId,
@@ -1921,7 +2628,7 @@ export default function App() {
                 updated_at: new Date().toISOString(),
               });
             }}
-            onBack={() => handleNavigate('home')}
+            onBack={handleGoBack}
           />
         )}
 
@@ -2063,7 +2770,7 @@ export default function App() {
               });
             }}
             onRequireAuth={() => setScreen('auth')}
-            onBack={() => handleNavigate('home')}
+            onBack={handleGoBack}
           />
         )}
 
@@ -2157,6 +2864,10 @@ export default function App() {
             isGuest={isGuest}
             globalMuted={globalMuted}
             onRequireAuth={() => setScreen('auth')}
+            platformUsers={onlineUsers}
+            onSendPlatformGameInvite={handleSendPlatformGameInvite}
+            pendingAutoRoom={pendingAutoRoom}
+            onConsumePendingAutoRoom={() => setPendingAutoRoom(null)}
           />
         )}
 
@@ -2200,7 +2911,7 @@ export default function App() {
               pendingAccessKeyAttempt={pendingAccessKeyAttempt}
               onConsumePendingAttempt={() => setPendingAccessKeyAttempt(null)}
               onUnlocked={() => setGestorUnlocked(true)}
-              onCancel={() => handleNavigate('home')}
+              onCancel={handleGoBack}
             />
           ) : isAdmin ? (
             <AdminView
@@ -2253,7 +2964,7 @@ export default function App() {
       />
 
       {/* Audio exclusivity toast */}
-      {mediaConflictMsg && (
+      {mediaConflictMsg && screen !== 'foro' && (
         <div
           role="status"
           className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-24px)] rounded-2xl bg-slate-950/95 text-white border border-[#ffd62e]/80 px-4 py-3 shadow-2xl flex items-center justify-between gap-3 vv-pop-in"
@@ -2271,7 +2982,7 @@ export default function App() {
       )}
 
       {/* Compact Persistent Mini Radio Bar across other screens */}
-      {activeRadio && screen !== 'emisoras' && (
+      {activeRadio && screen !== 'emisoras' && screen !== 'foro' && (
         <div className="fixed bottom-18 md:bottom-4 right-3 left-3 md:left-auto md:w-96 z-40 rounded-2xl bg-[#0d3b20] text-white shadow-xl border border-white/15 px-3.5 py-2.5 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -2315,7 +3026,7 @@ export default function App() {
       )}
 
       {/* Floating Incoming Private Message Alert Toast */}
-      {incomingMsgToast && screen !== 'mensajes' && (
+      {incomingMsgToast && screen !== 'mensajes' && screen !== 'foro' && (
         <div
           role="alert"
           className="fixed top-20 right-3 left-3 sm:left-auto sm:w-96 z-50 rounded-2xl bg-[#0d3b20] text-white border-2 border-[#ffd62e] shadow-2xl p-3.5 flex items-start gap-3 vv-pop-in"
@@ -2390,7 +3101,8 @@ export default function App() {
         />
       )}
 
-      {/* Mobile Bottom Tab Bar (Thumb Zone, <= 15% viewport height) */}
+      {/* Mobile Bottom Tab Bar (hidden inside full-screen Chat Foro) */}
+      {screen !== 'foro' && (
       <nav
         aria-label="Navegación principal"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-16 pb-safe bg-white/95 dark:bg-[#131b22]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center"
@@ -2416,14 +3128,15 @@ export default function App() {
               <Icon className="w-5 h-5" />
               <span>{item.label}</span>
               {item.badge && item.badge > 0 ? (
-                <span className="absolute top-0.5 right-3 text-sm font-black leading-none tabular-nums text-amber-600/90 dark:text-[#ffd62e]/90 pointer-events-none select-none">
-                  {item.badge}
+                <span className="absolute top-1 right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black leading-none tabular-nums flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-[#131b22] pointer-events-none select-none">
+                  {item.badge > 99 ? '99+' : item.badge}
                 </span>
               ) : null}
             </button>
           );
         })}
       </nav>
+      )}
 
       {/* Post Detail Modal */}
       {selectedPost && (
@@ -2454,8 +3167,7 @@ export default function App() {
             setSelectedPost(null);
             setInitialMessageThread(target);
             fetchDirectMessages(currentUserId);
-            setScreen('mensajes');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            pushNavEntry({ ...currentNavEntryRef.current, screen: 'mensajes' }, true);
           }}
           allPosts={posts}
           onRefreshMessages={() => fetchDirectMessages(currentUserId)}
@@ -2746,51 +3458,136 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* Global Ayuda e Información Modal */}
+      {/* Global About Vértice Vivo Modal (opened from top-bar logo / wordmark) */}
       {infoModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
-          aria-label="Ayuda e información de Vértice Vivo"
+          aria-label="¿Qué es Vértice Vivo?"
+          onClick={() => setInfoModalOpen(false)}
         >
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 space-y-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div className="flex items-center gap-4">
-                <BrandLogo size="md" />
-                <div>
-                  <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
-                    Vértice Vivo · La Cruz, Nariño
-                  </h2>
-                  <p className="text-xs font-bold text-[#16b84e] mt-0.5">
-                    Vértice Vivo 0.1.0 · Versión 1.0
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Su tierra, su fuerza, su gente · Plataforma comunitaria integral
-                  </p>
-                </div>
-              </div>
+          <div
+            className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-white dark:bg-[#141c24] border border-slate-200 dark:border-slate-800 shadow-2xl vv-pop-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Hero Header: Big centered logo FIRST */}
+            <div className="relative bg-gradient-to-b from-[#0b3b20] via-[#0f5130] to-[#132920] px-6 pt-7 pb-6 text-center rounded-t-3xl overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(22,184,78,0.38),transparent_62%)]"
+              />
               <button
                 type="button"
                 onClick={() => setInfoModalOpen(false)}
-                aria-label="Cerrar ayuda e información"
-                className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="Cerrar ventana de Vértice Vivo"
+                className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
+
+              <div className="relative z-10 flex flex-col items-center">
+                <div className="p-2 flex items-center justify-center">
+                  <BrandLogo size="md" animated="alive" />
+                </div>
+                <h2 className="mt-2 inline-flex items-baseline gap-1.5 leading-none select-none">
+                  <span className="vv-wordmark vv-brand-outlined font-black text-3xl sm:text-4xl flex items-baseline">
+                    <span className="text-[1.12em] leading-[0.88] font-black -mr-[0.02em]">
+                      V
+                    </span>
+                    <span>értice</span>
+                  </span>
+                  <span className="vv-wordmark-vivo vv-brand-outlined-vivo font-black text-2xl sm:text-3xl uppercase">
+                    <span className="text-[1.08em] leading-[0.88] inline-block -mr-[0.01em]">
+                      V
+                    </span>
+                    IVO
+                  </span>
+                </h2>
+                <p className="mt-2 text-xs sm:text-sm font-bold tracking-wide text-emerald-200">
+                  La Cruz, Nariño · Su tierra, su fuerza, su gente
+                </p>
+                <p className="mt-1 text-[11px] text-white/75">
+                  El punto de encuentro digital donde la economía y la comunidad se mueven juntas
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-3">
-              <div className="rounded-2xl bg-emerald-50/75 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/60 p-4 space-y-1.5">
-                <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-[#16b84e]" />
-                  <span>¿Por qué se creó la aplicación? (Objeto)</span>
+            {/* Body */}
+            <div className="p-5 sm:p-6 space-y-4">
+              {/* Qué es Vértice Vivo */}
+              <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/60 p-4 space-y-2">
+                <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+                  <Heart className="w-4 h-4 text-[#16b84e] shrink-0" />
+                  <span>¿Qué es Vértice Vivo?</span>
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                  Vértice Vivo nació con el propósito de ayudar a mover el dinero en La Cruz, Nariño: impulsar el comercio, dar visibilidad a los negocios y emprendimientos locales para el crecimiento comunitario, facilitar encontrar todo lo que necesitas en un solo lugar y ayudarnos a mover con más facilidad por el municipio.
+                  Es la <strong>plaza digital viva de La Cruz, Nariño</strong>: un solo lugar hecho a la medida de nuestra gente para que el comercio, el trabajo, la movilidad, la comunicación y la cultura del municipio estén conectados todos los días.
+                </p>
+                <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                  No es solo una cartelera de anuncios ni un chat más. Es un <strong>ecosistema comunitario completo</strong> que une necesidades reales con soluciones locales: desde comprar o vender un producto, pedir un mototaxi o un domicilio, hasta enterarse de un evento en vivo, disfrutar de música y cine o saludar a los vecinos.
                 </p>
               </div>
 
+              {/* Intención / mover el dinero */}
+              <div className="rounded-2xl bg-amber-50/85 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-700/50 p-4 space-y-2">
+                <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-amber-600 dark:text-[#ffd62e] shrink-0" />
+                  <span>Su verdadera intención: mover el dinero en nuestra comunidad</span>
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                  Vértice Vivo nació con una idea clara y poderosa: <strong>hacer que la plata circule de manera continua entre la gente de La Cruz</strong>. Cuando le compras a un vecino, contratas a un trabajador local, pides una carrera o un domicilio, mueves una cosecha o participas en una subasta dentro de la app, ese dinero se queda fortaleciendo hogares, negocios y emprendimientos de nuestra propia tierra.
+                </p>
+              </div>
+
+              {/* Qué puedes hacer */}
+              <div className="space-y-2.5">
+                <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
+                  ¿Para qué sirve y qué encuentras aquí?
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-1">
+                    <p className="text-xs font-extrabold text-[#16b84e] uppercase tracking-wide">
+                      Comercio y economía
+                    </p>
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      Compra y venta, Anuncios, Directorio comercial, Centro Comercial (Mall virtual), Subastas en vivo, Empeños, Empleo, Inmuebles, Vehículos, Campo y Bolsa (próx.).
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-1">
+                    <p className="text-xs font-extrabold text-[#16b84e] uppercase tracking-wide">
+                      Movilidad y servicios
+                    </p>
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      Mototaxis verificados con GPS en vivo, Domicilios y encargos, Mapa GPS interactivo, Farmacias de turno y líneas de emergencia locales.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-1">
+                    <p className="text-xs font-extrabold text-[#16b84e] uppercase tracking-wide">
+                      Conexión directa
+                    </p>
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      Foro & Chat en pantalla completa (stickers, audios, videos cortos y texto), Bandeja privada, burbuja flotante, alertas en el celular y contacto directo por llamada o WhatsApp.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-1">
+                    <p className="text-xs font-extrabold text-[#16b84e] uppercase tracking-wide">
+                      Entretenimiento y cultura
+                    </p>
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      Vértice Box con Películas, Top 5 Tráilers, Rocola MP3 y Videos, Mi rocola personalizada privada, Eventos con en vivos de Facebook, Emisoras en vivo, Calendario, Mascotas y Perdidos.
+                    </p>
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-3.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <strong className="text-slate-900 dark:text-white">Además:</strong> Juegos online 1v1 (con retos en vivo a personas conectadas), Chatbot guía que conoce toda la app, contador en verde de personas activas, actualizaciones automáticas y próximamente el <strong>Banco de tokens (fichas)</strong> para juegos, apuestas, cambios, ventas, compras y domicilios.
+                </div>
+              </div>
+
+              {/* Misión y Visión */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
                   <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
@@ -2798,7 +3595,7 @@ export default function App() {
                     <span>Misión</span>
                   </h3>
                   <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    Conectar de forma directa a vendedores, compradores, campesinos, trabajadores, conductores verificados y familias de La Cruz a través de anuncios, directorio comercial, subastas en vivo, empeños, mototaxis con GPS, domicilios, empleo, eventos, emisoras y foro comunitario.
+                    Conectar de forma directa a familias, comerciantes, campesinos, trabajadores, emprendedores y conductores de La Cruz para que encuentren oportunidades reales, se comuniquen rápido y hagan crecer juntos la economía local.
                   </p>
                 </div>
 
@@ -2808,42 +3605,155 @@ export default function App() {
                     <span>Visión</span>
                   </h3>
                   <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    Convertirse en la red digital de referencia en La Cruz y el norte de Nariño para fortalecer la economía local, generar oportunidades reales de ingreso y hacer crecer unidos a toda nuestra comunidad.
+                    Ser el motor digital de referencia en La Cruz y el norte de Nariño: una plataforma cercana, segura y en constante evolución donde cada persona tenga herramientas reales para vender, trabajar, aprender y compartir.
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 p-4 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                <p className="font-bold text-slate-900 dark:text-white">
-                  ¿Qué puedes hacer en Vértice Vivo 0.1.0 (Versión 1.0)?
-                </p>
-                <p>
-                  Comprar y vender · Registrar negocios en el Directorio · Pedir o prestar servicio en Mototaxis y Domicilios con GPS · Participar en Subastas de sábado y domingo · Consultar Empeños, Empleo, Inmuebles, Vehículos, Campo, Eventos y Calendario · Escuchar las 3 emisoras locales · Chatear en el Foro y jugar en línea.
-                </p>
+              {/* Créditos del Desarrollador */}
+              <div className="rounded-2xl bg-gradient-to-r from-[#0d3b20] to-[#124d2b] text-white border border-emerald-500/40 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                      Desarrollador de Vértice Vivo
+                    </p>
+                    <p className="text-base sm:text-lg font-black text-white mt-0.5">
+                      Shneyder Arcos
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-bold text-amber-300">
+                    Versión 1.0
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/15">
+                  <a
+                    href="mailto:shneyderarcos@gmail.com"
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-emerald-100 hover:text-white underline underline-offset-2 break-all"
+                  >
+                    <Mail className="w-4 h-4 text-[#ffd62e] shrink-0" />
+                    <span>shneyderarcos@gmail.com</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText('shneyderarcos@gmail.com').then(() => {
+                        setDevEmailCopied(true);
+                        window.setTimeout(() => setDevEmailCopied(false), 2000);
+                      }).catch(() => {});
+                    }}
+                    className="ml-auto inline-flex items-center gap-1 min-h-[32px] px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                  >
+                    {devEmailCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#ffd62e]" />
+                        <span>Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copiar correo</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setInfoModalOpen(false);
-                  handleNavigate('info');
-                }}
-                className="min-h-[40px] px-4 py-2 rounded-xl border border-[#16b84e] text-[#16b84e] text-xs font-bold cursor-pointer"
-              >
-                ver líneas de emergencia y guía local
-              </button>
-              <button
-                type="button"
-                onClick={() => setInfoModalOpen(false)}
-                className="min-h-[40px] px-5 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold cursor-pointer"
-              >
-                entendido
-              </button>
+              {/* Footer buttons */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInfoModalOpen(false);
+                    handleNavigate('info');
+                  }}
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-[#16b84e] text-[#16b84e] text-xs font-bold cursor-pointer"
+                >
+                  ver líneas de emergencia y guía local
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInfoModalOpen(false)}
+                  className="min-h-[42px] px-5 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold cursor-pointer"
+                >
+                  entendido
+                </button>
+              </div>
             </div>
           </div>
         </div>
+      )}
+      {/* Global incoming game invitation popup (works anywhere inside the app) */}
+      {incomingPlatformInvite && (
+        <div
+          role="dialog"
+          aria-label="Solicitud de juego en línea"
+          className="fixed top-24 left-1/2 -translate-x-1/2 z-[75] w-[calc(100vw-24px)] max-w-md rounded-3xl bg-[#0d3b20] text-white border-2 border-[#16b84e] shadow-2xl p-4 space-y-3 vv-pop-in"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#16b84e]/25 border border-[#16b84e] flex items-center justify-center shrink-0">
+              <Gamepad2 className="w-6 h-6 text-[#ffd62e]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-black uppercase tracking-wider text-[#ffd62e]">
+                Solicitud de juego 1v1
+              </p>
+              <p className="font-display font-extrabold text-sm truncate">
+                {incomingPlatformInvite.fromName} te reta a {incomingPlatformInvite.gameTitle}
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleAcceptPlatformInvite}
+              className="min-h-[42px] px-3 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Check className="w-4 h-4" />
+              <span>Aprobar</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDeclinePlatformInvite}
+              className="min-h-[42px] px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+              <span>Rechazar</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {platformNotice && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[74] px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-xl border border-[#16b84e]/60">
+          {platformNotice}
+        </div>
+      )}
+
+      <PhoneActionModal target={phoneActionTarget} onClose={() => setPhoneActionTarget(null)} />
+      <TokenBankModal open={tokenBankOpen} onClose={() => setTokenBankOpen(false)} />
+      {screen !== 'foro' && (
+        <>
+          <FloatingChatBubble
+            currentUserId={currentUserId}
+            profile={profile}
+            isGuest={isGuest}
+            directMessages={directMessages}
+            unreadCount={unreadMessagesCount}
+            forumTodayCount={forumTodayCount}
+            hasBottomMiniBar={Boolean(activeRadio)}
+            notificationPermission={notificationPermission}
+            onRequestNotifications={handleRequestNotifications}
+            onRefreshMessages={() => fetchDirectMessages(currentUserId)}
+            onOpenForum={() => handleNavigate('foro')}
+            onOpenInbox={() => handleNavigate('mensajes')}
+            onRequireAuth={() => setScreen('auth')}
+          />
+          <VerticeChatbot
+            onNavigate={handleNavigate}
+            onOpenTokens={() => setTokenBankOpen(true)}
+            hasBottomMiniBar={Boolean(activeRadio)}
+          />
+        </>
       )}
       <OfflineIndicator />
     </div>

@@ -2,6 +2,9 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { initAutoUpdate } from './lib/autoUpdate';
+
+initAutoUpdate();
 
 // Listen for Google Maps API quota or auth errors
 (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {

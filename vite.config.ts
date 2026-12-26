@@ -12,7 +12,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'logo-preview.png'],
+        injectRegister: false,
+        includeAssets: [
+          'favicon.ico',
+          'apple-touch-icon.png',
+          'logo-preview.png',
+          'screenshot-wide.jpg',
+          'screenshot-mobile.jpg',
+        ],
         manifest: {
           id: '/',
           name: 'Vértice Vivo — La Cruz, Nariño',
@@ -26,28 +33,50 @@ export default defineConfig(() => {
           start_url: '/',
           scope: '/',
           lang: 'es-CO',
+          categories: ['shopping', 'social', 'lifestyle'],
+          prefer_related_applications: false,
           icons: [
             {
-              src: 'pwa-192x192.png',
+              src: '/pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: 'pwa-512x512.png',
+              src: '/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: 'pwa-maskable-512x512.png',
+              src: '/pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
             },
           ],
+          screenshots: [
+            {
+              src: '/screenshot-wide.jpg',
+              sizes: '1376x768',
+              type: 'image/jpeg',
+              form_factor: 'wide',
+              label: 'Inicio de Vértice Vivo en computadora',
+            },
+            {
+              src: '/screenshot-mobile.jpg',
+              sizes: '768x1376',
+              type: 'image/jpeg',
+              form_factor: 'narrow',
+              label: 'Servicios de Vértice Vivo en celular',
+            },
+          ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+          navigateFallback: '/index.html',
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
           globIgnores: ['**/assets/aistudio/iglesia.png_a9fdf3d9.png'],
@@ -97,7 +126,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

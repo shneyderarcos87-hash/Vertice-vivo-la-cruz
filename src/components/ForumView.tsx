@@ -53,6 +53,7 @@ interface LatinChatMessage {
   senderAvatar?: string | null;
   zone: string;
   text: string;
+  sticker?: { emoji: string; label: string };
   imageUrl?: string;
   videoUrl?: string;
   audioUrl?: string;
@@ -73,6 +74,17 @@ const EMOTICON_LIST = [
   '💬', '🤝', '😮', '😢', '🤔', '🌟', '🛒',
 ];
 
+const STICKER_LIST = [
+  { emoji: '👋😄', label: '¡Qué más pues!' },
+  { emoji: '💚🇨🇴', label: 'La Cruz presente' },
+  { emoji: '🔥💯', label: '¡Qué buen dato!' },
+  { emoji: '🤝✨', label: '¡Trato hecho!' },
+  { emoji: '🙏❤️', label: '¡Mil gracias!' },
+  { emoji: '🏍️💨', label: 'Ya voy en camino' },
+  { emoji: '☕🏔️', label: 'Tómese un tinto' },
+  { emoji: '🥳🎉', label: '¡A celebrar pues!' },
+];
+
 function loadCachedMessages(): LatinChatMessage[] {
   return loadTodayForumMessages<LatinChatMessage>(120);
 }
@@ -90,9 +102,12 @@ export const ForumView: React.FC<ForumViewProps> = ({
   const [messages, setMessages] = useState<LatinChatMessage[]>(() => loadCachedMessages());
   const [onlineUsers, setOnlineUsers] = useState<OnlineNeighbor[]>([]);
   const [connected, setConnected] = useState(false);
-  const [showOnlineList, setShowOnlineList] = useState(true);
+  const [showOnlineList, setShowOnlineList] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : false
+  );
   const [inputText, setInputText] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [pickerTab, setPickerTab] = useState<'emojis' | 'stickers'>('stickers');
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [attachedVideo, setAttachedVideo] = useState<string | null>(null);
   const [attachedAudio, setAttachedAudio] = useState<string | null>(null);
@@ -507,35 +522,33 @@ export const ForumView: React.FC<ForumViewProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 h-dvh w-screen flex flex-col bg-[#efeae2] dark:bg-[#0b141a] overflow-hidden">
-      {/* Only transparent white-line back arrow in top-left corner */}
-      <button
-        type="button"
-        onClick={() => setShowExitConfirm(true)}
-        aria-label="Regresar de la sala de chat foro"
-        title="Salir del foro"
-        className="fixed top-3 left-3 z-[60] w-10 h-10 rounded-full border border-white/60 bg-transparent text-white hover:bg-white/15 flex items-center justify-center cursor-pointer"
-      >
-        <ArrowLeft className="w-5 h-5 stroke-[2]" />
-      </button>
-
-      {/* Fullscreen Top Room Header */}
-      <div className="pl-16 pr-3 sm:pr-5 py-2.5 bg-[#0d3b20] text-white flex items-center justify-between gap-2 shrink-0">
+    <div className="fixed inset-0 z-[70] h-[100dvh] w-full flex flex-col bg-[#efeae2] dark:bg-[#0b141a] overflow-hidden">
+      {/* Fullscreen Top Room Header with inline Back arrow */}
+      <div className="px-3 sm:px-5 py-2.5 bg-[#0d3b20] text-white flex items-center justify-between gap-2 shrink-0 pt-safe">
         <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setShowExitConfirm(true)}
+            aria-label="Regresar de la sala de chat foro"
+            title="Salir del foro"
+            className="w-9 h-9 rounded-full border border-white/50 bg-white/10 text-white hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5 stroke-[2]" />
+          </button>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <h1 className="font-display font-extrabold text-sm sm:text-base truncate">
-                Foro Chat · La Cruz en Vivo
+                Foro Chat · La Cruz
               </h1>
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#ffd62e] shrink-0">
                 <Wifi className={`w-3 h-3 ${connected ? 'text-[#16b84e]' : 'text-amber-300'}`} />
                 <span>{connected ? 'En línea' : 'Conectando...'}</span>
               </span>
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/15 text-[10px] font-extrabold text-white tabular-nums shrink-0">
-                {messages.length} {messages.length === 1 ? 'chat hoy' : 'chats hoy'}
+                {messages.length} hoy
               </span>
             </div>
-            <p className="text-[10px] text-emerald-100/85 truncate">
+            <p className="hidden sm:block text-[10px] text-emerald-100/85 truncate">
               Se borra automáticamente cada día a las 4:00 a. m. · Toca un nombre para ver perfil o chatear en privado
             </p>
           </div>
@@ -546,7 +559,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
           onClick={() => setShowOnlineList((v) => !v)}
           aria-expanded={showOnlineList}
           title={showOnlineList ? 'Ocultar lista de personas en sala' : 'Mostrar lista de personas en sala'}
-          className="min-h-[36px] px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border border-white/20"
+          className="min-h-[36px] px-2.5 sm:px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border border-white/20"
         >
           <Users className="w-4 h-4 text-[#ffd62e]" />
           <span className="hidden sm:inline">{showOnlineList ? 'Ocultar sala' : 'Ver sala'}</span>
@@ -733,11 +746,37 @@ export const ForumView: React.FC<ForumViewProps> = ({
                     />
                   )}
 
-                  {msg.text && (
-                    <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
-                      {msg.text}
-                    </p>
-                  )}
+                  {msg.sticker ? (
+                    <div className="px-2 py-2 flex flex-col items-center justify-center text-center gap-1 select-none">
+                      <span className="text-4xl leading-none drop-shadow-xs">{msg.sticker.emoji}</span>
+                      <span className="text-xs font-extrabold tracking-tight opacity-90">
+                        {msg.sticker.label}
+                      </span>
+                    </div>
+                  ) : msg.text ? (
+                    (() => {
+                      const matchedSticker = STICKER_LIST.find(
+                        (s) => msg.text === `${s.emoji}  ${s.label}`
+                      );
+                      if (matchedSticker) {
+                        return (
+                          <div className="px-2 py-2 flex flex-col items-center justify-center text-center gap-1 select-none">
+                            <span className="text-4xl leading-none drop-shadow-xs">
+                              {matchedSticker.emoji}
+                            </span>
+                            <span className="text-xs font-extrabold tracking-tight opacity-90">
+                              {matchedSticker.label}
+                            </span>
+                          </div>
+                        );
+                      }
+                      return (
+                        <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
+                          {msg.text}
+                        </p>
+                      );
+                    })()
+                  ) : null}
 
                   <p className="text-[10px] text-right text-slate-500 dark:text-slate-300/75 tabular-nums">
                     {new Date(msg.createdAt).toLocaleTimeString('es-CO', {
@@ -818,40 +857,105 @@ export const ForumView: React.FC<ForumViewProps> = ({
         )}
 
         {showEmojiPicker && (
-          <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 grid grid-cols-7 sm:grid-cols-14 gap-1.5">
-            {EMOTICON_LIST.map((em) => (
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div className="grid grid-cols-2 border-b border-slate-200 dark:border-slate-700 text-xs font-extrabold">
               <button
-                key={em}
                 type="button"
-                onClick={() => handleAppendEmoji(em)}
-                className="h-9 rounded-xl hover:bg-white dark:hover:bg-slate-800 text-lg flex items-center justify-center cursor-pointer"
+                onClick={() => setPickerTab('stickers')}
+                className={`py-2 cursor-pointer transition-colors ${
+                  pickerTab === 'stickers'
+                    ? 'bg-[#16b84e] text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
               >
-                {em}
+                Stickers
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setPickerTab('emojis')}
+                className={`py-2 cursor-pointer transition-colors ${
+                  pickerTab === 'emojis'
+                    ? 'bg-[#16b84e] text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Emoticons
+              </button>
+            </div>
+            {pickerTab === 'stickers' ? (
+              <div className="p-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-44 overflow-y-auto">
+                {STICKER_LIST.map((st) => (
+                  <button
+                    key={st.label}
+                    type="button"
+                    onClick={() => {
+                      const stickerText = `${st.emoji}  ${st.label}`;
+                      const msg: LatinChatMessage = {
+                        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                        senderId: mySenderId,
+                        senderName: mySenderName,
+                        senderAvatar: profile?.avatar_url || null,
+                        zone: myZone,
+                        text: stickerText,
+                        sticker: { emoji: st.emoji, label: st.label },
+                        createdAt: new Date().toISOString(),
+                      };
+                      setMessages((prev) => filterTodayForumMessages([...prev, msg]).slice(-120));
+                      channelRef.current?.send({
+                        type: 'broadcast',
+                        event: 'latinchat:msg',
+                        payload: msg,
+                      });
+                      setShowEmojiPicker(false);
+                    }}
+                    className="p-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-700 text-center cursor-pointer flex flex-col items-center gap-0.5"
+                  >
+                    <span className="text-2xl leading-none">{st.emoji}</span>
+                    <span className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200 leading-tight">
+                      {st.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="p-2.5 grid grid-cols-7 sm:grid-cols-14 gap-1.5 max-h-44 overflow-y-auto">
+                {EMOTICON_LIST.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => handleAppendEmoji(em)}
+                    className="h-9 rounded-xl hover:bg-white dark:hover:bg-slate-800 text-lg flex items-center justify-center cursor-pointer"
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        <form onSubmit={handleSendMessage} className="flex items-center gap-1 sm:gap-1.5">
+        {/* Two-row mobile-friendly toolbar so Stickers, Foto/GIF, Video corto, Audio & Texto are ALWAYS visible */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           <button
             type="button"
-            onClick={() => setShowEmojiPicker((v) => !v)}
-            aria-label="Elegir emoticon"
-            title="Emoticons"
-            className={`min-h-[42px] min-w-[40px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0 ${
+            onClick={() => {
+              setPickerTab('stickers');
+              setShowEmojiPicker((v) => !v);
+            }}
+            aria-label="Elegir sticker o emoticon"
+            className={`min-h-[36px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
               showEmojiPicker
                 ? 'border-[#16b84e] bg-emerald-50 dark:bg-emerald-950/40 text-[#16b84e]'
-                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-200'
             }`}
           >
-            <Smile className="w-4 h-4" />
+            <Smile className="w-4 h-4 text-[#16b84e]" />
+            <span>Stickers</span>
           </button>
 
-          <label
-            title="Subir imagen o GIF"
-            className="min-h-[42px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <ImagePlus className={`w-4 h-4 ${uploadingMedia ? 'animate-pulse text-[#16b84e]' : ''}`} />
+          <label className="min-h-[36px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+            <ImagePlus className={`w-4 h-4 ${uploadingMedia ? 'animate-pulse text-[#16b84e]' : 'text-sky-600'}`} />
+            <span>Foto/GIF</span>
             <input
               type="file"
               accept="image/*,.gif"
@@ -861,11 +965,9 @@ export const ForumView: React.FC<ForumViewProps> = ({
             />
           </label>
 
-          <label
-            title="Subir video corto"
-            className="min-h-[42px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <Video className="w-4 h-4" />
+          <label className="min-h-[36px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+            <Video className="w-4 h-4 text-rose-500" />
+            <span>Video corto</span>
             <input
               type="file"
               accept="video/*"
@@ -879,17 +981,18 @@ export const ForumView: React.FC<ForumViewProps> = ({
             type="button"
             onClick={handleToggleVoiceRecord}
             aria-label={isRecording ? 'Detener grabación' : 'Grabar nota de voz'}
-            title={isRecording ? 'Detener audio' : 'Nota de voz'}
-            className={`min-h-[42px] px-2.5 rounded-xl border flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
+            className={`min-h-[36px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
               isRecording
                 ? 'border-amber-500 bg-amber-500 text-slate-950 animate-pulse'
-                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-200'
             }`}
           >
-            {isRecording ? <Square className="w-3.5 h-3.5 fill-current" /> : <Mic className="w-4 h-4" />}
-            {isRecording && <span className="text-[11px] font-bold tabular-nums">{recordSeconds}s</span>}
+            {isRecording ? <Square className="w-3.5 h-3.5 fill-current" /> : <Mic className="w-4 h-4 text-amber-600 dark:text-[#ffd62e]" />}
+            <span>{isRecording ? `${recordSeconds}s · Detener` : 'Audio'}</span>
           </button>
+        </div>
 
+        <form onSubmit={handleSendMessage} className="flex items-center gap-2">
           <input
             ref={inputRef}
             type="text"
@@ -897,7 +1000,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             placeholder="Escribe aquí tu mensaje..."
-            className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm"
+            className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm"
           />
 
           <button
@@ -906,10 +1009,10 @@ export const ForumView: React.FC<ForumViewProps> = ({
               uploadingMedia ||
               (!inputText.trim() && !attachedImage && !attachedVideo && !attachedAudio)
             }
-            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-bold text-sm inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
           >
             <Send className="w-4 h-4" />
-            <span className="hidden sm:inline">enviar</span>
+            <span>Enviar</span>
           </button>
         </form>
       </div>

@@ -196,14 +196,44 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
       notes: offerNotes.trim() || `Oferta enviada desde Vértice Vivo por ${post.title}`,
     });
 
-    setOfferSending(false);
     if (error) {
+      setOfferSending(false);
       setOfferFeedback(`No se pudo registrar la oferta: ${error.message}`);
       return;
     }
+
+    // Also deliver an internal inbox message so the recipient gets the unread badge in Bandeja, header envelope, and app icon
+    if (post.owner_id && post.owner_id !== currentUserId) {
+      const offerSummary = [
+        `Oferta / solicitud en "${post.title}"`,
+        numericVal ? `Valor: ${formatCOP(numericVal)}` : null,
+        offerNotes.trim() ? `Nota: ${offerNotes.trim()}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
+      await supabase.from('deals').insert({
+        post_id: post.id,
+        buyer_id: currentUserId,
+        seller_id: post.owner_id,
+        category: 'mensaje',
+        status: 'reported',
+        notes: encodeDirectMessageNotes({
+          senderId: currentUserId,
+          senderName: profile?.display_name || 'Vecino de La Cruz',
+          senderAvatar: profile?.avatar_url,
+          recipientName: post.meta.authorName || 'Anunciante',
+          postTitle: post.title,
+          text: offerSummary,
+        }),
+      });
+      await onRefreshMessages?.();
+    }
+
+    setOfferSending(false);
     setOfferValue('');
     setOfferNotes('');
-    setOfferFeedback('¡Oferta registrada! El vendedor podrá revisarla en su panel.');
+    setOfferFeedback('¡Oferta enviada! También quedó registrada en la Bandeja del anunciante.');
   };
 
   const handleSendDirectMessage = async (e: React.FormEvent) => {

@@ -10,6 +10,8 @@
   "lang": "es-CO",
   "theme_color": "#16b84e",
   "background_color": "#0d3b20",
+  "categories": ["shopping", "social", "lifestyle"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/pwa-192x192.png",
@@ -28,6 +30,22 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshot-wide.jpg",
+      "sizes": "1376x768",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Inicio de Vértice Vivo en computadora"
+    },
+    {
+      "src": "/screenshot-mobile.jpg",
+      "sizes": "768x1376",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Servicios de Vértice Vivo en celular"
     }
   ]
 }

@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Coins,
   Compass,
   Disc3,
   Film,
@@ -43,6 +44,7 @@ import { ASSETS, CATEGORY_LABELS } from '../constants/assets';
 import { playSoftClick } from '../lib/appSounds';
 import { getCelebrationOfToday } from '../lib/supabase';
 import { AppScreen, AppVisualSettings, ParsedPost, RadioStationItem } from '../types';
+import { FacebookLiveCard } from './FacebookLiveCard';
 import { HelpTip } from './HelpTip';
 import { StarRatingDisplay } from './StarRating';
 import { StationEmblem } from './StationEmblem';
@@ -81,6 +83,7 @@ interface HomeViewProps {
   favorites?: string[];
   postRatings?: Record<string, { avg: number; count: number }>;
   isGuest: boolean;
+  isAdmin?: boolean;
   unreadMessagesCount?: number;
   forumTodayCount?: number;
   moduleCounts?: Partial<Record<AppScreen, number>>;
@@ -95,6 +98,7 @@ interface HomeViewProps {
   onSearch: (query: string) => void;
   onToggleFavorite?: (postId: string) => void;
   onSelectPost: (post: ParsedPost) => void;
+  onOpenTokens?: () => void;
   onGoToAuth: () => void;
 }
 
@@ -104,6 +108,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   favorites = [],
   postRatings = {},
   isGuest,
+  isAdmin = false,
   unreadMessagesCount = 0,
   forumTodayCount = 0,
   moduleCounts = {},
@@ -118,6 +123,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSearch,
   onToggleFavorite,
   onSelectPost,
+  onOpenTokens,
   onGoToAuth,
 }) => {
   const {
@@ -824,6 +830,47 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <span className="min-h-[40px] px-4 rounded-xl bg-[#ef3340] text-white font-black text-xs inline-flex items-center gap-1.5 shrink-0">
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>Ver en CineHoy</span>
+            </span>
+          </button>
+        </section>
+      )}
+
+      {/* Facebook Live window configured from Eventos by Gestor Total */}
+      <FacebookLiveCard
+        visualSettings={visualSettings}
+        isAdmin={isAdmin}
+        mode="home"
+        onGoToEvents={() => onNavigate('eventos', 'eventos')}
+      />
+
+      {/* Banco de tokens (fichas) — Próximamente */}
+      {onOpenTokens && (
+        <section aria-label="Banco de tokens (fichas)">
+          <button
+            type="button"
+            onClick={onOpenTokens}
+            className="w-full rounded-3xl bg-gradient-to-r from-[#0f172a] via-[#133520] to-[#3a2c04] hover:brightness-110 border-2 border-[#ffd62e]/75 px-4 sm:px-5 py-3.5 text-left text-white flex flex-wrap items-center justify-between gap-3 shadow-lg transition-all cursor-pointer active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-[#ffd62e]/20 border border-[#ffd62e]/70 text-[#ffd62e] flex items-center justify-center shrink-0">
+                <Coins className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-display font-extrabold text-sm sm:text-base truncate">
+                    Banco de tokens (fichas)
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#ffd62e] text-slate-950 text-[10px] font-black uppercase tracking-wide shrink-0">
+                    Próximamente
+                  </span>
+                </div>
+                <p className="text-xs text-amber-100/90 truncate">
+                  Compraventa de tokens para juegos, apuestas, cambios, compras, ventas y domicilios · Nequi, bancos y carteras virtuales
+                </p>
+              </div>
+            </div>
+            <span className="min-h-[36px] px-3.5 rounded-xl bg-[#ffd62e] text-slate-950 text-xs font-black inline-flex items-center shrink-0">
+              Ver detalles
             </span>
           </button>
         </section>

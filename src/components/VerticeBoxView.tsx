@@ -4,10 +4,13 @@ import {
   ArrowLeft,
   ArrowUp,
   CalendarClock,
+  Clapperboard,
   Disc3,
   ExternalLink,
   Film,
+  Lock,
   MessageSquare,
+  Music2,
   Pause,
   Pencil,
   Play,
@@ -18,11 +21,19 @@ import {
   SkipForward,
   Trash2,
   Upload,
+  Video,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { uploadMediaFile } from '../lib/media';
+import {
+  loadLocalPersonalRocola,
+  PersonalRocolaTrack,
+  PersonalTrackKind,
+  savePersonalRocolaToAccount,
+  syncPersonalRocolaFromAccount,
+} from '../lib/personalRocola';
 import { encodePostDescription, publishPostDirectly } from '../lib/postMeta';
 import { supabase } from '../lib/supabase';
 import { AppVisualSettings, ParsedPost, ProfileRecord } from '../types';
@@ -110,15 +121,49 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   onBack,
 }) => {
   const [tab, setTab] = useState<VerticeBoxTab>(initialTab);
+  const [cineSubTab, setCineSubTab] = useState<'peliculas' | 'trailers'>('peliculas');
+  const [musicSubTab, setMusicSubTab] = useState<'mp3' | 'videos' | 'personal'>('mp3');
   const [activeCineId, setActiveCineId] = useState<string | null>(null);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
+  const [activePersonalId, setActivePersonalId] = useState<string | null>(null);
+  const [cinePlayNonce, setCinePlayNonce] = useState(0);
+  const [trackPlayNonce, setTrackPlayNonce] = useState(0);
+  const [personalPlayNonce, setPersonalPlayNonce] = useState(0);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [audioMuted, setAudioMuted] = useState(false);
   const [audioVolume, setAudioVolume] = useState(0.8);
   const [audioError, setAudioError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const trackVideoRef = useRef<HTMLVideoElement | null>(null);
+  const personalVideoRef = useRef<HTMLVideoElement | null>(null);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  // Private per-user Mi rocola personalizada state
+  const [personalTracks, setPersonalTracks] = useState<PersonalRocolaTrack[]>(() =>
+    loadLocalPersonalRocola(currentUserId)
+  );
+  const [pTitle, setPTitle] = useState('');
+  const [pArtist, setPArtist] = useState('');
+  const [pUrl, setPUrl] = useState('');
+  const [pKind, setPKind] = useState<PersonalTrackKind>('mp3');
+  const [pSaving, setPSaving] = useState(false);
+  const [pFeedback, setPFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    if (!currentUserId || isGuest) {
+      setPersonalTracks([]);
+      return;
+    }
+    setPersonalTracks(loadLocalPersonalRocola(currentUserId));
+    void syncPersonalRocolaFromAccount(currentUserId).then((loaded) => {
+      if (alive) setPersonalTracks(loaded);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [currentUserId, isGuest]);
 
   // Gestor Total editable top headlines
   const [cineHeadlineDraft, setCineHeadlineDraft] = useState(
@@ -136,6 +181,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   const [artist, setArtist] = useState('');
   const [rankNum, setRankNum] = useState<number>(1);
   const [mediaKind, setMediaKind] = useState<'Película' | 'Tráiler'>('Película');
+  const [musicFormat, setMusicFormat] = useState<'MP3' | 'Video'>('MP3');
   const [scheduleDay, setScheduleDay] = useState('');
   const [scheduleTime, setScheduleTime] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
@@ -173,6 +219,12 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     if (videoRef.current) {
       videoRef.current.muted = globalMuted;
     }
+    if (trackVideoRef.current) {
+      trackVideoRef.current.muted = globalMuted || audioMuted;
+    }
+    if (personalVideoRef.current) {
+      personalVideoRef.current.muted = globalMuted || audioMuted;
+    }
   }, [audioVolume, audioMuted, globalMuted]);
 
   // Pause movies & music automatically when leaving tab/app or unmounting this screen
@@ -180,6 +232,12 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     const pauseAllMedia = () => {
       if (videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause();
+      }
+      if (trackVideoRef.current && !trackVideoRef.current.paused) {
+        trackVideoRef.current.pause();
+      }
+      if (personalVideoRef.current && !personalVideoRef.current.paused) {
+        personalVideoRef.current.pause();
       }
       if (ytIframeRef.current?.contentWindow) {
         ytIframeRef.current.contentWindow.postMessage(
@@ -207,23 +265,45 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     };
   }, [onMediaOwnerChange]);
 
-  const cineItems = useMemo(() => {
+  const movieItems = useMemo(() => {
     return posts
-      .filter((p) => p.category === 'cinehoy' && p.status !== 'removed')
+      .filter((p) => p.category === 'cinehoy' && p.status !== 'removed' && p.meta.specs?.['Tipo'] !== 'Tráiler')
       .map((p, i) => ({ post: p, rank: getRankOf(p, i) }))
       .sort((a, b) => a.rank - b.rank || new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime())
       .map((x) => x.post)
       .slice(0, 10);
   }, [posts]);
 
-  const musicItems = useMemo(() => {
+  const trailerItems = useMemo(() => {
     return posts
-      .filter((p) => p.category === 'tocadisco' && p.status !== 'removed')
+      .filter((p) => p.category === 'cinehoy' && p.status !== 'removed' && p.meta.specs?.['Tipo'] === 'Tráiler')
+      .map((p, i) => ({ post: p, rank: getRankOf(p, i) }))
+      .sort((a, b) => a.rank - b.rank || new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime())
+      .map((x) => x.post)
+      .slice(0, 5);
+  }, [posts]);
+
+  const cineItems = cineSubTab === 'trailers' ? trailerItems : movieItems;
+
+  const mp3MusicItems = useMemo(() => {
+    return posts
+      .filter((p) => p.category === 'tocadisco' && p.status !== 'removed' && p.meta.specs?.['Formato'] !== 'Video')
       .map((p, i) => ({ post: p, rank: getRankOf(p, i) }))
       .sort((a, b) => a.rank - b.rank || new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime())
       .map((x) => x.post)
       .slice(0, 100);
   }, [posts]);
+
+  const videoMusicItems = useMemo(() => {
+    return posts
+      .filter((p) => p.category === 'tocadisco' && p.status !== 'removed' && p.meta.specs?.['Formato'] === 'Video')
+      .map((p, i) => ({ post: p, rank: getRankOf(p, i) }))
+      .sort((a, b) => a.rank - b.rank || new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime())
+      .map((x) => x.post)
+      .slice(0, 100);
+  }, [posts]);
+
+  const musicItems = musicSubTab === 'videos' ? videoMusicItems : mp3MusicItems;
 
   const movieRequests = useMemo(() => {
     return posts
@@ -233,11 +313,13 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
 
   const activeCine = cineItems.find((i) => i.id === activeCineId) || cineItems[0] || null;
   const activeTrack = musicItems.find((i) => i.id === activeTrackId) || musicItems[0] || null;
+  const activePersonalTrack = personalTracks.find((t) => t.id === activePersonalId) || personalTracks[0] || null;
 
   const activeCineUrl = activeCine?.meta.specs?.['URL'] || '';
   const activeCineYtId = extractYouTubeId(activeCineUrl);
   const activeTrackUrl = activeTrack?.meta.specs?.['URL'] || '';
   const activeTrackYtId = extractYouTubeId(activeTrackUrl);
+  const activePersonalYtId = activePersonalTrack ? extractYouTubeId(activePersonalTrack.url) : null;
 
   const resetForm = () => {
     setEditingPostId(null);
@@ -247,10 +329,17 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     setCoverUrl('');
     setDuration('');
     setSynopsis('');
-    setMediaKind('Película');
+    setMediaKind(cineSubTab === 'trailers' ? 'Tráiler' : 'Película');
+    setMusicFormat(musicSubTab === 'videos' ? 'Video' : 'MP3');
     setScheduleDay('');
     setScheduleTime('');
-    setRankNum(tab === 'cinehoy' ? Math.min(10, cineItems.length + 1) : Math.min(100, musicItems.length + 1));
+    setRankNum(
+      tab === 'cinehoy'
+        ? cineSubTab === 'trailers'
+          ? Math.min(5, trailerItems.length + 1)
+          : Math.min(10, movieItems.length + 1)
+        : Math.min(100, musicItems.length + 1)
+    );
   };
 
   const openEditForm = (item: ParsedPost, fallbackRank: number) => {
@@ -259,6 +348,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     setArtist(item.meta.specs?.['Artista'] || '');
     setRankNum(getRankOf(item, fallbackRank - 1));
     setMediaKind(item.meta.specs?.['Tipo'] === 'Tráiler' ? 'Tráiler' : 'Película');
+    setMusicFormat(item.meta.specs?.['Formato'] === 'Video' ? 'Video' : 'MP3');
     setScheduleDay(item.meta.specs?.['Día'] || '');
     setScheduleTime(item.meta.specs?.['Horario'] || '');
     setMediaUrl(item.meta.specs?.['URL'] || '');
@@ -321,14 +411,21 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       return;
     }
 
-    const maxRank = tab === 'cinehoy' ? 10 : 100;
+    const maxRank = tab === 'cinehoy' ? (mediaKind === 'Tráiler' ? 5 : 10) : 100;
     const clampedRank = Math.max(1, Math.min(maxRank, Math.round(rankNum || 1)));
 
     setSaving(true);
     setFeedback(null);
 
     const encoded = encodePostDescription(
-      synopsis.trim() || (tab === 'cinehoy' ? 'Disponible en Cine Vértice · CineHoy.' : 'Pista del Top 100 en TocadiscosHoy.'),
+      synopsis.trim() ||
+        (tab === 'cinehoy'
+          ? mediaKind === 'Tráiler'
+            ? 'Tráiler oficial del Top 5 en CineHoy.'
+            : 'Disponible en Cine Vértice · CineHoy.'
+          : musicFormat === 'Video'
+            ? 'Video musical en Rocola de Videos.'
+            : 'Pista MP3 en Rocola MP3.'),
       {
         authorName: profile?.display_name || 'Gestor Total',
         authorAvatar: profile?.avatar_url || undefined,
@@ -345,6 +442,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               }
             : {
                 Posición: String(clampedRank),
+                Formato: musicFormat,
                 Artista: artist.trim() || 'Por definir',
                 URL: mediaUrl.trim(),
                 Duración: duration.trim() || '--:--',
@@ -381,14 +479,23 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       return;
     }
 
+    if (tab === 'cinehoy') {
+      setCineSubTab(mediaKind === 'Tráiler' ? 'trailers' : 'peliculas');
+    } else {
+      setMusicSubTab(musicFormat === 'Video' ? 'videos' : 'mp3');
+    }
     setShowForm(false);
     resetForm();
     setFeedback({
       text: editingPostId
         ? '¡Cambios guardados en el ranking!'
         : tab === 'cinehoy'
-          ? '¡Película publicada! Ya aparece en el Top 10 y en el aviso de inicio.'
-          : '¡Disco agregado al Top 100!',
+          ? mediaKind === 'Tráiler'
+            ? '¡Tráiler agregado al Top 5!'
+            : '¡Película publicada! Ya aparece en el Top 10 y en el aviso de inicio.'
+          : musicFormat === 'Video'
+            ? '¡Video musical agregado a Rocola de Videos!'
+            : '¡Pista MP3 agregada a Rocola MP3!',
     });
     onRefreshPosts();
   };
@@ -434,19 +541,23 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     setAudioError(null);
     const url = track.meta.specs?.['URL'] || '';
     const ytId = extractYouTubeId(url);
-    if (activeTrackId === track.id && !ytId && audioRef.current) {
+    const isVideoFile = isDirectVideoUrl(url);
+
+    if (activeMediaOwner === 'radio' || activeMediaOwner === 'cinehoy') {
+      onMediaConflict?.(
+        activeMediaOwner === 'radio' ? 'la emisora' : 'CineHoy',
+        'TocadiscosHoy'
+      );
+      return;
+    }
+
+    // Toggle play/pause when tapping the already active direct audio file
+    if (activeTrackId === track.id && !ytId && !isVideoFile && audioRef.current) {
       if (isPlayingAudio) {
         audioRef.current.pause();
         setIsPlayingAudio(false);
         onMediaOwnerChange?.(null);
       } else {
-        if (activeMediaOwner === 'radio' || activeMediaOwner === 'cinehoy') {
-          onMediaConflict?.(
-            activeMediaOwner === 'radio' ? 'la emisora' : 'CineHoy',
-            'TocadiscosHoy'
-          );
-          return;
-        }
         audioRef.current.muted = globalMuted || audioMuted;
         audioRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
         void audioRef.current
@@ -459,15 +570,28 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       }
       return;
     }
-    if (activeMediaOwner === 'radio' || activeMediaOwner === 'cinehoy') {
-      onMediaConflict?.(
-        activeMediaOwner === 'radio' ? 'la emisora' : 'CineHoy',
-        'TocadiscosHoy'
-      );
+
+    setActiveTrackId(track.id);
+    if (ytId) {
+      audioRef.current?.pause();
+      setIsPlayingAudio(true);
+      setTrackPlayNonce((n) => n + 1);
+      onMediaOwnerChange?.('tocadisco');
       return;
     }
-    setActiveTrackId(track.id);
-    if (!ytId && isSafeHttpUrl(url)) {
+    if (isVideoFile && isSafeHttpUrl(url)) {
+      audioRef.current?.pause();
+      setIsPlayingAudio(true);
+      setTrackPlayNonce((n) => n + 1);
+      onMediaOwnerChange?.('tocadisco');
+      setTimeout(() => {
+        if (!trackVideoRef.current) return;
+        trackVideoRef.current.muted = globalMuted || audioMuted;
+        void trackVideoRef.current.play().catch(() => {});
+      }, 60);
+      return;
+    }
+    if (isSafeHttpUrl(url)) {
       setTimeout(() => {
         if (!audioRef.current) return;
         audioRef.current.src = url;
@@ -487,7 +611,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     } else {
       audioRef.current?.pause();
       setIsPlayingAudio(false);
-      onMediaOwnerChange?.(ytId ? 'tocadisco' : null);
+      onMediaOwnerChange?.(null);
     }
   };
 
@@ -524,6 +648,107 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       setRequestText('');
       setFeedback({ text: '¡Sugerencia enviada! El Gestor Total verá qué película pide la comunidad.' });
       onRefreshPosts();
+    }
+  };
+
+  const handleAddPersonalTrack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUserId || isGuest) {
+      onRequireAuth();
+      return;
+    }
+    const cleanUrl = pUrl.trim();
+    const cleanTitle = pTitle.trim();
+    if (!cleanTitle || !cleanUrl) {
+      setPFeedback({ text: 'Escribe el nombre y pega el enlace de YouTube, MP3 o video.', isError: true });
+      return;
+    }
+    if (!isSafeHttpUrl(cleanUrl)) {
+      setPFeedback({ text: 'El enlace debe empezar por https:// o http://', isError: true });
+      return;
+    }
+    setPSaving(true);
+    setPFeedback(null);
+    const newItem: PersonalRocolaTrack = {
+      id: `pr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: cleanTitle.slice(0, 90),
+      artist: pArtist.trim().slice(0, 60) || 'Mi rocola',
+      kind: pKind,
+      url: cleanUrl,
+      createdAt: new Date().toISOString(),
+    };
+    const nextList = [newItem, ...personalTracks].slice(0, 80);
+    setPersonalTracks(nextList);
+    setActivePersonalId(newItem.id);
+    const { savedRemote } = await savePersonalRocolaToAccount(currentUserId, nextList);
+    setPSaving(false);
+    setPTitle('');
+    setPArtist('');
+    setPUrl('');
+    setPFeedback({
+      text: savedRemote
+        ? '¡Guardado en tu rocola privada y sincronizado con tu cuenta!'
+        : '¡Guardado en tu rocola privada en este dispositivo!',
+    });
+  };
+
+  const handleDeletePersonalTrack = async (id: string) => {
+    if (!currentUserId) return;
+    const nextList = personalTracks.filter((t) => t.id !== id);
+    setPersonalTracks(nextList);
+    if (activePersonalId === id) {
+      setActivePersonalId(nextList[0]?.id || null);
+      audioRef.current?.pause();
+      setIsPlayingAudio(false);
+    }
+    await savePersonalRocolaToAccount(currentUserId, nextList);
+  };
+
+  const handlePlayPersonalTrack = (track: PersonalRocolaTrack) => {
+    setAudioError(null);
+    const ytId = extractYouTubeId(track.url);
+    const isVideoFile = isDirectVideoUrl(track.url);
+    setActivePersonalId(track.id);
+    if (ytId) {
+      audioRef.current?.pause();
+      setIsPlayingAudio(false);
+      setPersonalPlayNonce((n) => n + 1);
+      onMediaOwnerChange?.('tocadisco');
+      return;
+    }
+    if (isVideoFile && isSafeHttpUrl(track.url)) {
+      audioRef.current?.pause();
+      setIsPlayingAudio(false);
+      setPersonalPlayNonce((n) => n + 1);
+      onMediaOwnerChange?.('tocadisco');
+      setTimeout(() => {
+        if (!personalVideoRef.current) return;
+        personalVideoRef.current.muted = globalMuted || audioMuted;
+        void personalVideoRef.current.play().catch(() => {});
+      }, 60);
+      return;
+    }
+    if (track.kind === 'mp3' && isSafeHttpUrl(track.url)) {
+      setTimeout(() => {
+        if (!audioRef.current) return;
+        audioRef.current.src = track.url;
+        audioRef.current.muted = globalMuted || audioMuted;
+        audioRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
+        void audioRef.current
+          .play()
+          .then(() => {
+            setIsPlayingAudio(true);
+            onMediaOwnerChange?.('tocadisco');
+          })
+          .catch(() => {
+            setIsPlayingAudio(false);
+            setAudioError('No se pudo reproducir el enlace MP3. Verifica que sea audio directo o usa un link de YouTube.');
+          });
+      }, 40);
+    } else {
+      audioRef.current?.pause();
+      setIsPlayingAudio(false);
+      onMediaOwnerChange?.(null);
     }
   };
 
@@ -572,7 +797,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
             </div>
           </div>
 
-          {isAdmin && (
+          {isAdmin && !(tab === 'tocadisco' && musicSubTab === 'personal') && (
             <button
               type="button"
               onClick={() => {
@@ -592,12 +817,114 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                 {showForm
                   ? 'Cerrar'
                   : tab === 'cinehoy'
-                    ? 'Subir película / tráiler'
-                    : 'Agregar disco al Top 100'}
+                    ? cineSubTab === 'trailers'
+                      ? 'Agregar tráiler Top 5'
+                      : 'Subir película'
+                    : musicSubTab === 'videos'
+                      ? 'Agregar video musical'
+                      : 'Agregar MP3 al Top 100'}
               </span>
             </button>
           )}
         </div>
+
+        {/* Gestor Total: 4 explicit quick-add link buttons (MP3, Video, Película, Tráiler) */}
+        {isAdmin && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('tocadisco');
+                setMusicSubTab('mp3');
+                setMusicFormat('MP3');
+                setEditingPostId(null);
+                setTitle('');
+                setArtist('');
+                setMediaUrl('');
+                setCoverUrl('');
+                setDuration('');
+                setSynopsis('');
+                setRankNum(Math.min(100, mp3MusicItems.length + 1));
+                setShowForm(true);
+                setFeedback(null);
+              }}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#16b84e]/25 hover:bg-[#16b84e]/40 border border-[#16b84e]/60 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Music2 className="w-3.5 h-3.5 text-[#4ade80] shrink-0" />
+              <span>+ Link MP3</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('tocadisco');
+                setMusicSubTab('videos');
+                setMusicFormat('Video');
+                setEditingPostId(null);
+                setTitle('');
+                setArtist('');
+                setMediaUrl('');
+                setCoverUrl('');
+                setDuration('');
+                setSynopsis('');
+                setRankNum(Math.min(100, videoMusicItems.length + 1));
+                setShowForm(true);
+                setFeedback(null);
+              }}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-red-500/25 hover:bg-red-500/40 border border-red-400/60 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Video className="w-3.5 h-3.5 text-[#ff7b85] shrink-0" />
+              <span>+ Link Video</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('cinehoy');
+                setCineSubTab('peliculas');
+                setMediaKind('Película');
+                setEditingPostId(null);
+                setTitle('');
+                setArtist('');
+                setMediaUrl('');
+                setCoverUrl('');
+                setDuration('');
+                setSynopsis('');
+                setScheduleDay('');
+                setScheduleTime('');
+                setRankNum(Math.min(10, movieItems.length + 1));
+                setShowForm(true);
+                setFeedback(null);
+              }}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600/40 border border-red-300/60 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Film className="w-3.5 h-3.5 text-[#ff5a66] shrink-0" />
+              <span>+ Link Película</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('cinehoy');
+                setCineSubTab('trailers');
+                setMediaKind('Tráiler');
+                setEditingPostId(null);
+                setTitle('');
+                setArtist('');
+                setMediaUrl('');
+                setCoverUrl('');
+                setDuration('');
+                setSynopsis('');
+                setScheduleDay('');
+                setScheduleTime('');
+                setRankNum(Math.min(5, trailerItems.length + 1));
+                setShowForm(true);
+                setFeedback(null);
+              }}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#ffd62e]/25 hover:bg-[#ffd62e]/40 border border-[#ffd62e]/70 text-[#ffd62e] text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Clapperboard className="w-3.5 h-3.5 shrink-0" />
+              <span>+ Link Tráiler</span>
+            </button>
+          </div>
+        )}
 
         {/* Dual Tabs */}
         <div className="grid grid-cols-2 gap-2">
@@ -727,11 +1054,17 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
             </label>
 
             <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
-              <span>{tab === 'cinehoy' ? 'Posición (1 a 10)' : 'Posición (1 a 100)'}</span>
+              <span>
+                {tab === 'cinehoy'
+                  ? mediaKind === 'Tráiler'
+                    ? 'Posición (1 a 5)'
+                    : 'Posición (1 a 10)'
+                  : 'Posición (1 a 100)'}
+              </span>
               <input
                 type="number"
                 min={1}
-                max={tab === 'cinehoy' ? 10 : 100}
+                max={tab === 'cinehoy' ? (mediaKind === 'Tráiler' ? 5 : 10) : 100}
                 value={rankNum}
                 onChange={(e) => setRankNum(Number(e.target.value))}
                 className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal tabular-nums"
@@ -776,6 +1109,18 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               </>
             ) : (
               <>
+                <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                  <span>Formato</span>
+                  <select
+                    value={musicFormat}
+                    onChange={(e) => setMusicFormat(e.target.value === 'Video' ? 'Video' : 'MP3')}
+                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
+                  >
+                    <option value="MP3">MP3 (Audio)</option>
+                    <option value="Video">Video musical</option>
+                  </select>
+                </label>
+
                 <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
                   <span>Artista / Intérprete</span>
                   <input
@@ -880,17 +1225,55 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
         </form>
       )}
 
-      {/* ==================== CINEHOY TOP 10 ==================== */}
+      {/* ==================== CINEHOY (PELÍCULAS + TOP 5 TRAILERS) ==================== */}
       {tab === 'cinehoy' && (
         <div className="space-y-5">
+          {/* Separate Películas / Trailers buttons */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setCineSubTab('peliculas');
+                setActiveCineId(null);
+                setShowForm(false);
+                setEditingPostId(null);
+              }}
+              className={`min-h-[44px] px-3 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                cineSubTab === 'peliculas'
+                  ? 'bg-[#ef3340] text-white border-[#ef3340] shadow-md'
+                  : 'bg-white dark:bg-[#161f27] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#ef3340]/60'
+              }`}
+            >
+              <Film className="w-4 h-4 shrink-0" />
+              <span>Películas ({movieItems.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCineSubTab('trailers');
+                setActiveCineId(null);
+                setShowForm(false);
+                setEditingPostId(null);
+              }}
+              className={`min-h-[44px] px-3 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                cineSubTab === 'trailers'
+                  ? 'bg-[#ffd62e] text-slate-950 border-[#ffd62e] shadow-md'
+                  : 'bg-white dark:bg-[#161f27] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#ffd62e]'
+              }`}
+            >
+              <Clapperboard className="w-4 h-4 shrink-0" />
+              <span>Trailers · Top 5 ({trailerItems.length}/5)</span>
+            </button>
+          </div>
+
           {activeCine ? (
             <section className="rounded-3xl bg-slate-950 border border-slate-800 overflow-hidden shadow-xl text-white">
               <div className="relative aspect-video bg-black flex items-center justify-center">
                 {activeCineYtId ? (
                   <iframe
                     ref={ytIframeRef}
-                    key={activeCineYtId}
-                    src={`https://www.youtube.com/embed/${activeCineYtId}?rel=0&enablejsapi=1`}
+                    key={`${activeCineYtId}-${cinePlayNonce}`}
+                    src={`https://www.youtube.com/embed/${activeCineYtId}?rel=0&enablejsapi=1${cinePlayNonce > 0 ? '&autoplay=1' : ''}`}
                     title={activeCine.title}
                     className="w-full h-full border-0"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -899,9 +1282,10 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                 ) : isDirectVideoUrl(activeCineUrl) && isSafeHttpUrl(activeCineUrl) ? (
                   <video
                     ref={videoRef}
-                    key={activeCineUrl}
+                    key={`${activeCineUrl}-${cinePlayNonce}`}
                     src={activeCineUrl}
                     controls
+                    autoPlay={cinePlayNonce > 0}
                     muted={globalMuted}
                     onPlay={() => {
                       if (activeMediaOwner === 'radio' || activeMediaOwner === 'tocadisco') {
@@ -977,26 +1361,40 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
             </section>
           ) : (
             <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-2">
-              <Film className="w-11 h-11 text-red-500 mx-auto" />
+              {cineSubTab === 'trailers' ? (
+                <Clapperboard className="w-11 h-11 text-amber-500 mx-auto" />
+              ) : (
+                <Film className="w-11 h-11 text-red-500 mx-auto" />
+              )}
               <p className="font-display font-bold text-base text-slate-900 dark:text-white">
-                {isAdmin
-                  ? 'Aún no has cargado películas en el Top 10'
-                  : 'Próxima función por anunciar en CineHoy'}
+                {cineSubTab === 'trailers'
+                  ? isAdmin
+                    ? 'Aún no has agregado tráilers al Top 5'
+                    : 'Top 5 de tráilers próximamente'
+                  : isAdmin
+                    ? 'Aún no has cargado películas en la cartelera'
+                    : 'Próxima función por anunciar en CineHoy'}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {isAdmin
-                  ? 'Pulsa "Subir película / tráiler" para publicar la #1 y mostrarla como aviso importante en el inicio.'
-                  : 'Deja abajo qué película te gustaría ver en la próxima programación.'}
+                {cineSubTab === 'trailers'
+                  ? isAdmin
+                    ? 'Pulsa "Agregar tráiler Top 5" para armar tu ranking de las 5 mejores películas.'
+                    : 'Aquí verás el Top 5 de tráilers elegidos por el Gestor Total.'
+                  : isAdmin
+                    ? 'Pulsa "Subir película" para publicar la #1 y mostrarla como aviso importante en el inicio.'
+                    : 'Deja abajo qué película te gustaría ver en la próxima programación.'}
               </p>
             </div>
           )}
 
-          {/* Top 10 List */}
+          {/* Movies / Top 5 Trailers List */}
           {cineItems.length > 0 && (
             <section className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
               <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                 <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
-                  Top 10 · Cartelera ({cineItems.length}/10)
+                  {cineSubTab === 'trailers'
+                    ? `Top 5 Tráilers (${cineItems.length}/5)`
+                    : `Películas · Cartelera (${cineItems.length}/10)`}
                 </h3>
               </div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1049,6 +1447,8 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                               return;
                             }
                             setActiveCineId(item.id);
+                            setCinePlayNonce((n) => n + 1);
+                            onMediaOwnerChange?.('cinehoy');
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
                           className="min-h-[36px] px-3.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
@@ -1170,10 +1570,295 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
         </div>
       )}
 
-      {/* ==================== TOCADISCOSHOY TOP 100 (EXCEL TABLE) ==================== */}
+      {/* ==================== ROCOLA: MP3 + VIDEOS + MI ROCOLA PERSONALIZADA ==================== */}
       {tab === 'tocadisco' && (
         <div className="space-y-4">
-          {activeTrack && (
+          {/* 3 Distinct Rocola Mode Buttons */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setMusicSubTab('mp3');
+                setActiveTrackId(null);
+                setShowForm(false);
+                setEditingPostId(null);
+              }}
+              className={`min-h-[46px] px-3 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                musicSubTab === 'mp3'
+                  ? 'bg-[#16b84e] text-white border-[#16b84e] shadow-md'
+                  : 'bg-white dark:bg-[#161f27] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#16b84e]/60'
+              }`}
+            >
+              <Music2 className="w-4 h-4 shrink-0" />
+              <span>Rocola MP3 ({mp3MusicItems.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMusicSubTab('videos');
+                setActiveTrackId(null);
+                setShowForm(false);
+                setEditingPostId(null);
+              }}
+              className={`min-h-[46px] px-3 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                musicSubTab === 'videos'
+                  ? 'bg-[#ef3340] text-white border-[#ef3340] shadow-md'
+                  : 'bg-white dark:bg-[#161f27] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#ef3340]/60'
+              }`}
+            >
+              <Video className="w-4 h-4 shrink-0" />
+              <span>Rocola de Videos ({videoMusicItems.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMusicSubTab('personal');
+                setShowForm(false);
+                setEditingPostId(null);
+              }}
+              className={`min-h-[46px] px-3 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                musicSubTab === 'personal'
+                  ? 'bg-[#ffd62e] text-slate-950 border-[#ffd62e] shadow-md'
+                  : 'bg-white dark:bg-[#161f27] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#ffd62e]'
+              }`}
+            >
+              <Lock className="w-4 h-4 shrink-0" />
+              <span>Mi rocola personalizada ({personalTracks.length})</span>
+            </button>
+          </div>
+
+          {/* ===== PRIVATE PER-USER MI ROCOLA PERSONALIZADA ===== */}
+          {musicSubTab === 'personal' && (
+            <div className="space-y-4">
+              {!currentUserId || isGuest ? (
+                <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-amber-300 dark:border-amber-700/60 p-8 text-center space-y-3">
+                  <Lock className="w-10 h-10 text-amber-500 mx-auto" />
+                  <h3 className="font-display font-extrabold text-base text-slate-900 dark:text-white">
+                    Inicia sesión para crear Mi rocola personalizada
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                    Cada usuario tiene su propia base de datos de música totalmente privada e independiente de los demás y del Gestor Total.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onRequireAuth}
+                    className="min-h-[42px] px-5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    Iniciar sesión / Crear cuenta
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Add personal track form */}
+                  <form
+                    onSubmit={handleAddPersonalTrack}
+                    className="rounded-3xl bg-white dark:bg-[#161f27] border-2 border-[#ffd62e]/70 p-4 sm:p-5 space-y-3 shadow-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+                          <Lock className="w-4 h-4 text-amber-600 dark:text-[#ffd62e]" />
+                          <span>Mi rocola personalizada (Privada)</span>
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Solo tú ves y escuchas esta lista. Guarda tus links de YouTube o MP3/MP4 como audio o video.
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-[#ffd62e] text-[10px] font-black uppercase">
+                        Base de datos individual
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <span>Nombre de la canción *</span>
+                        <input
+                          type="text"
+                          required
+                          value={pTitle}
+                          onChange={(e) => setPTitle(e.target.value)}
+                          placeholder="Ej: Mi canción favorita"
+                          className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
+                        />
+                      </label>
+                      <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <span>Artista (opcional)</span>
+                        <input
+                          type="text"
+                          value={pArtist}
+                          onChange={(e) => setPArtist(e.target.value)}
+                          placeholder="Ej: Artista"
+                          className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
+                        />
+                      </label>
+                      <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <span>Guardar como</span>
+                        <select
+                          value={pKind}
+                          onChange={(e) => setPKind(e.target.value === 'video' ? 'video' : 'mp3')}
+                          className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
+                        >
+                          <option value="mp3">MP3 (Audio / YouTube audio)</option>
+                          <option value="video">Video (YouTube / MP4)</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <span>Link de YouTube o MP3/MP4 *</span>
+                        <input
+                          type="url"
+                          required
+                          value={pUrl}
+                          onChange={(e) => setPUrl(e.target.value)}
+                          placeholder="https://youtube.com/..."
+                          className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
+                        />
+                      </label>
+                    </div>
+
+                    {pFeedback && (
+                      <p
+                        className={`text-xs font-bold ${
+                          pFeedback.isError ? 'text-red-600 dark:text-red-400' : 'text-[#16b84e]'
+                        }`}
+                      >
+                        {pFeedback.text}
+                      </p>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={pSaving}
+                        className="min-h-[40px] px-5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>{pSaving ? 'Guardando...' : 'Guardar en Mi rocola'}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Active Personal Player */}
+                  {activePersonalTrack && (
+                    <section className="rounded-3xl bg-gradient-to-br from-[#0f172a] via-[#132920] to-[#2c2203] border border-[#ffd62e]/50 p-4 sm:p-5 text-white shadow-xl space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-black uppercase text-[#ffd62e]">
+                            Mi rocola · {activePersonalTrack.kind === 'video' ? 'Video' : 'MP3 Audio'}
+                          </span>
+                          <h3 className="font-display font-extrabold text-base sm:text-lg truncate">
+                            {activePersonalTrack.title}
+                          </h3>
+                          <p className="text-xs text-slate-300 truncate">{activePersonalTrack.artist}</p>
+                        </div>
+                        {!activePersonalYtId && activePersonalTrack.kind === 'mp3' && (
+                          <button
+                            type="button"
+                            onClick={() => handlePlayPersonalTrack(activePersonalTrack)}
+                            className="min-h-[40px] px-4 rounded-full bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {isPlayingAudio ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
+                            <span>{isPlayingAudio ? 'Pausar' : 'Reproducir'}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {activePersonalYtId ? (
+                        <div
+                          className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black ${
+                            activePersonalTrack.kind === 'video' ? 'aspect-video max-w-2xl' : 'h-32 sm:h-40 max-w-xl'
+                          }`}
+                        >
+                          <iframe
+                            key={`${activePersonalYtId}-${activePersonalTrack.kind}-${personalPlayNonce}`}
+                            src={`https://www.youtube.com/embed/${activePersonalYtId}?rel=0${personalPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                            title={activePersonalTrack.title}
+                            className="w-full h-full border-0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        </div>
+                      ) : activePersonalTrack.kind === 'video' && isDirectVideoUrl(activePersonalTrack.url) ? (
+                        <video
+                          ref={personalVideoRef}
+                          key={`${activePersonalTrack.url}-${personalPlayNonce}`}
+                          src={activePersonalTrack.url}
+                          controls
+                          autoPlay={personalPlayNonce > 0}
+                          muted={globalMuted || audioMuted}
+                          className="w-full max-w-2xl mx-auto aspect-video rounded-2xl bg-black"
+                        />
+                      ) : audioError ? (
+                        <p className="text-xs text-red-300 font-semibold">{audioError}</p>
+                      ) : null}
+                    </section>
+                  )}
+
+                  {/* Personal tracks list */}
+                  <section className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                    <div className="px-4 py-2.5 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-extrabold">
+                      <span>Mis canciones y videos ({personalTracks.length}/80)</span>
+                      <span className="text-[11px] font-normal text-slate-500">Privado · Solo tú</span>
+                    </div>
+                    {personalTracks.length === 0 ? (
+                      <div className="py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                        Tu rocola está vacía. Pega arriba un link de YouTube o MP3/MP4 para armar tu propia colección.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {personalTracks.map((t, idx) => {
+                          const isAct = activePersonalTrack?.id === t.id;
+                          return (
+                            <div
+                              key={t.id}
+                              className={`px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${
+                                isAct ? 'bg-amber-50/70 dark:bg-amber-950/20' : ''
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <span className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono text-xs font-black flex items-center justify-center shrink-0">
+                                  {idx + 1}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                                    {t.title}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                    {t.kind === 'video' ? 'Video' : 'MP3 Audio'} · {t.artist}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handlePlayPersonalTrack(t)}
+                                  className="min-h-[34px] px-3 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Play className="w-3 h-3 fill-current" />
+                                  <span>Play</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePersonalTrack(t.id)}
+                                  className="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 flex items-center justify-center cursor-pointer"
+                                  aria-label="Eliminar de mi rocola"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
+            </div>
+          )}
+
+          {musicSubTab !== 'personal' && activeTrack && (
             <section className="rounded-3xl bg-gradient-to-br from-[#0f172a] via-[#132920] to-[#052e16] border border-[#16b84e]/45 p-5 text-white shadow-xl space-y-4">
               <div className="flex flex-col sm:flex-row items-center gap-4">
                 <div
@@ -1244,25 +1929,48 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                 </div>
               </div>
 
-              {activeTrackYtId && (
+              {activeTrackYtId ? (
                 <div className="aspect-video max-w-xl mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black">
                   <iframe
-                    key={activeTrackYtId}
-                    src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0`}
+                    key={`${activeTrackYtId}-${trackPlayNonce}`}
+                    src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
                     title={activeTrack.title}
                     className="w-full h-full border-0"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
                   />
                 </div>
-              )}
+              ) : isDirectVideoUrl(activeTrackUrl) && isSafeHttpUrl(activeTrackUrl) ? (
+                <div className="aspect-video max-w-xl mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black">
+                  <video
+                    ref={trackVideoRef}
+                    key={`${activeTrackUrl}-${trackPlayNonce}`}
+                    src={activeTrackUrl}
+                    controls
+                    autoPlay={trackPlayNonce > 0}
+                    muted={globalMuted || audioMuted}
+                    onPlay={() => {
+                      setIsPlayingAudio(true);
+                      onMediaOwnerChange?.('tocadisco');
+                    }}
+                    onPause={() => setIsPlayingAudio(false)}
+                    onEnded={() => handleNextPrevTrack(1)}
+                    className="w-full h-full bg-black"
+                  />
+                </div>
+              ) : null}
             </section>
           )}
 
           {/* Excel-Style Top 100 Table */}
+          {musicSubTab !== 'personal' && (
           <section className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-300 dark:border-slate-700 overflow-hidden shadow-sm">
             <div className="px-4 py-2.5 bg-slate-100 dark:bg-slate-900 border-b border-slate-300 dark:border-slate-700 flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              <span>Tabla Top 100 Discos ({musicItems.length}/100 cargados)</span>
+              <span>
+                {musicSubTab === 'videos'
+                  ? `Rocola de Videos (${musicItems.length}/100 cargados)`
+                  : `Rocola MP3 (${musicItems.length}/100 cargados)`}
+              </span>
               <span className="text-[11px] font-normal text-slate-500">
                 {isAdmin ? 'Modo edición Gestor Total' : 'Solo reproducción'}
               </span>
@@ -1379,6 +2087,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               </table>
             </div>
           </section>
+          )}
         </div>
       )}
     </div>

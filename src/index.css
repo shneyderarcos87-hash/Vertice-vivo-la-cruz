@@ -200,6 +200,64 @@ textarea:focus-visible {
   transform-origin: center;
 }
 
+/* Green + Yellow + subtle semi-white border wordmark for header & splash */
+.vv-brand-outlined {
+  background: linear-gradient(90deg, #0d8c39 0%, #16b84e 42%, #f59e0b 78%, #ffd62e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 1.1px rgba(255, 255, 255, 0.72);
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.65)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+}
+
+.vv-brand-outlined-vivo {
+  background: linear-gradient(90deg, #eab308 0%, #ffd62e 65%, #fff7cc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.68);
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.55)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+}
+
+/* Lively playful animation for the main start icon (runs, jumps, scales, tilts) */
+@keyframes vv-logo-splash-action {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  12% {
+    transform: translate3d(-18px, -22px, 0) scale(1.12, 0.92) rotate(-7deg);
+  }
+  24% {
+    transform: translate3d(-24px, 4px, 0) scale(0.88, 1.08) rotate(-3deg);
+  }
+  36% {
+    transform: translate3d(0, -30px, 0) scale(1.16) rotate(4deg);
+  }
+  48% {
+    transform: translate3d(20px, 2px, 0) scale(0.9, 1.1) rotate(7deg);
+  }
+  60% {
+    transform: translate3d(24px, -20px, 0) scale(1.1, 0.94) rotate(3deg);
+  }
+  72% {
+    transform: translate3d(0, 6px, 0) scale(0.86) rotate(-4deg);
+  }
+  84% {
+    transform: translate3d(-8px, -16px, 0) scale(1.14) rotate(2deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+.vv-logo-splash-action {
+  animation: vv-logo-splash-action 4.2s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
 /* Fullscreen game container fills entire screen smoothly on portrait & landscape */
 .vv-game-fullscreen {
   position: fixed;

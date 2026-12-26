@@ -299,6 +299,10 @@ export interface AppVisualSettings {
   bolsaMarketNotice?: string;
   cineHoyHeadline?: string;
   tocadiscoHeadline?: string;
+  fbLiveUrl?: string;
+  fbLiveTitle?: string;
+  fbLiveDescription?: string;
+  fbLiveActive?: boolean;
 }
 
 

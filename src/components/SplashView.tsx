@@ -71,9 +71,18 @@ export const SplashView: React.FC<SplashViewProps> = ({
 
       {/* Center focal identity */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-4 text-center max-w-xl mx-auto w-full">
-        <BrandLogo size="lg" />
-        <h1 className="mt-3 font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-white text-balance">
-          {brandTitle}
+        <BrandLogo size="lg" animated="action" />
+        <h1 className="mt-3 font-display text-4xl sm:text-6xl font-black tracking-tight text-balance">
+          {!brandTitle ||
+          brandTitle.trim().toLowerCase() === 'vértice vivo' ||
+          brandTitle.trim().toLowerCase() === 'vertice vivo' ? (
+            <>
+              <span className="vv-brand-outlined">Vértice</span>{' '}
+              <span className="vv-brand-outlined-vivo uppercase tracking-wider">Vivo</span>
+            </>
+          ) : (
+            <span className="vv-brand-outlined">{brandTitle}</span>
+          )}
         </h1>
         <p className="mt-1.5 text-base sm:text-lg font-semibold tracking-wide text-[#ffd62e]">
           Conecta · Compra · Mueve · Crece
