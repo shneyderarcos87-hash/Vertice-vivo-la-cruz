@@ -148,6 +148,28 @@ export default defineConfig(() => {
           }
         },
       },
+      // Guard Vite 8's @vite/client ws.send() against undefined socket when
+      // HMR WebSockets are blocked/disabled in the preview proxy.
+      {
+        name: 'safe-vite-client-ws-send',
+        apply: 'serve',
+        transform(code: string, id: string) {
+          const normalized = id.replace(/\\/g, '/');
+          if (
+            normalized.includes('vite/dist/client/client.mjs') ||
+            normalized.endsWith('/@vite/client')
+          ) {
+            return {
+              code: code.replace(
+                'ws.send(JSON.stringify(data));',
+                'if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));'
+              ),
+              map: null,
+            };
+          }
+          return null;
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.

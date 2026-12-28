@@ -334,6 +334,8 @@ export interface AppVisualSettings {
   fbLiveTitle?: string;
   fbLiveDescription?: string;
   fbLiveActive?: boolean;
+  locationSelectorEnabled?: boolean;
+  storeLivesEnabled?: boolean;
 }
 
 

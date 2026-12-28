@@ -128,6 +128,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   </span>
                   <span>Confirma y ábrela en pantalla completa cuando quieras.</span>
                 </li>
+                <li className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 leading-snug">
+                  <strong>¿Te sale error instalando un archivo .apk?</strong> Desinstala cualquier versión anterior, permite{' '}
+                  <strong>«Instalar apps desconocidas»</strong> y en Play Protect toca{' '}
+                  <strong>«Más detalles → Instalar de todos modos»</strong>.
+                </li>
               </ol>
             )}
 

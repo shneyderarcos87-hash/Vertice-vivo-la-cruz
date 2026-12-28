@@ -10,10 +10,10 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', animated = 'a
   const [src, setSrc] = useState<string>(ASSETS.APP_LOGO);
   const dim =
     size === 'lg'
-      ? 'w-80 h-80 sm:w-96 sm:h-96'
+      ? 'w-80 h-80 sm:w-[420px] sm:h-[420px]'
       : size === 'sm'
-        ? 'w-16 h-16 sm:w-[86px] sm:h-[86px]'
-        : 'w-32 h-32 sm:w-40 sm:h-40';
+        ? 'w-20 h-20 sm:w-[96px] sm:h-[96px]'
+        : 'w-36 h-36 sm:w-44 sm:h-44';
   const animClass = animated === 'action' ? 'vv-logo-splash-action' : 'vv-logo-alive';
 
   return (
@@ -27,7 +27,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', animated = 'a
             setSrc('/logo-preview.png');
           }
         }}
-        className={`w-full h-full object-contain ${animClass} drop-shadow-[0_3px_12px_rgba(0,0,0,0.35)] dark:drop-shadow-[0_0_12px_rgba(255,255,255,0.28)]`}
+        className={`w-full h-full object-contain scale-105 bg-transparent ${animClass} drop-shadow-[0_4px_14px_rgba(0,0,0,0.4)]`}
       />
     </div>
   );

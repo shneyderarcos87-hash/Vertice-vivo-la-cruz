@@ -10,6 +10,7 @@ import {
   HelpCircle,
   Home,
   Mail,
+  MapPin,
   Megaphone,
   MessageSquare,
   Moon,
@@ -45,6 +46,7 @@ import { GpsDirectoryView } from './components/GpsDirectoryView';
 import { HelpTip } from './components/HelpTip';
 import { HomeView } from './components/HomeView';
 import { InfoView } from './components/InfoView';
+import { LocationSelectorModal } from './components/LocationSelectorModal';
 import { LostFoundView } from './components/LostFoundView';
 import { MallView } from './components/MallView';
 import { MarketplaceView } from './components/MarketplaceView';
@@ -68,6 +70,7 @@ import { TokenBankModal } from './components/TokenBankModal';
 import { VerticeBoxTab, VerticeBoxView } from './components/VerticeBoxView';
 import { VerticeChatbot } from './components/VerticeChatbot';
 import { CATEGORY_LABELS, DEFAULT_RADIO_STATIONS } from './constants/assets';
+import { subscribeGlobalDataSync } from './lib/realtimeSync';
 import {
   clearGestorSessionFlag,
   isExclusiveGestorEmail,
@@ -89,6 +92,19 @@ import {
   FORUM_COUNT_EVENT,
   loadTodayForumMessages,
 } from './lib/forumDaily';
+import {
+  DEFAULT_LOCATION,
+  formatLocationLabel,
+  getForumChannelForLocation,
+  isDefaultLaCruz,
+  isSameLocation,
+  loadActiveLocation,
+  loadRegisteredLocation,
+  LocationScope,
+  postMatchesActiveLocation,
+  saveActiveLocation,
+  saveRegisteredLocation,
+} from './lib/locationScope';
 import { syncAppUnreadBadge } from './lib/appBadge';
 import {
   clearNavState,
@@ -155,6 +171,8 @@ const DEFAULT_SETTINGS: AppVisualSettings = {
   locationLabel: 'La Cruz, Nariño · 18°C',
   disabledModules: [],
   moduleOrder: [],
+  locationSelectorEnabled: false,
+  storeLivesEnabled: true,
 };
 
 export default function App() {
@@ -441,6 +459,15 @@ export default function App() {
   useEffect(() => {
     infoModalOpenRef.current = infoModalOpen;
   }, [infoModalOpen]);
+  const [activeLocation, setActiveLocation] = useState<LocationScope>(() => loadActiveLocation());
+  const [registeredLocation, setRegisteredLocation] = useState<LocationScope | null>(() =>
+    loadRegisteredLocation()
+  );
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const locationModalOpenRef = useRef(false);
+  useEffect(() => {
+    locationModalOpenRef.current = locationModalOpen;
+  }, [locationModalOpen]);
   const [devEmailCopied, setDevEmailCopied] = useState(false);
   const [themePrimaryDraft, setThemePrimaryDraft] = useState('#16b84e');
   const [themeBgColorDraft, setThemeBgColorDraft] = useState('');
@@ -500,6 +527,33 @@ export default function App() {
     }),
     [localThemeOverride, visualSettings]
   );
+
+  const isLocationSelectorActive = effectiveVisualSettings.locationSelectorEnabled === true;
+  const effectiveActiveLocation = isLocationSelectorActive ? activeLocation : DEFAULT_LOCATION;
+  const effectiveLocationLabel = formatLocationLabel(effectiveActiveLocation);
+  const isCustomCityActive = isLocationSelectorActive && !isDefaultLaCruz(effectiveActiveLocation);
+  const isLockedOutOfLocation = Boolean(
+    isLocationSelectorActive &&
+      registeredLocation &&
+      !isSameLocation(registeredLocation, effectiveActiveLocation)
+  );
+  const locationFilteredPosts = useMemo(() => {
+    if (!isLocationSelectorActive) return posts;
+    return posts.filter((p) =>
+      postMatchesActiveLocation(p.zone, p.meta?.specs, effectiveActiveLocation)
+    );
+  }, [isLocationSelectorActive, posts, effectiveActiveLocation]);
+
+  const handleSelectActiveLocation = useCallback((next: LocationScope) => {
+    setActiveLocation(next);
+    saveActiveLocation(next);
+  }, []);
+
+  const handleReturnHomeLocation = useCallback(() => {
+    if (!registeredLocation) return;
+    setActiveLocation(registeredLocation);
+    saveActiveLocation(registeredLocation);
+  }, [registeredLocation]);
 
   const openThemeModal = () => {
     setThemePrimaryDraft(effectiveVisualSettings.primaryColor || '#16b84e');
@@ -1025,6 +1079,23 @@ export default function App() {
     isGuestRef.current = isGuest;
   }, [currentUserId, isGuest]);
 
+  // Global real-time synchronization: updates posts, photos, pets, lost items, events,
+  // profiles, and visual settings immediately across tabs and devices.
+  useEffect(() => {
+    const unsubscribe = subscribeGlobalDataSync(
+      (scope) => {
+        if (scope === 'posts' || scope === 'all') {
+          fetchPosts(currentUserIdRef.current);
+        }
+        if (scope === 'settings' || scope === 'all') {
+          fetchSettings();
+        }
+      },
+      { listenPostgres: true, channelSuffix: 'app' }
+    );
+    return unsubscribe;
+  }, [fetchPosts, fetchSettings]);
+
   const moduleCountsData = useMemo(
     () =>
       computeModuleCounts({
@@ -1075,6 +1146,16 @@ export default function App() {
       }
 
       const meta = (userRes.data?.user?.user_metadata || {}) as Record<string, unknown>;
+      if (typeof meta.department === 'string' && typeof meta.municipality === 'string') {
+        const regLoc: LocationScope = {
+          country: 'Colombia',
+          department: meta.department,
+          municipality: meta.municipality,
+          address: typeof meta.address === 'string' ? meta.address : undefined,
+        };
+        setRegisteredLocation(regLoc);
+        saveRegisteredLocation(regLoc);
+      }
       if (meta.rules_accepted_v1 === true) {
         const key = getRulesStorageKey(uid, email);
         if (key) {
@@ -1542,6 +1623,10 @@ export default function App() {
       setPhoneActionTarget(null);
       return;
     }
+    if (locationModalOpenRef.current) {
+      setLocationModalOpen(false);
+      return;
+    }
     if (infoModalOpenRef.current) {
       setInfoModalOpen(false);
       return;
@@ -1607,6 +1692,19 @@ export default function App() {
       // Close open modal first instead of leaving the current screen
       if (phoneActionTargetRef.current) {
         setPhoneActionTarget(null);
+        try {
+          window.history.pushState(
+            { vvNav: currentNavEntryRef.current, vvIdx: navStackRef.current.length },
+            '',
+            screenToHash(currentNavEntryRef.current)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (locationModalOpenRef.current) {
+        setLocationModalOpen(false);
         try {
           window.history.pushState(
             { vvNav: currentNavEntryRef.current, vvIdx: navStackRef.current.length },
@@ -1936,37 +2034,74 @@ export default function App() {
       <header className="sticky top-0 z-30 w-full bg-white/80 dark:bg-[#0e1419]/80 backdrop-blur-lg border-b border-slate-200/60 dark:border-slate-800/60">
         <div className="max-w-[1600px] w-full mx-auto px-2 sm:px-5 h-[76px] sm:h-24 flex items-center justify-between gap-1 sm:gap-3 min-w-0">
           {/* Zone 1: Enlarged Expressive Brand Wordmark — opens About Vértice Vivo modal */}
-          <button
-            type="button"
-            onClick={() => {
-              playSoftClick();
-              setInfoModalOpen(true);
-            }}
-            title="¿Qué es Vértice Vivo? Toca para conocer la plataforma"
-            aria-label="Conoce qué es Vértice Vivo y su desarrollador"
-            className="flex items-center gap-1.5 sm:gap-3 text-left whitespace-nowrap shrink-0 cursor-pointer group"
-          >
-            <BrandLogo size="sm" />
-            {(!visualSettings.brandTitle ||
-              visualSettings.brandTitle.trim().toLowerCase() === 'vértice vivo' ||
-              visualSettings.brandTitle.trim().toLowerCase() === 'vertice vivo') ? (
-              <span className="vv-wordmark-group inline-flex items-baseline gap-1 sm:gap-1.5 leading-none select-none whitespace-nowrap">
-                <span className="vv-wordmark vv-brand-outlined font-black text-[17px] sm:text-2xl lg:text-[27px] flex items-baseline">
-                  <span className="text-[1.15em] leading-[0.88] font-black -mr-[0.02em]">
-                    V
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                playSoftClick();
+                setInfoModalOpen(true);
+              }}
+              title="¿Qué es Vértice Vivo? Toca para conocer la plataforma"
+              aria-label="Conoce qué es Vértice Vivo y su desarrollador"
+              className="flex items-center gap-1.5 sm:gap-3 text-left whitespace-nowrap shrink-0 cursor-pointer group"
+            >
+              <BrandLogo size="sm" />
+              {isCustomCityActive ? (
+                <span className="flex flex-col leading-none">
+                  <span className="vv-wordmark-group inline-flex items-baseline gap-1 sm:gap-1.5 select-none whitespace-nowrap">
+                    <span className="vv-wordmark vv-brand-outlined font-black text-[15px] sm:text-xl lg:text-[24px] flex items-baseline">
+                      <span className="text-[1.15em] leading-[0.88] font-black -mr-[0.02em]">
+                        V
+                      </span>
+                      <span>értice</span>
+                    </span>
+                    <span className="vv-wordmark-vivo vv-brand-outlined-vivo font-black text-[11px] sm:text-base lg:text-lg uppercase">
+                      <span className="text-[1.1em] leading-[0.88] inline-block -mr-[0.01em]">V</span>IVO
+                    </span>
                   </span>
-                  <span>értice</span>
+                  <span className="text-[9.5px] sm:text-[11px] font-extrabold text-[#16b84e] dark:text-[#ffd62e] tracking-tight truncate max-w-[140px] sm:max-w-[240px]">
+                    {effectiveLocationLabel}
+                  </span>
                 </span>
-                <span className="vv-wordmark-vivo vv-brand-outlined-vivo font-black text-[13px] sm:text-lg lg:text-xl uppercase">
-                  <span className="text-[1.1em] leading-[0.88] inline-block -mr-[0.01em]">V</span>IVO
+              ) : !visualSettings.brandTitle ||
+                visualSettings.brandTitle.trim().toLowerCase() === 'vértice vivo' ||
+                visualSettings.brandTitle.trim().toLowerCase() === 'vertice vivo' ? (
+                <span className="vv-wordmark-group inline-flex items-baseline gap-1 sm:gap-1.5 leading-none select-none whitespace-nowrap">
+                  <span className="vv-wordmark vv-brand-outlined font-black text-[17px] sm:text-2xl lg:text-[27px] flex items-baseline">
+                    <span className="text-[1.15em] leading-[0.88] font-black -mr-[0.02em]">
+                      V
+                    </span>
+                    <span>értice</span>
+                  </span>
+                  <span className="vv-wordmark-vivo vv-brand-outlined-vivo font-black text-[13px] sm:text-lg lg:text-xl uppercase">
+                    <span className="text-[1.1em] leading-[0.88] inline-block -mr-[0.01em]">V</span>IVO
+                  </span>
                 </span>
-              </span>
-            ) : (
-              <span className="vv-wordmark-group vv-wordmark vv-brand-outlined font-black text-[15px] sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap">
-                {visualSettings.brandTitle}
-              </span>
+              ) : (
+                <span className="vv-wordmark-group vv-wordmark vv-brand-outlined font-black text-[15px] sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap">
+                  {visualSettings.brandTitle}
+                </span>
+              )}
+            </button>
+
+            {isLocationSelectorActive && (
+              <button
+                type="button"
+                onClick={() => {
+                  playSoftClick();
+                  setLocationModalOpen(true);
+                }}
+                title="Cambiar departamento o municipio de Colombia"
+                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/85 dark:bg-emerald-950/40 hover:border-[#16b84e] text-[#0d4d25] dark:text-emerald-200 text-[10.5px] sm:text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <MapPin className="w-3.5 h-3.5 text-[#16b84e] shrink-0" />
+                <span className="hidden sm:inline">Mi ubicación:</span>
+                <span className="max-w-[78px] sm:max-w-[120px] truncate">
+                  {effectiveActiveLocation.municipality}
+                </span>
+              </button>
             )}
-          </button>
+          </div>
 
           {/* Zone 2: Concise single-line nav links */}
           <nav className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-semibold text-slate-600 dark:text-slate-300">
@@ -2245,8 +2380,12 @@ export default function App() {
 
         {screen === 'home' && (
           <HomeView
-            visualSettings={effectiveVisualSettings}
-            posts={posts}
+            visualSettings={
+              isLocationSelectorActive
+                ? { ...effectiveVisualSettings, locationLabel: effectiveLocationLabel }
+                : effectiveVisualSettings
+            }
+            posts={locationFilteredPosts}
             favorites={favorites}
             postRatings={postRatings}
             isGuest={isGuest}
@@ -2273,8 +2412,8 @@ export default function App() {
         {screen === 'marketplace' && (
           <MarketplaceView
             title="Compra, Venta y Anuncios"
-            subtitle="Publicaciones verificadas de la comunidad en La Cruz, Nariño."
-            posts={posts}
+            subtitle={`Publicaciones verificadas de la comunidad en ${effectiveLocationLabel}.`}
+            posts={locationFilteredPosts}
             initialCategory={marketFilter}
             initialQuery={marketQuery}
             favorites={favorites}
@@ -2326,7 +2465,7 @@ export default function App() {
               key={screen}
               title={categoryScreenConfig.title}
               subtitle={categoryScreenConfig.subtitle}
-              posts={posts}
+              posts={locationFilteredPosts}
               initialCategory={categoryScreenConfig.cat}
               favorites={favorites}
               postRatings={postRatings}
@@ -2515,6 +2654,9 @@ export default function App() {
             savedPaymentMethods={userPaymentMethods}
             initialCategory={publishCategory}
             initialIntent={publishIntent}
+            activeLocation={effectiveActiveLocation}
+            registeredLocation={isLocationSelectorActive ? registeredLocation : null}
+            onReturnHomeLocation={handleReturnHomeLocation}
             onPublished={() => fetchPosts(currentUserId)}
             onRequireAuth={() => setScreen('auth')}
           />
@@ -2523,7 +2665,7 @@ export default function App() {
         {(screen === 'mototaxi' || screen === 'domicilios') && (
           <MobilityView
             initialTab={screen === 'domicilios' ? 'domicilios' : 'mototaxi'}
-            posts={posts}
+            posts={locationFilteredPosts}
             myPosts={myPosts}
             directMessages={directMessages}
             currentUserId={currentUserId}
@@ -2551,7 +2693,7 @@ export default function App() {
 
         {screen === 'subastas' && (
           <AuctionsView
-            posts={posts}
+            posts={locationFilteredPosts}
             myPosts={myPosts}
             scheduleText={visualSettings.auctionScheduleText}
             currentUserId={currentUserId}
@@ -2566,7 +2708,7 @@ export default function App() {
 
         {screen === 'empenos' && (
           <PawnView
-            posts={posts}
+            posts={locationFilteredPosts}
             pawnServiceEnabled={visualSettings.pawnServiceEnabled ?? true}
             pawnActiveDays={
               visualSettings.pawnActiveDays || [
@@ -2590,7 +2732,7 @@ export default function App() {
 
         {screen === 'directorio' && (
           <DirectoryView
-            posts={posts}
+            posts={locationFilteredPosts}
             currentUserId={currentUserId}
             profile={profile}
             savedPaymentMethods={userPaymentMethods}
@@ -2606,10 +2748,17 @@ export default function App() {
 
         {screen === 'foro' && (
           <ForumView
-            posts={posts}
+            posts={locationFilteredPosts}
             currentUserId={currentUserId}
             profile={profile}
             isGuest={isGuest}
+            channelName={getForumChannelForLocation(effectiveActiveLocation)}
+            locationLabel={effectiveLocationLabel}
+            isLockedOutOfLocation={isLockedOutOfLocation}
+            registeredLocationLabel={
+              registeredLocation ? formatLocationLabel(registeredLocation) : undefined
+            }
+            onReturnHomeLocation={handleReturnHomeLocation}
             onRefreshPosts={() => fetchPosts(currentUserId)}
             onSelectPost={handleSelectPost}
             onRequireAuth={() => setScreen('auth')}
@@ -2629,7 +2778,7 @@ export default function App() {
         {screen === 'bolsa' && (
           <BolsaView
             visualSettings={visualSettings}
-            posts={posts}
+            posts={locationFilteredPosts}
             currentUserId={currentUserId}
             profile={profile}
             isGuest={isGuest}
@@ -2656,10 +2805,14 @@ export default function App() {
 
         {screen === 'mall' && (
           <MallView
-            posts={posts}
+            posts={locationFilteredPosts}
             currentUserId={currentUserId}
             isGuest={isGuest}
             profile={profile}
+            activeLocation={effectiveActiveLocation}
+            registeredLocation={isLocationSelectorActive ? registeredLocation : null}
+            storeLivesEnabled={effectiveVisualSettings.storeLivesEnabled !== false}
+            onReturnHomeLocation={handleReturnHomeLocation}
             onRequireAuth={() => setScreen('auth')}
             onSelectPost={handleSelectPost}
             onRefreshPosts={() => fetchPosts(currentUserId)}
@@ -2679,7 +2832,7 @@ export default function App() {
 
         {screen === 'mascotas' && (
           <PetAdoptionView
-            posts={posts}
+            posts={locationFilteredPosts}
             currentUserId={currentUserId}
             profile={profile}
             isGuest={isGuest}
@@ -2700,7 +2853,7 @@ export default function App() {
 
         {screen === 'perdidos' && (
           <LostFoundView
-            posts={posts}
+            posts={locationFilteredPosts}
             currentUserId={currentUserId}
             profile={profile}
             isGuest={isGuest}
@@ -2721,7 +2874,7 @@ export default function App() {
 
         {screen === 'gps' && (
           <GpsDirectoryView
-            posts={posts}
+            posts={locationFilteredPosts}
             currentUserId={currentUserId}
             profile={profile}
             isGuest={isGuest}
@@ -2743,7 +2896,7 @@ export default function App() {
 
         {screen === 'farmacias_turno' && (
           <PharmaciesOnDutyView
-            posts={posts}
+            posts={locationFilteredPosts}
             currentUserId={currentUserId}
             profile={profile}
             isGuest={isGuest}
@@ -2839,7 +2992,7 @@ export default function App() {
 
         {screen === 'calendario' && (
           <CalendarView
-            posts={posts}
+            posts={locationFilteredPosts}
             notes={calendarNotes}
             auctionScheduleText={visualSettings.auctionScheduleText}
             isGuest={isGuest}
@@ -2853,7 +3006,7 @@ export default function App() {
 
         {screen === 'lugares' && (
           <PhotoPlacesView
-            posts={posts}
+            posts={locationFilteredPosts}
             myPosts={myPosts}
             currentUserId={currentUserId}
             profile={profile}
@@ -2886,6 +3039,7 @@ export default function App() {
             isGuest={isGuest}
             globalMuted={globalMuted}
             onRequireAuth={() => setScreen('auth')}
+            onOpenTokens={() => setTokenBankOpen(true)}
             platformUsers={onlineUsers}
             onSendPlatformGameInvite={handleSendPlatformGameInvite}
             pendingAutoRoom={pendingAutoRoom}
@@ -3753,6 +3907,13 @@ export default function App() {
 
       <PhoneActionModal target={phoneActionTarget} onClose={() => setPhoneActionTarget(null)} />
       <TokenBankModal open={tokenBankOpen} onClose={() => setTokenBankOpen(false)} />
+      <LocationSelectorModal
+        open={locationModalOpen}
+        activeLocation={activeLocation}
+        registeredLocation={registeredLocation}
+        onSelectLocation={handleSelectActiveLocation}
+        onClose={() => setLocationModalOpen(false)}
+      />
       {screen !== 'foro' && (
         <>
           <FloatingChatBubble

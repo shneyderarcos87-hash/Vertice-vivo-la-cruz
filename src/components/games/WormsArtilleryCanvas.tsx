@@ -12,54 +12,64 @@ const H = 410;
 const GRAVITY = 355;
 const TURN_SECONDS = 30;
 
-type BombKind = 'rapida' | 'bazooka' | 'pesada' | 'dinamita' | 'remota';
+type BombKind = 'rapida' | 'bazooka' | 'pesada' | 'dinamita' | 'remota' | 'banana' | 'santa';
+
+const WARZONE_BACKGROUNDS: Array<{ id: string; label: string; src: string }> = [
+  { id: 'ocaso', label: 'Ruinas Ocaso', src: '/assets/aistudio/images__8__950f4e61.jpg' },
+  { id: 'nuclear', label: 'Nube Nuclear', src: '/assets/aistudio/images__7__9d5f49b2.jpg' },
+  { id: 'cristal', label: 'Ciudad Cristal', src: '/assets/aistudio/images__9__ba8fe5b1.jpg' },
+];
 
 const BOMB_TYPES: Record<
   BombKind,
-  { label: string; fuseSec: number; radius: number; maxDmg: number; speedMult: number; color: string; short: string; timerTag: string }
+  { label: string; fuseSec: number; radius: number; maxDmg: number; speedMult: number; color: string; short: string; timerTag: string; icon: string }
 > = {
   rapida: {
-    label: 'Bazooka rápida',
-    short: 'Rápida',
+    label: 'Granada rápida',
+    short: 'Granada',
     timerTag: '3s',
     fuseSec: 3,
-    radius: 26,
-    maxDmg: 32,
+    radius: 28,
+    maxDmg: 34,
     speedMult: 1.08,
     color: '#38bdf8',
+    icon: '/assets/worms/grenade.png',
   },
   bazooka: {
     label: 'Bazooka media',
-    short: 'Media',
-    timerTag: '10s',
-    fuseSec: 10,
-    radius: 38,
+    short: 'Bazooka',
+    timerTag: 'Impacto',
+    fuseSec: 0,
+    radius: 40,
     maxDmg: 52,
     speedMult: 1.0,
     color: '#ffd62e',
+    icon: '/assets/worms/bazooka.png',
   },
   pesada: {
-    label: 'Bazooka pesada',
-    short: 'Pesada',
+    label: 'Mortero pesado',
+    short: 'Mortero',
     timerTag: 'Impacto',
-    fuseSec: 0, // instant impact plum!
+    fuseSec: 0,
     radius: 54,
-    maxDmg: 74,
+    maxDmg: 72,
     speedMult: 0.9,
     color: '#f97316',
+    icon: '/assets/worms/mortar.png',
   },
   dinamita: {
     label: 'Dinamita',
     short: 'Dinamita',
-    timerTag: '5s',
-    fuseSec: 5,
+    timerTag: '4s',
+    fuseSec: 4,
     radius: 68,
     maxDmg: 88,
     speedMult: 0.84,
-    color: '#ffd62e',
+    color: '#ef4444',
+    icon: '/assets/worms/dynamite.png',
   },
   remota: {
-    label: 'Bomba remota',
+    label: 'Misil remoto',
     short: 'Remota',
     timerTag: 'FIRE',
     fuseSec: 999,
@@ -67,15 +77,40 @@ const BOMB_TYPES: Record<
     maxDmg: 82,
     speedMult: 0.94,
     color: '#a855f7',
+    icon: '/assets/worms/missile.png',
+  },
+  banana: {
+    label: 'Bomba Banana',
+    short: 'Banana',
+    timerTag: '3s',
+    fuseSec: 3,
+    radius: 60,
+    maxDmg: 78,
+    speedMult: 0.96,
+    color: '#facc15',
+    icon: '/assets/worms/banana.png',
+  },
+  santa: {
+    label: 'Granada Santa',
+    short: 'Santa',
+    timerTag: '4s',
+    fuseSec: 4,
+    radius: 78,
+    maxDmg: 95,
+    speedMult: 0.86,
+    color: '#fde047',
+    icon: '/assets/worms/holy.png',
   },
 };
 
 const INITIAL_AMMO: Record<BombKind, number> = {
-  rapida: 5,
-  bazooka: 5,
-  pesada: 5,
-  dinamita: 5,
-  remota: 5,
+  rapida: 6,
+  bazooka: 6,
+  pesada: 4,
+  dinamita: 4,
+  remota: 4,
+  banana: 3,
+  santa: 2,
 };
 
 interface WormUnit {
@@ -180,7 +215,30 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
   const [redAlive, setRedAlive] = useState(5);
   const [greenHpPct, setGreenHpPct] = useState(100);
   const [redHpPct, setRedHpPct] = useState(100);
-  const [log, setLog] = useState('Mueve tu gusano (P1–P5), ajusta el Medidor de grados y mantén DISPARAR. ¡Recoge las Ayudas!');
+  const [bgId, setBgId] = useState<string>(WARZONE_BACKGROUNDS[0].id);
+  const [log, setLog] = useState('World War Worms: mueve tu gusano, elige tu arma y mantén DISPARAR.');
+
+  // Dynamic camera refs (follow bomb + zoom on explosion + ease back out)
+  const camRef = useRef({ x: W / 2, y: H / 2, zoom: 1 });
+  const zoomFocusRef = useRef<{ x: number; y: number; until: number } | null>(null);
+  const dmgPopupsRef = useRef<Array<{ x: number; y: number; text: string; life: number }>>([]);
+  const bgImagesRef = useRef<Record<string, HTMLImageElement>>({});
+  const weaponImgsRef = useRef<Record<string, HTMLImageElement>>({});
+  const bgIdRef = useRef(bgId);
+  bgIdRef.current = bgId;
+
+  useEffect(() => {
+    WARZONE_BACKGROUNDS.forEach((bg) => {
+      const img = new Image();
+      img.src = bg.src;
+      bgImagesRef.current[bg.id] = img;
+    });
+    (Object.keys(BOMB_TYPES) as BombKind[]).forEach((k) => {
+      const img = new Image();
+      img.src = BOMB_TYPES[k].icon;
+      weaponImgsRef.current[k] = img;
+    });
+  }, []);
 
   const getActiveWorm = useCallback((team: 'green' | 'red'): WormUnit | null => {
     const list = wormsRef.current.filter((w) => w.team === team && w.hp > 0);
@@ -229,9 +287,11 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           pesada: prev.pesada + 2,
           dinamita: prev.dinamita + 2,
           remota: prev.remota + 2,
+          banana: prev.banana + 1,
+          santa: prev.santa + 1,
         }));
       }
-      setLog(`🎁 ¡Ayuda recogida por ${worm.label}! +2 Munición en todas las armas.`);
+      setLog(`🎁 ¡Ayuda recogida por ${worm.label}! +Munición en todo el arsenal.`);
     }
   }, []);
 
@@ -281,8 +341,9 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             setLog(`🛡️ ¡El Escudo de ${w.label} absorbió la explosión!`);
             return;
           }
-          const dmg = Math.round((1 - dist / (bCfg.radius * 1.54)) * bCfg.maxDmg);
-          w.hp = Math.max(0, w.hp - Math.max(8, dmg));
+          const dmg = Math.max(8, Math.round((1 - dist / (bCfg.radius * 1.54)) * bCfg.maxDmg));
+          w.hp = Math.max(0, w.hp - dmg);
+          dmgPopupsRef.current.push({ x: w.x, y: wy - 18, text: `-${dmg}`, life: 1.4 });
         }
       });
       const { gAlive, rAlive } = syncTeamStats();
@@ -379,6 +440,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
 
     carveCrater(blastX, blastY, bCfg.radius);
     explosionRef.current = { x: blastX, y: blastY, r: bCfg.radius, life: 1 };
+    zoomFocusRef.current = { x: blastX, y: blastY, until: performance.now() + 1350 };
     spawnDebris(blastX, blastY, bCfg.color);
     const ended = applyDamage(blastX, blastY, usedKind);
     if (ended) return;
@@ -695,23 +757,60 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           .filter((d) => d.life > 0);
       }
 
+      if (dmgPopupsRef.current.length > 0) {
+        dmgPopupsRef.current = dmgPopupsRef.current
+          .map((p) => ({ ...p, y: p.y - 26 * dt, life: p.life - dt }))
+          .filter((p) => p.life > 0);
+      }
+
+      // Smooth dynamic camera: follow bomb in flight -> zoom IN on explosion -> ease back out
+      let targetX = W / 2;
+      let targetY = H / 2;
+      let targetZoom = 1;
+      const focus = zoomFocusRef.current;
+      if (proj) {
+        targetX = proj.x;
+        targetY = proj.y;
+        targetZoom = proj.landed ? 1.58 : 1.38;
+      } else if (focus && now < focus.until) {
+        targetX = focus.x;
+        targetY = focus.y;
+        targetZoom = 1.88;
+      } else if (focus && now >= focus.until) {
+        zoomFocusRef.current = null;
+      }
+      const lerpAmt = Math.min(1, dt * (proj ? 6.5 : 4.2));
+      camRef.current.x += (targetX - camRef.current.x) * lerpAmt;
+      camRef.current.y += (targetY - camRef.current.y) * lerpAmt;
+      camRef.current.zoom += (targetZoom - camRef.current.zoom) * lerpAmt;
+
+      const camZ = camRef.current.zoom;
+      const halfVw = W / (2 * camZ);
+      const halfVh = H / (2 * camZ);
+      const clampedCx = Math.max(halfVw, Math.min(W - halfVw, camRef.current.x));
+      const clampedCy = Math.max(halfVh, Math.min(H - halfVh, camRef.current.y));
+
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (ctx) {
-        const sky = ctx.createLinearGradient(0, 0, 0, H);
-        sky.addColorStop(0, '#0369a1');
-        sky.addColorStop(0.62, '#38bdf8');
-        sky.addColorStop(1, '#e0f2fe');
-        ctx.fillStyle = sky;
-        ctx.fillRect(0, 0, W, H);
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(camZ, camZ);
+        ctx.translate(-clampedCx, -clampedCy);
 
-        // Clouds
-        ctx.fillStyle = 'rgba(255,255,255,0.48)';
-        ctx.beginPath();
-        ctx.ellipse(190, 62, 62, 19, 0, 0, Math.PI * 2);
-        ctx.ellipse(570, 48, 86, 22, 0, 0, Math.PI * 2);
-        ctx.ellipse(930, 74, 58, 17, 0, 0, Math.PI * 2);
-        ctx.fill();
+        const bgImg = bgImagesRef.current[bgIdRef.current];
+        if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+          ctx.drawImage(bgImg, 0, 0, W, H);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+          ctx.fillRect(0, 0, W, H);
+        } else {
+          const sky = ctx.createLinearGradient(0, 0, 0, H);
+          sky.addColorStop(0, '#0f172a');
+          sky.addColorStop(0.62, '#4c1d95');
+          sky.addColorStop(1, '#1e293b');
+          ctx.fillStyle = sky;
+          ctx.fillRect(0, 0, W, H);
+        }
 
         const t = terrainRef.current;
         ctx.beginPath();
@@ -799,16 +898,25 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           drawWormSprite(ctx, w, t[Math.round(w.x)], turn === 'green' && activeG?.id === w.id, angle);
         });
 
-        // Draw projectile with live countdown
+        // Draw projectile with cropped weapon sprite + smoke trail
         if (proj) {
           const bCfg = BOMB_TYPES[proj.kind];
-          ctx.fillStyle = bCfg.color;
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(proj.x, proj.y, proj.kind === 'dinamita' || proj.kind === 'remota' ? 7 : 5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+          const wImg = weaponImgsRef.current[proj.kind];
+          if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.translate(proj.x, proj.y);
+            if (!proj.landed) ctx.rotate(Math.atan2(proj.vy, proj.vx));
+            ctx.drawImage(wImg, -14, -14, 28, 28);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = bCfg.color;
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(proj.x, proj.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
 
           if (proj.kind === 'remota') {
             ctx.strokeStyle = '#e9d5ff';
@@ -855,6 +963,21 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           ctx.fill();
           ctx.globalAlpha = 1;
         });
+
+        dmgPopupsRef.current.forEach((p) => {
+          ctx.globalAlpha = Math.min(1, Math.max(0, p.life));
+          ctx.font = 'bold 16px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = '#000';
+          ctx.lineWidth = 3;
+          ctx.strokeText(p.text, p.x, p.y);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(p.text, p.x, p.y);
+          ctx.textAlign = 'left';
+          ctx.globalAlpha = 1;
+        });
+
+        ctx.restore();
       }
 
       raf = requestAnimationFrame(loop);
@@ -933,8 +1056,29 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         )}
       </div>
 
-      {/* 5-Weapon Arsenal Selector with Ammo Count & Exact Timer Tag */}
-      <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+      {/* 3 Warzone Background Switcher + 7-Weapon Sprite Arsenal */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1 flex-wrap">
+          <span className="text-[10px] font-bold uppercase text-amber-200/80 mr-1">Mapa:</span>
+          {WARZONE_BACKGROUNDS.map((bg) => (
+            <button
+              key={bg.id}
+              type="button"
+              onClick={() => setBgId(bg.id)}
+              className={`min-h-[28px] px-2.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-colors ${
+                bgId === bg.id
+                  ? 'bg-[#ffd62e] text-slate-950 border-white'
+                  : 'bg-black/40 text-slate-200 border-white/20 hover:bg-black/60'
+              }`}
+            >
+              {bg.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-[10px] font-bold text-sky-200/80">World War Worms · Cámara dinámica con zoom</span>
+      </div>
+
+      <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
         {(Object.keys(BOMB_TYPES) as BombKind[]).map((key) => {
           const b = BOMB_TYPES[key];
           const active = selectedBomb === key;
@@ -945,13 +1089,14 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
               type="button"
               disabled={turn !== 'green' || left <= 0}
               onClick={() => setSelectedBomb(key)}
-              className={`min-h-[42px] px-2 py-1 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer disabled:opacity-40 flex flex-col items-center leading-tight ${
+              className={`min-h-[54px] px-1.5 py-1 rounded-xl border text-[10px] font-extrabold transition-all cursor-pointer disabled:opacity-40 flex flex-col items-center justify-center leading-tight gap-0.5 ${
                 active
-                  ? 'bg-[#ffd62e] text-slate-950 border-white shadow-md'
-                  : 'bg-black/30 text-white border-white/20 hover:bg-black/45'
+                  ? 'bg-[#ffd62e] text-slate-950 border-white shadow-md scale-[1.03]'
+                  : 'bg-black/40 text-white border-white/20 hover:bg-black/60'
               }`}
             >
-              <span>{b.short}</span>
+              <img src={b.icon} alt={b.short} className="w-7 h-7 object-contain drop-shadow" />
+              <span className="truncate max-w-full">{b.short}</span>
               <span className={`text-[9px] font-mono ${active ? 'text-slate-800' : 'text-amber-200'}`}>
                 {b.timerTag} · x{left}
               </span>

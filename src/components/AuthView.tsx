@@ -3,8 +3,10 @@ import {
   ArrowLeft,
   Camera,
   Eye,
+  LocateFixed,
   Lock,
   Mail,
+  MapPin,
   Moon,
   ShieldCheck,
   Sun,
@@ -17,6 +19,17 @@ import {
   saveGestorEligibleFlag,
   verifyGestorPassword,
 } from '../lib/gestorSecurity';
+import {
+  COLOMBIA_DEPARTMENTS,
+  DEFAULT_LOCATION,
+  detectColombiaLocationByGps,
+  formatLocationLabel,
+  getLocationKey,
+  getMunicipalitiesByDepartment,
+  LocationScope,
+  saveActiveLocation,
+  saveRegisteredLocation,
+} from '../lib/locationScope';
 import { uploadMediaFile } from '../lib/media';
 import {
   canCreateNewProfile,
@@ -58,11 +71,36 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [cedula, setCedula] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [regDepartment, setRegDepartment] = useState<string>(DEFAULT_LOCATION.department);
+  const [regMunicipality, setRegMunicipality] = useState<string>(DEFAULT_LOCATION.municipality);
+  const [gpsDetecting, setGpsDetecting] = useState(false);
+  const [gpsFeedback, setGpsFeedback] = useState<string | null>(null);
   const [zone, setZone] = useState<string>(LA_CRUZ_ZONES[0]);
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+
+  const availableMunicipalities = getMunicipalitiesByDepartment(regDepartment);
+  const isLaCruzSelected =
+    regDepartment === DEFAULT_LOCATION.department && regMunicipality === DEFAULT_LOCATION.municipality;
+
+  const handleDetectRegistrationGps = async () => {
+    setGpsDetecting(true);
+    setGpsFeedback(null);
+    const res = await detectColombiaLocationByGps();
+    setGpsDetecting(false);
+    if (res.location) {
+      setRegDepartment(res.location.department);
+      setRegMunicipality(res.location.municipality);
+      if (res.location.address && !address.trim()) {
+        setAddress(res.location.address);
+      }
+      setGpsFeedback(`Ubicación detectada: ${formatLocationLabel(res.location)}`);
+    } else {
+      setGpsFeedback(res.error || 'No pudimos detectar tu ubicación por GPS.');
+    }
+  };
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -245,6 +283,17 @@ export const AuthView: React.FC<AuthViewProps> = ({
         }
       } else {
         const parsedAge = parseInt(age, 10);
+        const regLocation: LocationScope = {
+          country: 'Colombia',
+          department: regDepartment,
+          municipality: regMunicipality,
+          address: address.trim(),
+        };
+        const formattedZone = isLaCruzSelected
+          ? zone
+          : `${regMunicipality}, ${regDepartment}`;
+        const locationKey = getLocationKey(regLocation);
+
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -253,7 +302,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
               display_name: displayName.trim(),
               full_name: displayName.trim(),
               phone: phone.trim(),
-              zone,
+              zone: formattedZone,
+              country: 'Colombia',
+              department: regDepartment,
+              municipality: regMunicipality,
+              locationKey,
+              address: address.trim(),
             },
           },
         });
@@ -284,7 +338,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             id: data.user.id,
             display_name: displayName.trim(),
             phone: phone.trim(),
-            zone,
+            zone: formattedZone,
             cedula: cedula.trim(),
             address: address.trim(),
             age: parsedAge,
@@ -294,6 +348,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
           if (profErr) {
             console.warn('Profile sync notice:', profErr.message);
           }
+
+          saveRegisteredLocation(regLocation);
+          saveActiveLocation(regLocation);
 
           const verifiedEmail = (data.user.email || email.trim()).toLowerCase();
           recordCreatedAccountEmail(verifiedEmail);
@@ -614,6 +671,86 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       </div>
                     </div>
 
+                    <div className="rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900/60 p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-extrabold text-[#0d3b20] dark:text-emerald-300 inline-flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-[#16b84e]" />
+                          <span>Ubicación oficial de tu cuenta *</span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleDetectRegistrationGps}
+                          disabled={gpsDetecting}
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#16b84e] hover:bg-[#13a043] disabled:opacity-60 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <LocateFixed className="w-3.5 h-3.5" />
+                          <span>{gpsDetecting ? 'Ubicando...' : 'Detectar GPS'}</span>
+                        </button>
+                      </div>
+                      {gpsFeedback && (
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          {gpsFeedback}
+                        </p>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            País *
+                          </label>
+                          <input
+                            type="text"
+                            readOnly
+                            value="Colombia"
+                            className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            Departamento *
+                          </label>
+                          <select
+                            required
+                            value={regDepartment}
+                            onChange={(e) => {
+                              const nextDept = e.target.value;
+                              setRegDepartment(nextDept);
+                              const munis = getMunicipalitiesByDepartment(nextDept);
+                              if (munis.length > 0) setRegMunicipality(munis[0]);
+                            }}
+                            className="w-full min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                          >
+                            {COLOMBIA_DEPARTMENTS.map((d) => (
+                              <option key={d.departamento} value={d.departamento}>
+                                {d.departamento}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            Ciudad / Municipio *
+                          </label>
+                          <select
+                            required
+                            value={regMunicipality}
+                            onChange={(e) => setRegMunicipality(e.target.value)}
+                            className="w-full min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                          >
+                            {availableMunicipalities.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                        Tu registro queda asignado exclusivamente a{' '}
+                        <b>Vértice Vivo {formatLocationLabel({ department: regDepartment, municipality: regMunicipality })}</b>{' '}
+                        para chats, ventas y publicaciones.
+                      </p>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -628,22 +765,36 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                          Zona / Barrio / Vereda *
-                        </label>
-                        <select
-                          value={zone}
-                          onChange={(e) => setZone(e.target.value)}
-                          className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-                        >
-                          {LA_CRUZ_ZONES.map((z) => (
-                            <option key={z} value={z}>
-                              {z}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      {isLaCruzSelected ? (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            Zona / Barrio / Vereda *
+                          </label>
+                          <select
+                            value={zone}
+                            onChange={(e) => setZone(e.target.value)}
+                            className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                          >
+                            {LA_CRUZ_ZONES.map((z) => (
+                              <option key={z} value={z}>
+                                {z}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            Municipio asignado
+                          </label>
+                          <input
+                            type="text"
+                            readOnly
+                            value={`${regMunicipality}, ${regDepartment}`}
+                            className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-sm text-slate-700 dark:text-slate-200"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -655,7 +806,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         required
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
-                        placeholder="Dirección o referencia en La Cruz"
+                        placeholder={`Dirección o referencia en ${regMunicipality}`}
                         className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                       />
                     </div>

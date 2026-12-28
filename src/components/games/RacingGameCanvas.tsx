@@ -3,7 +3,6 @@ import { Bike, Car, Footprints, Play, RotateCcw, Trophy, Users, Volume2, VolumeX
 import { RetroGamepad } from './RetroGamepad';
 
 export type RaceMode = 'carros' | 'motos' | 'bicicleta' | 'atletismo';
-type MatchType = 'split_1v1' | 'cpu';
 
 interface RacingGameCanvasProps {
   onMatchFinish: (result: 'win' | 'loss', score: number, mode: RaceMode) => void;
@@ -15,19 +14,19 @@ const MODE_CONFIG: Record<
   RaceMode,
   { label: string; finishDist: number; cruiseSpeed: number; boostSpeed: number; topKmh: number }
 > = {
-  carros: { label: 'Carros', finishDist: 10800, cruiseSpeed: 280, boostSpeed: 435, topKmh: 435 },
-  motos: { label: 'Motos', finishDist: 9400, cruiseSpeed: 255, boostSpeed: 390, topKmh: 390 },
-  bicicleta: { label: 'Bicicleta', finishDist: 6200, cruiseSpeed: 158, boostSpeed: 242, topKmh: 145 },
-  atletismo: { label: 'Atletismo', finishDist: 4600, cruiseSpeed: 128, boostSpeed: 196, topKmh: 62 },
+  carros: { label: 'Carros', finishDist: 11200, cruiseSpeed: 290, boostSpeed: 455, topKmh: 455 },
+  motos: { label: 'Motos', finishDist: 9600, cruiseSpeed: 262, boostSpeed: 405, topKmh: 405 },
+  bicicleta: { label: 'Bicicleta', finishDist: 6400, cruiseSpeed: 162, boostSpeed: 248, topKmh: 145 },
+  atletismo: { label: 'Atletismo', finishDist: 4800, cruiseSpeed: 132, boostSpeed: 202, topKmh: 62 },
 };
 
-const GEAR_FACTORS = [0.54, 0.80, 1.10, 1.42, 1.76];
+const GEAR_FACTORS = [0.56, 0.82, 1.12, 1.44, 1.78];
 
 const RACER_COLORS = [
-  '#ffd62e', // P1 Red
-  '#0ea5e9', // P2 Sky
+  '#ffd62e', // P1 Gold
+  '#0ea5e9',
   '#16b84e',
-  '#ffd62e',
+  '#ef4444',
   '#f97316',
   '#a855f7',
   '#ec4899',
@@ -38,7 +37,6 @@ const RACER_COLORS = [
 
 const RACER_NAMES = [
   'P1',
-  'P2',
   'Nariño',
   'Galeras',
   'Cali',
@@ -47,6 +45,7 @@ const RACER_NAMES = [
   'Pastuso',
   'Vértice',
   'Relámpago',
+  'Cóndor',
 ];
 
 interface RacerState {
@@ -54,7 +53,8 @@ interface RacerState {
   name: string;
   color: string;
   dist: number;
-  lane: number; // -1.55 .. 1.55 (|lane| > 0.95 is off-road grass / posts!)
+  lane: number; // -1.55 .. 1.55 (|lane| > 0.96 is off-road grass / posts)
+  steerVel: number;
   speed: number;
   gear: number; // 1..5
   nitro: number;
@@ -67,11 +67,19 @@ interface RacerState {
   steerDir: number; // -1 left, 0 straight, 1 right
 }
 
+interface StandingsRow {
+  id: number;
+  name: string;
+  color: string;
+  pct: number;
+  pos: number;
+}
+
 function getTrackCurve(z: number): number {
   return (
-    Math.sin(z * 0.0024) * 0.85 +
-    Math.cos(z * 0.0056) * 0.4 +
-    Math.sin(z * 0.001) * 0.32
+    Math.sin(z * 0.0022) * 0.82 +
+    Math.cos(z * 0.0052) * 0.36 +
+    Math.sin(z * 0.00095) * 0.3
   );
 }
 
@@ -82,25 +90,33 @@ function getMinimapPoint(pct: number): { x: number; y: number } {
   return { x, y };
 }
 
+const MINIMAP_PATH = Array.from({ length: 44 }, (_, i) => {
+  const p = getMinimapPoint((i / 43) * 100);
+  return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+}).join(' ');
+
 export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
   onMatchFinish,
   muted = false,
   fullscreen = false,
 }) => {
   const [mode, setMode] = useState<RaceMode>('carros');
-  const [matchType, setMatchType] = useState<MatchType>('split_1v1');
   const [totalRacers, setTotalRacers] = useState<number>(6);
   const [phase, setPhase] = useState<'menu' | 'racing' | 'finished'>('menu');
   const [elapsedMs, setElapsedMs] = useState(0);
-  const [standings, setStandings] = useState<Array<{ id: number; name: string; color: string; pct: number; pos: number }>>([]);
+  const [standings, setStandings] = useState<StandingsRow[]>([]);
   const [p1Hud, setP1Hud] = useState({ pos: 1, kmh: 0, nitro: 100, gear: 1, pct: 0, offRoad: 0 });
-  const [p2Hud, setP2Hud] = useState({ pos: 2, kmh: 0, nitro: 100, gear: 1, pct: 0, offRoad: 0 });
   const [winnerInfo, setWinnerInfo] = useState<{ name: string; color: string; isP1: boolean } | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const effectiveSoundOn = soundOn && !muted;
 
-  const canvas1Ref = useRef<HTMLCanvasElement | null>(null);
-  const canvas2Ref = useRef<HTMLCanvasElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const skyGradientRef = useRef<{ h: number; grad: CanvasGradient } | null>(null);
+  const cameraLaneRef = useRef(0);
+  const cameraCurveRef = useRef(0);
+  const holdSteerRef = useRef<-1 | 0 | 1>(0);
+  const holdBrakeRef = useRef(false);
+  const lastHudSyncRef = useRef(0);
 
   const racersRef = useRef<RacerState[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
@@ -113,39 +129,40 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
   const cfg = MODE_CONFIG[mode];
 
-  function isHumanRacer(idx: number, mt: MatchType): boolean {
-    return idx === 0 || (idx === 1 && mt === 'split_1v1');
-  }
-
   const initRacers = () => {
     const list: RacerState[] = [];
     for (let i = 0; i < totalRacers; i += 1) {
       const isP1 = i === 0;
-      const isP2 = i === 1 && matchType === 'split_1v1';
       list.push({
         id: i,
-        name: i === 1 && matchType === 'cpu' ? 'CPU 2' : RACER_NAMES[i] || `R${i + 1}`,
+        name: RACER_NAMES[i] || `R${i + 1}`,
         color: RACER_COLORS[i % RACER_COLORS.length],
         dist: (totalRacers - i) * 9,
-        lane: i % 2 === 0 ? -0.35 : 0.35,
+        lane: i % 2 === 0 ? -0.32 : 0.32,
+        steerVel: 0,
         speed: cfg.cruiseSpeed * 0.45,
-        gear: isHumanRacer(i, matchType) ? 1 : 3,
+        gear: isP1 ? 1 : 3,
         nitro: 100,
         boostTimer: 0,
         crashTimer: 0,
         blockedByPost: false,
-        isHuman: isP1 || isP2,
-        aiTargetLane: (Math.random() - 0.5) * 1.15,
-        aiBaseFactor: 0.84 + Math.random() * 0.34,
+        isHuman: isP1,
+        aiTargetLane: (Math.random() - 0.5) * 1.1,
+        aiBaseFactor: 0.85 + Math.random() * 0.34,
         steerDir: 0,
       });
     }
     racersRef.current = list;
+    cameraLaneRef.current = list[0]?.lane || 0;
+    cameraCurveRef.current = getTrackCurve(list[0]?.dist || 0);
   };
 
   const startRace = () => {
     initRacers();
+    holdSteerRef.current = 0;
+    holdBrakeRef.current = false;
     startTimeRef.current = performance.now();
+    lastHudSyncRef.current = 0;
     finishedRef.current = false;
     setWinnerInfo(null);
     setElapsedMs(0);
@@ -167,7 +184,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     engineGainRef.current = null;
   };
 
-  // Start continuous engine hum + upbeat 16-bit Top Gear style melody
+  // Continuous engine hum + upbeat 16-bit arcade melody
   useEffect(() => {
     if (phase !== 'racing' || !effectiveSoundOn) {
       stopRaceAudio();
@@ -184,7 +201,6 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         void ctx.resume();
       }
 
-      // Engine hum oscillator
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       const filter = ctx.createBiquadFilter();
@@ -192,7 +208,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       osc.frequency.value = mode === 'carros' ? 75 : mode === 'motos' ? 98 : 65;
       filter.type = 'lowpass';
       filter.frequency.value = 340;
-      gain.gain.value = mode === 'atletismo' || mode === 'bicicleta' ? 0.015 : 0.042;
+      gain.gain.value = mode === 'atletismo' || mode === 'bicicleta' ? 0.014 : 0.04;
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
@@ -200,7 +216,6 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       engineOscRef.current = osc;
       engineGainRef.current = gain;
 
-      // Retro arcade racing melody loop
       const notes = [330, 392, 440, 523, 440, 392, 330, 294, 330, 440, 523, 587, 523, 440, 392, 330];
       let stepIdx = 0;
       melodyTimerRef.current = window.setInterval(() => {
@@ -211,7 +226,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         const freq = notes[stepIdx % notes.length];
         stepIdx += 1;
         nOsc.frequency.setValueAtTime(freq, audioCtxRef.current.currentTime);
-        nGain.gain.setValueAtTime(0.032, audioCtxRef.current.currentTime);
+        nGain.gain.setValueAtTime(0.028, audioCtxRef.current.currentTime);
         nGain.gain.exponentialRampToValueAtTime(0.001, audioCtxRef.current.currentTime + 0.14);
         nOsc.connect(nGain);
         nGain.connect(audioCtxRef.current.destination);
@@ -227,56 +242,50 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     };
   }, [phase, effectiveSoundOn, mode]);
 
-  const setGear = (idx: number, nextGear: number) => {
-    const r = racersRef.current[idx];
+  const setGear = (nextGear: number) => {
+    const r = racersRef.current[0];
     if (!r) return;
     const clamped = Math.max(1, Math.min(5, nextGear));
     if (clamped > r.gear) {
-      r.speed = Math.min(cfg.boostSpeed, r.speed * 1.09 + 14);
+      r.speed = Math.min(cfg.boostSpeed, r.speed * 1.09 + 15);
     }
     r.gear = clamped;
   };
 
   // Single sequential gear button: 1ª -> 2ª -> 3ª -> 4ª -> 5ª -> 1ª
-  const cycleGear = (idx: number) => {
-    const r = racersRef.current[idx];
+  const cycleGear = () => {
+    const r = racersRef.current[0];
     if (!r || phase !== 'racing') return;
     const next = r.gear >= 5 ? 1 : r.gear + 1;
     if (next > r.gear) {
-      r.speed = Math.min(cfg.boostSpeed, r.speed * 1.09 + 14);
+      r.speed = Math.min(cfg.boostSpeed, r.speed * 1.09 + 15);
     }
     r.gear = next;
   };
 
-  const triggerTurbo = (idx: number) => {
-    const r = racersRef.current[idx];
+  const triggerTurbo = () => {
+    const r = racersRef.current[0];
     if (!r || phase !== 'racing' || r.nitro < 25 || r.boostTimer > 0) return;
     r.nitro = Math.max(0, r.nitro - 26);
     r.boostTimer = 2100;
-    r.speed = Math.min(cfg.boostSpeed * 1.12, r.speed + 78);
+    r.speed = Math.min(cfg.boostSpeed * 1.12, r.speed + 82);
   };
 
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) {
+        e.preventDefault();
+      }
       keysRef.current[k] = true;
       if (phase === 'racing') {
-        if (k === 'w' || k === ' ') {
-          e.preventDefault();
-          triggerTurbo(0);
+        if (k === 'w' || k === ' ' || k === 'arrowup') {
+          triggerTurbo();
         }
-        if (k === 'e') cycleGear(0);
-        if (k === 'q') setGear(0, (racersRef.current[0]?.gear || 1) - 1);
-        if (k === 'arrowup' && matchType === 'split_1v1') {
-          e.preventDefault();
-          triggerTurbo(1);
-        }
-        if (k === 'arrowup' && matchType === 'cpu') {
-          e.preventDefault();
-          triggerTurbo(0);
-        }
+        if (k === 'e' || k === 'shift') cycleGear();
+        if (k === 'q') setGear((racersRef.current[0]?.gear || 1) - 1);
         if (['1', '2', '3', '4', '5'].includes(k)) {
-          setGear(0, Number(k));
+          setGear(Number(k));
         }
       }
     };
@@ -291,203 +300,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     };
   });
 
-  // Render one detailed SNES Top Gear viewport
-  const drawViewport = (
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    viewer: RacerState,
-    allRacers: RacerState[],
-    position: number,
-    finishDist: number,
-    raceMode: RaceMode,
-    nowMs: number
-  ) => {
-    const horizonY = h * 0.39;
-    const curve = getTrackCurve(viewer.dist);
-
-    // Sky gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-    sky.addColorStop(0, '#0b1024');
-    sky.addColorStop(0.55, '#1e3a8a');
-    sky.addColorStop(1, '#ffd62e');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, horizonY);
-
-    // Sun glow
-    ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
-    ctx.beginPath();
-    ctx.arc(w * 0.5 - curve * 40, horizonY - 12, 34, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(w * 0.5 - curve * 40, horizonY - 12, 18, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Distant Andes mountains silhouette
-    ctx.fillStyle = '#0c3b2a';
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    for (let x = 0; x <= w; x += 22) {
-      const shift = curve * 60;
-      const peak = Math.sin((x + shift) * 0.022) * 18 + Math.cos((x + shift) * 0.05) * 9;
-      ctx.lineTo(x, horizonY - 10 - Math.abs(peak));
-    }
-    ctx.lineTo(w, horizonY);
-    ctx.closePath();
-    ctx.fill();
-
-    // Draw perspective road strips + roadside posts
-    const roadH = h - horizonY;
-    const stripes = 50;
-    for (let i = 0; i < stripes; i += 1) {
-      const t0 = i / stripes;
-      const t1 = (i + 1) / stripes;
-      const y0 = horizonY + Math.pow(t0, 1.8) * roadH;
-      const y1 = horizonY + Math.pow(t1, 1.8) * roadH;
-      const zWorld = viewer.dist + (1 - t0) * 165;
-      const stripeAlt = Math.floor(zWorld / 14) % 2 === 0;
-
-      // Grass shoulders
-      ctx.fillStyle = stripeAlt ? '#15803d' : '#16a34a';
-      ctx.fillRect(0, y0, w, y1 - y0 + 1);
-
-      const centerOffset =
-        curve * Math.pow(1 - t0, 1.6) * (w * 0.44) - viewer.lane * t0 * (w * 0.34);
-      const halfRoad = (0.055 + t0 * 0.41) * w;
-      const cx = w / 2 + centerOffset;
-
-      // Rumble strips
-      const rumbleW = halfRoad * 1.12;
-      ctx.fillStyle = stripeAlt ? '#ffd62e' : '#f8fafc';
-      ctx.fillRect(cx - rumbleW, y0, rumbleW * 2, y1 - y0 + 1);
-
-      // Asphalt surface
-      const isFinishLine = finishDist - zWorld < 24 && finishDist - zWorld > -12;
-      if (isFinishLine) {
-        ctx.fillStyle = stripeAlt ? '#ffffff' : '#111827';
-      } else {
-        ctx.fillStyle = stripeAlt ? '#293548' : '#3d4c63';
-      }
-      ctx.fillRect(cx - halfRoad, y0, halfRoad * 2, y1 - y0 + 1);
-
-      // Center dashed lane divider
-      if (stripeAlt && !isFinishLine) {
-        ctx.fillStyle = '#fca5a5';
-        const dashW = Math.max(2, halfRoad * 0.036);
-        ctx.fillRect(cx - dashW / 2, y0, dashW, y1 - y0 + 1);
-      }
-
-      // Outer edge crisp white lines
-      ctx.fillStyle = 'rgba(255,255,255,0.6)';
-      const edgeW = Math.max(1, halfRoad * 0.025);
-      ctx.fillRect(cx - halfRoad + 2, y0, edgeW, y1 - y0 + 1);
-      ctx.fillRect(cx + halfRoad - edgeW - 2, y0, edgeW, y1 - y0 + 1);
-
-      // Blocking roadside posts/bollards on both shoulders!
-      if (Math.floor(zWorld / 28) !== Math.floor((zWorld - 3.6) / 28)) {
-        const postScale = 0.25 + t0 * 0.95;
-        const postH = 26 * postScale;
-        const postW = 6 * postScale;
-        const offsetFromEdge = halfRoad * 1.24;
-        [-1, 1].forEach((side) => {
-          const px = cx + side * offsetFromEdge;
-          // shadow
-          ctx.fillStyle = 'rgba(0,0,0,0.35)';
-          ctx.fillRect(px - postW * 0.8, y0 - 2, postW * 1.8, 3);
-          // wood/steel post
-          ctx.fillStyle = '#f8fafc';
-          ctx.fillRect(px - postW / 2, y0 - postH, postW, postH);
-          // red reflector stripe
-          ctx.fillStyle = '#ffd62e';
-          ctx.fillRect(px - postW / 2, y0 - postH + postH * 0.14, postW, postH * 0.22);
-          // yellow cap
-          ctx.fillStyle = '#ffd62e';
-          ctx.fillRect(px - postW / 2 - 1, y0 - postH - 2, postW + 2, 3 * postScale);
-        });
-      }
-    }
-
-    // Visible rival vehicles sorted far-to-near (slightly smaller crisp scale)
-    const rivals = allRacers
-      .filter((r) => r.id !== viewer.id)
-      .map((r) => ({ r, dz: r.dist - viewer.dist }))
-      .filter((item) => item.dz > 3 && item.dz < 185)
-      .sort((a, b) => b.dz - a.dz);
-
-    rivals.forEach(({ r, dz }) => {
-      const p = 1 - dz / 185;
-      const y = horizonY + Math.pow(p, 1.82) * roadH;
-      const centerOffset =
-        curve * Math.pow(1 - p, 1.6) * (w * 0.44) - viewer.lane * p * (w * 0.34);
-      const halfRoad = (0.055 + p * 0.41) * w;
-      const sx = w / 2 + centerOffset + r.lane * halfRoad * 0.85;
-      const scale = 0.22 + p * 0.62;
-      drawDetailedSprite(ctx, sx, y, scale, r.color, raceMode, r.boostTimer > 0, r.name, r.steerDir, nowMs, r.crashTimer > 0);
-    });
-
-    // Player's own vehicle (smaller crisp SNES size)
-    drawDetailedSprite(
-      ctx,
-      w / 2,
-      h - 10,
-      0.86,
-      viewer.color,
-      raceMode,
-      viewer.boostTimer > 0,
-      viewer.name,
-      viewer.steerDir,
-      nowMs,
-      viewer.crashTimer > 0
-    );
-
-    // Off-road flashing directional arrow warning!
-    if (Math.abs(viewer.lane) > 0.94) {
-      const blink = Math.floor(nowMs / 180) % 2 === 0;
-      const arrowLabel = viewer.lane < 0 ? 'VOLVER →' : '← VOLVER';
-      ctx.save();
-      ctx.fillStyle = blink ? 'rgba(239,51,64,0.92)' : 'rgba(239, 51, 64,0.92)';
-      ctx.fillRect(w / 2 - 74, horizonY + 12, 148, 28);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(w / 2 - 74, horizonY + 12, 148, 28);
-      ctx.fillStyle = blink ? '#ffffff' : '#0f172a';
-      ctx.font = 'bold 13px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(viewer.blockedByPost ? `POSTE · ${arrowLabel}` : arrowLabel, w / 2, horizonY + 30);
-      ctx.restore();
-    }
-
-    // Collision flash badge
-    if (viewer.crashTimer > 0) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(239, 51, 64, 0.85)';
-      ctx.font = 'bold 12px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('¡CHOQUE!', w / 2, h - 60);
-      ctx.restore();
-    }
-
-    // Top Gear SNES position badge + speed & GEAR HUD
-    ctx.fillStyle = 'rgba(0,0,0,0.72)';
-    ctx.fillRect(8, 8, 92, 26);
-    ctx.strokeStyle = '#ffd62e';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(8, 8, 92, 26);
-    ctx.fillStyle = '#ffd62e';
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText(`POS ${position}°/${allRacers.length}`, 13, 25);
-
-    ctx.fillStyle = 'rgba(0,0,0,0.72)';
-    ctx.fillRect(w - 130, 8, 122, 26);
-    ctx.strokeStyle = viewer.boostTimer > 0 ? '#ffd62e' : '#38bdf8';
-    ctx.strokeRect(w - 130, 8, 122, 26);
-    ctx.fillStyle = viewer.boostTimer > 0 ? '#ffd62e' : '#38bdf8';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText(`${Math.round(viewer.speed)} km/h · ${viewer.gear}ª`, w - 123, 25);
-  };
-
-  // Detailed SNES 2D animated sprites for all 4 modes
+  // Detailed crisp 2D animated sprites for all 4 modes
   const drawDetailedSprite = (
     ctx: CanvasRenderingContext2D,
     cx: number,
@@ -505,25 +318,25 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     ctx.translate(cx, bottomY);
     ctx.scale(scale, scale);
 
-    // Subtle steering tilt
-    if (steerDir !== 0 && raceMode !== 'carros') {
-      ctx.rotate(steerDir * 0.14);
+    // Subtle body lean when steering
+    if (steerDir !== 0) {
+      ctx.rotate(steerDir * (raceMode === 'carros' ? 0.05 : 0.14));
     }
 
     // Ground shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.beginPath();
-    ctx.ellipse(0, 0, raceMode === 'carros' ? 28 : 14, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, raceMode === 'carros' ? 30 : 14, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (raceMode === 'carros') {
       // Wide rear tires
       ctx.fillStyle = '#090d16';
-      ctx.fillRect(-26, -14, 11, 14);
-      ctx.fillRect(15, -14, 11, 14);
+      ctx.fillRect(-27, -14, 11, 14);
+      ctx.fillRect(16, -14, 11, 14);
       ctx.fillStyle = '#334155';
-      ctx.fillRect(-25, -12, 9, 4);
-      ctx.fillRect(16, -12, 9, 4);
+      ctx.fillRect(-26, -12, 9, 4);
+      ctx.fillRect(17, -12, 9, 4);
 
       // Exhaust pipes
       ctx.fillStyle = '#94a3b8';
@@ -532,22 +345,22 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
       // Lower bumper + body chassis
       ctx.fillStyle = '#111827';
-      ctx.fillRect(-23, -12, 46, 5);
+      ctx.fillRect(-24, -12, 48, 5);
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(-24, -12);
-      ctx.lineTo(-22, -26);
-      ctx.lineTo(22, -26);
-      ctx.lineTo(24, -12);
+      ctx.moveTo(-25, -12);
+      ctx.lineTo(-22, -27);
+      ctx.lineTo(22, -27);
+      ctx.lineTo(25, -12);
       ctx.closePath();
       ctx.fill();
 
       // Rear reflective strip + brake lights
       ctx.fillStyle = '#1f2937';
-      ctx.fillRect(-21, -22, 42, 6);
+      ctx.fillRect(-22, -22, 44, 6);
       ctx.fillStyle = '#ff2a2a';
-      ctx.fillRect(-20, -21, 9, 4);
-      ctx.fillRect(11, -21, 9, 4);
+      ctx.fillRect(-21, -21, 9, 4);
+      ctx.fillRect(12, -21, 9, 4);
       ctx.fillStyle = '#fef08a';
       ctx.fillRect(-10, -21, 4, 4);
       ctx.fillRect(6, -21, 4, 4);
@@ -555,40 +368,36 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       // Cabin & sloped rear windshield
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(-17, -26);
-      ctx.lineTo(-12, -37);
-      ctx.lineTo(12, -37);
-      ctx.lineTo(17, -26);
+      ctx.moveTo(-18, -27);
+      ctx.lineTo(-12, -38);
+      ctx.lineTo(12, -38);
+      ctx.lineTo(18, -27);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#38bdf8';
       ctx.beginPath();
-      ctx.moveTo(-14, -27);
-      ctx.lineTo(-10, -35);
-      ctx.lineTo(10, -35);
-      ctx.lineTo(14, -27);
+      ctx.moveTo(-14, -28);
+      ctx.lineTo(-10, -36);
+      ctx.lineTo(10, -36);
+      ctx.lineTo(14, -28);
       ctx.closePath();
       ctx.fill();
-      // Roof highlight
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
-      ctx.fillRect(-9, -36, 18, 2);
+      ctx.fillRect(-9, -37, 18, 2);
 
       // Rear spoiler wing
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-20, -32, 4, 7);
-      ctx.fillRect(16, -32, 4, 7);
+      ctx.fillRect(-21, -33, 4, 7);
+      ctx.fillRect(17, -33, 4, 7);
       ctx.fillStyle = color;
-      ctx.fillRect(-25, -34, 50, 4);
+      ctx.fillRect(-26, -35, 52, 4);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-23, -34, 46, 1.5);
+      ctx.fillRect(-24, -35, 48, 1.5);
     } else if (raceMode === 'motos') {
-      // Wide sportbike rear tire
       ctx.fillStyle = '#090d16';
       ctx.fillRect(-6, -18, 12, 18);
-      // Exhaust pipe
       ctx.fillStyle = '#cbd5e1';
       ctx.fillRect(6, -15, 5, 10);
-      // Tail fairing
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(-11, -16);
@@ -597,18 +406,14 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.lineTo(11, -16);
       ctx.closePath();
       ctx.fill();
-      // Taillight
       ctx.fillStyle = '#ff2a2a';
       ctx.fillRect(-6, -24, 12, 3);
-      // Rider shoulders & leather suit
       ctx.fillStyle = '#1e293b';
       ctx.beginPath();
       ctx.ellipse(0, -35, 11, 10, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Rider colored jacket stripe
       ctx.fillStyle = color;
       ctx.fillRect(-4, -43, 8, 14);
-      // Full-face helmet + glossy highlight
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
       ctx.arc(0, -47, 7.5, 0, Math.PI * 2);
@@ -617,24 +422,19 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.fillRect(-5, -49, 10, 3);
     } else if (raceMode === 'bicicleta') {
       const pedal = Math.sin(nowMs * 0.018);
-      // Spoked rear wheel
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(-2.5, -20, 5, 20);
-      // Pedaling legs
       ctx.fillStyle = '#fecaca';
       ctx.fillRect(-9, -21 + pedal * 4, 4, 10);
       ctx.fillRect(5, -21 - pedal * 4, 4, 10);
-      // Frame & saddle
       ctx.fillStyle = '#cbd5e1';
       ctx.fillRect(-8, -24, 16, 3);
-      // Cyclist jersey
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.ellipse(0, -33, 9, 11, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(-9, -34, 18, 2.5);
-      // Aero helmet
       ctx.fillStyle = '#ffd62e';
       ctx.beginPath();
       ctx.arc(0, -45, 7, 0, Math.PI * 2);
@@ -642,26 +442,20 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(-3, -49, 6, 2);
     } else {
-      // Atletismo runner with animated stride
       const stride = Math.sin(nowMs * 0.02);
-      // Shoes & legs
       ctx.fillStyle = '#fecaca';
       ctx.fillRect(-7, -16 + stride * 5, 5, 13);
       ctx.fillRect(2, -16 - stride * 5, 5, 13);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(-8, -4 + stride * 5, 7, 4);
       ctx.fillRect(1, -4 - stride * 5, 7, 4);
-      // Shorts
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(-9, -21, 18, 7);
-      // Jersey tank top
       ctx.fillStyle = color;
       ctx.fillRect(-9, -36, 18, 16);
-      // Swinging arms
       ctx.fillStyle = '#fecaca';
       ctx.fillRect(-13, -34 - stride * 4, 4, 12);
       ctx.fillRect(9, -34 + stride * 4, 4, 12);
-      // Head & headband
       ctx.fillStyle = '#d97706';
       ctx.beginPath();
       ctx.arc(0, -43, 6.8, 0, Math.PI * 2);
@@ -672,22 +466,23 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
     // Turbo flames
     if (boosting) {
-      ctx.fillStyle = '#ffd62e';
+      const flicker = 10 + Math.sin(nowMs * 0.05) * 6;
+      ctx.fillStyle = '#ff6b00';
       ctx.beginPath();
-      ctx.moveTo(-11, -4);
-      ctx.lineTo(-7, 13);
+      ctx.moveTo(-12, -4);
+      ctx.lineTo(-7, flicker + 6);
       ctx.lineTo(-3, -4);
       ctx.moveTo(3, -4);
-      ctx.lineTo(7, 13);
-      ctx.lineTo(11, -4);
+      ctx.lineTo(7, flicker + 6);
+      ctx.lineTo(12, -4);
       ctx.fill();
-      ctx.fillStyle = '#ffd62e';
+      ctx.fillStyle = '#fef08a';
       ctx.beginPath();
       ctx.moveTo(-9, -4);
-      ctx.lineTo(-7, 7);
+      ctx.lineTo(-7, flicker);
       ctx.lineTo(-5, -4);
       ctx.moveTo(5, -4);
-      ctx.lineTo(7, 7);
+      ctx.lineTo(7, flicker);
       ctx.lineTo(9, -4);
       ctx.fill();
     }
@@ -697,17 +492,17 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.strokeStyle = '#fef08a';
       ctx.lineWidth = 2;
       for (let s = 0; s < 6; s += 1) {
-        const ang = (s / 6) * Math.PI * 2 + nowMs * 0.02;
+        const ang = (s / 6) * Math.PI * 2 + nowMs * 0.025;
         ctx.beginPath();
         ctx.moveTo(Math.cos(ang) * 8, -20 + Math.sin(ang) * 8);
-        ctx.lineTo(Math.cos(ang) * 20, -20 + Math.sin(ang) * 20);
+        ctx.lineTo(Math.cos(ang) * 22, -20 + Math.sin(ang) * 22);
         ctx.stroke();
       }
     }
 
-    if (scale < 0.84) {
+    if (scale < 0.95) {
       ctx.fillStyle = 'rgba(0,0,0,0.72)';
-      ctx.fillRect(-18, -58, 36, 12);
+      ctx.fillRect(-20, -58, 40, 12);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 9px sans-serif';
       ctx.textAlign = 'center';
@@ -718,20 +513,274 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     ctx.restore();
   };
 
+  // Render single unified full-width arcade racing viewport
+  const drawViewport = (
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    viewer: RacerState,
+    allRacers: RacerState[],
+    position: number,
+    finishDist: number,
+    raceMode: RaceMode,
+    nowMs: number,
+    smoothCurve: number,
+    smoothLane: number
+  ) => {
+    const horizonY = h * 0.37;
+
+    // Cached sky gradient for zero per-frame allocation overhead
+    if (!skyGradientRef.current || skyGradientRef.current.h !== h) {
+      const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+      sky.addColorStop(0, '#091126');
+      sky.addColorStop(0.55, '#1d4ed8');
+      sky.addColorStop(0.88, '#f59e0b');
+      sky.addColorStop(1, '#fde047');
+      skyGradientRef.current = { h, grad: sky };
+    }
+    ctx.fillStyle = skyGradientRef.current.grad;
+    ctx.fillRect(0, 0, w, horizonY);
+
+    // Sun glow
+    const sunX = w * 0.5 - smoothCurve * 55;
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
+    ctx.beginPath();
+    ctx.arc(sunX, horizonY - 18, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(sunX, horizonY - 18, 25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft parallax clouds
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    for (let c = 0; c < 4; c += 1) {
+      const cx = ((c * 240 - smoothCurve * 90 + nowMs * 0.008) % (w + 180)) - 90;
+      const cy = 28 + (c % 2) * 24;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 48, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 22, cy - 6, 30, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Distant Andes mountains silhouette
+    ctx.fillStyle = '#0c3b2a';
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    for (let x = 0; x <= w; x += 24) {
+      const shift = smoothCurve * 75;
+      const peak = Math.sin((x + shift) * 0.018) * 28 + Math.cos((x + shift) * 0.045) * 12;
+      ctx.lineTo(x, horizonY - 12 - Math.abs(peak));
+    }
+    ctx.lineTo(w, horizonY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Smooth perspective road strips (64 bands for silky motion)
+    const roadH = h - horizonY;
+    const stripes = 64;
+    for (let i = 0; i < stripes; i += 1) {
+      const t0 = i / stripes;
+      const t1 = (i + 1) / stripes;
+      const y0 = horizonY + Math.pow(t0, 1.82) * roadH;
+      const y1 = horizonY + Math.pow(t1, 1.82) * roadH;
+      const zWorld = viewer.dist + (1 - t0) * 185;
+      const stripeAlt = Math.floor(zWorld / 15) % 2 === 0;
+
+      // Grass shoulders
+      ctx.fillStyle = stripeAlt ? '#15803d' : '#16a34a';
+      ctx.fillRect(0, y0, w, y1 - y0 + 1);
+
+      const centerOffset =
+        smoothCurve * Math.pow(1 - t0, 1.65) * (w * 0.42) - smoothLane * t0 * (w * 0.34);
+      const halfRoad = (0.055 + t0 * 0.4) * w;
+      const cx = w / 2 + centerOffset;
+
+      // Rumble strips
+      const rumbleW = halfRoad * 1.11;
+      ctx.fillStyle = stripeAlt ? '#ffd62e' : '#f8fafc';
+      ctx.fillRect(cx - rumbleW, y0, rumbleW * 2, y1 - y0 + 1);
+
+      // Asphalt surface / Finish line checker
+      const isFinishLine = finishDist - zWorld < 26 && finishDist - zWorld > -14;
+      if (isFinishLine) {
+        ctx.fillStyle = stripeAlt ? '#ffffff' : '#0f172a';
+      } else {
+        ctx.fillStyle = stripeAlt ? '#273345' : '#3a4960';
+      }
+      ctx.fillRect(cx - halfRoad, y0, halfRoad * 2, y1 - y0 + 1);
+
+      // Center dashed lane divider
+      if (stripeAlt && !isFinishLine) {
+        ctx.fillStyle = '#fde047';
+        const dashW = Math.max(2, halfRoad * 0.032);
+        ctx.fillRect(cx - dashW / 2, y0, dashW, y1 - y0 + 1);
+      }
+
+      // Outer edge crisp white lines
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
+      const edgeW = Math.max(1.5, halfRoad * 0.022);
+      ctx.fillRect(cx - halfRoad + 2, y0, edgeW, y1 - y0 + 1);
+      ctx.fillRect(cx + halfRoad - edgeW - 2, y0, edgeW, y1 - y0 + 1);
+
+      // Roadside reflector posts
+      if (Math.floor(zWorld / 30) !== Math.floor((zWorld - 3.2) / 30)) {
+        const postScale = 0.24 + t0 * 1.05;
+        const postH = 30 * postScale;
+        const postW = 7 * postScale;
+        const offsetFromEdge = halfRoad * 1.22;
+        [-1, 1].forEach((side) => {
+          const px = cx + side * offsetFromEdge;
+          ctx.fillStyle = 'rgba(0,0,0,0.3)';
+          ctx.fillRect(px - postW * 0.8, y0 - 2, postW * 1.8, 3);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(px - postW / 2, y0 - postH, postW, postH);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(px - postW / 2, y0 - postH + postH * 0.16, postW, postH * 0.22);
+          ctx.fillStyle = '#ffd62e';
+          ctx.fillRect(px - postW / 2 - 1, y0 - postH - 2, postW + 2, 3 * postScale);
+        });
+      }
+    }
+
+    // Turbo radial speed lines
+    if (viewer.boostTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.35)';
+      ctx.lineWidth = 2;
+      for (let s = 0; s < 10; s += 1) {
+        const ang = (s / 10) * Math.PI + Math.sin(nowMs * 0.015 + s) * 0.08;
+        const r1 = w * 0.3 + ((nowMs * 0.4 + s * 41) % 90);
+        const r2 = r1 + 60;
+        ctx.beginPath();
+        ctx.moveTo(w / 2 + Math.cos(ang) * r1, h * 0.6 + Math.sin(ang) * r1 * 0.45);
+        ctx.lineTo(w / 2 + Math.cos(ang) * r2, h * 0.6 + Math.sin(ang) * r2 * 0.45);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Visible rival vehicles sorted far-to-near
+    const rivals = allRacers
+      .filter((r) => r.id !== viewer.id)
+      .map((r) => ({ r, dz: r.dist - viewer.dist }))
+      .filter((item) => item.dz > 3 && item.dz < 195)
+      .sort((a, b) => b.dz - a.dz);
+
+    rivals.forEach(({ r, dz }) => {
+      const p = 1 - dz / 195;
+      const y = horizonY + Math.pow(p, 1.82) * roadH;
+      const centerOffset =
+        smoothCurve * Math.pow(1 - p, 1.65) * (w * 0.42) - smoothLane * p * (w * 0.34);
+      const halfRoad = (0.055 + p * 0.4) * w;
+      const sx = w / 2 + centerOffset + r.lane * halfRoad * 0.85;
+      const scale = 0.24 + p * 0.82;
+      drawDetailedSprite(ctx, sx, y, scale, r.color, raceMode, r.boostTimer > 0, r.name, r.steerDir, nowMs, r.crashTimer > 0);
+    });
+
+    // Player's own vehicle (crisp foreground hero scale)
+    drawDetailedSprite(
+      ctx,
+      w / 2,
+      h - (fullscreen ? 62 : 24),
+      1.18,
+      viewer.color,
+      raceMode,
+      viewer.boostTimer > 0,
+      viewer.name,
+      viewer.steerDir,
+      nowMs,
+      viewer.crashTimer > 0
+    );
+
+    // Off-road flashing directional arrow warning (fixed blinking contrast)
+    if (Math.abs(viewer.lane) > 0.96) {
+      const blink = Math.floor(nowMs / 170) % 2 === 0;
+      const arrowLabel = viewer.lane < 0 ? 'VOLVER →' : '← VOLVER';
+      ctx.save();
+      ctx.fillStyle = blink ? 'rgba(220, 38, 38, 0.94)' : 'rgba(250, 204, 21, 0.95)';
+      ctx.fillRect(w / 2 - 92, horizonY + 14, 184, 34);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w / 2 - 92, horizonY + 14, 184, 34);
+      ctx.fillStyle = blink ? '#ffffff' : '#0f172a';
+      ctx.font = 'bold 15px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(viewer.blockedByPost ? `POSTE · ${arrowLabel}` : arrowLabel, w / 2, horizonY + 36);
+      ctx.restore();
+    }
+
+    // Collision flash badge
+    if (viewer.crashTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.9)';
+      ctx.font = 'bold 18px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('¡CHOQUE!', w / 2, h * 0.56);
+      ctx.restore();
+    }
+
+    // Crisp single-screen HUD badges
+    ctx.fillStyle = 'rgba(0,0,0,0.68)';
+    ctx.fillRect(14, 14, 126, 36);
+    ctx.strokeStyle = '#ffd62e';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(14, 14, 126, 36);
+    ctx.fillStyle = '#ffd62e';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText(`POS ${position}°/${allRacers.length}`, 24, 38);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.68)';
+    ctx.fillRect(w - 196, 14, 182, 36);
+    ctx.strokeStyle = viewer.boostTimer > 0 ? '#ffd62e' : '#38bdf8';
+    ctx.strokeRect(w - 196, 14, 182, 36);
+    ctx.fillStyle = viewer.boostTimer > 0 ? '#ffd62e' : '#38bdf8';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(`${Math.round(viewer.speed)} km/h · ${viewer.gear}ª`, w - 184, 38);
+  };
+
+  // Paint initial preview frame on menu/finished so canvas is never blank
+  useEffect(() => {
+    if (phase === 'racing') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    initRacers();
+    const list = racersRef.current;
+    if (list[0]) {
+      drawViewport(
+        ctx,
+        canvas.width,
+        canvas.height,
+        list[0],
+        list,
+        1,
+        cfg.finishDist,
+        mode,
+        performance.now(),
+        cameraCurveRef.current,
+        cameraLaneRef.current
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, mode, totalRacers, fullscreen]);
+
+  // Smooth 60+ FPS game loop with throttled React HUD updates (~10Hz)
   useEffect(() => {
     if (phase !== 'racing') return;
     let raf = 0;
     let last = performance.now();
 
     const step = (now: number) => {
-      const dt = Math.min(0.033, Math.max(0.008, (now - last) / 1000));
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       const list = racersRef.current;
 
       list.forEach((r, idx) => {
         if (r.boostTimer > 0) r.boostTimer = Math.max(0, r.boostTimer - dt * 1000);
         if (r.crashTimer > 0) r.crashTimer = Math.max(0, r.crashTimer - dt * 1000);
-        r.nitro = Math.min(100, r.nitro + dt * 9.5);
+        r.nitro = Math.min(100, r.nitro + dt * 10);
         r.blockedByPost = false;
 
         const gearMult = GEAR_FACTORS[Math.max(0, Math.min(4, r.gear - 1))];
@@ -741,74 +790,77 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         const targetTop = r.boostTimer > 0 ? Math.max(cfg.boostSpeed, baseTarget * 1.28) : baseTarget;
 
         if (r.isHuman) {
-          const leftKey =
-            idx === 0
-              ? keysRef.current['a'] || (matchType === 'cpu' && keysRef.current['arrowleft'])
-              : keysRef.current['arrowleft'];
-          const rightKey =
-            idx === 0
-              ? keysRef.current['d'] || (matchType === 'cpu' && keysRef.current['arrowright'])
-              : keysRef.current['arrowright'];
+          const leftPressed = keysRef.current['a'] || keysRef.current['arrowleft'] || holdSteerRef.current === -1;
+          const rightPressed = keysRef.current['d'] || keysRef.current['arrowright'] || holdSteerRef.current === 1;
+          const brakePressed = keysRef.current['s'] || keysRef.current['arrowdown'] || holdBrakeRef.current;
 
-          r.steerDir = leftKey ? -1 : rightKey ? 1 : 0;
-          if (leftKey) r.lane = Math.max(-1.55, r.lane - dt * 1.95);
-          if (rightKey) r.lane = Math.min(1.55, r.lane + dt * 1.95);
-          const curvePull = getTrackCurve(r.dist) * 0.16;
-          r.lane = Math.max(-1.55, Math.min(1.55, r.lane - curvePull * dt));
+          const desiredVel = leftPressed && !rightPressed ? -2.25 : rightPressed && !leftPressed ? 2.25 : 0;
+          r.steerVel += (desiredVel - r.steerVel) * Math.min(1, dt * 12);
+          r.steerDir = r.steerVel < -0.25 ? -1 : r.steerVel > 0.25 ? 1 : 0;
 
-          // Off-road grass penalty & blocking roadside posts!
+          const curvePull = getTrackCurve(r.dist) * 0.14;
+          r.lane = Math.max(-1.55, Math.min(1.55, r.lane + (r.steerVel - curvePull) * dt));
+
           const absLane = Math.abs(r.lane);
-          let surfaceMult = 1;
-          if (absLane > 0.94) {
-            surfaceMult = 0.42;
+          let surfaceMult = brakePressed ? 0.35 : 1;
+          if (absLane > 0.96) {
+            surfaceMult = Math.min(surfaceMult, 0.48);
           }
-          if (absLane > 1.15) {
-            // Hitting roadside posts blocks forward motion strongly until you steer back onto road
+          if (absLane > 1.18) {
             r.blockedByPost = true;
-            surfaceMult = 0.14;
-            r.speed = Math.min(r.speed, cfg.cruiseSpeed * 0.2);
+            surfaceMult = 0.18;
+            r.speed = Math.min(r.speed, cfg.cruiseSpeed * 0.24);
           }
 
-          r.speed += (targetTop * surfaceMult - r.speed) * Math.min(1, dt * 4.8);
+          r.speed += (targetTop * surfaceMult - r.speed) * Math.min(1, dt * (brakePressed ? 7 : 5));
         } else {
-          if (Math.random() < dt * 0.65) {
-            r.aiTargetLane = (Math.random() - 0.5) * 1.2;
+          if (Math.random() < dt * 0.6) {
+            r.aiTargetLane = (Math.random() - 0.5) * 1.15;
           }
           const prevLane = r.lane;
-          r.lane += (r.aiTargetLane - r.lane) * Math.min(1, dt * 1.6);
+          r.lane += (r.aiTargetLane - r.lane) * Math.min(1, dt * 1.7);
           r.steerDir = Math.abs(r.lane - prevLane) > 0.004 ? (r.lane > prevLane ? 1 : -1) : 0;
-          const rubberBand = Math.sin(now * 0.0009 + idx) * 12;
-          r.speed += (targetTop + rubberBand - r.speed) * Math.min(1, dt * 3.2);
+          const rubberBand = Math.sin(now * 0.0008 + idx) * 12;
+          r.speed += (targetTop + rubberBand - r.speed) * Math.min(1, dt * 3.3);
         }
 
-        // Crash slowdown
-        const effectiveSpeed = r.crashTimer > 0 ? r.speed * 0.58 : r.speed;
-        r.dist += effectiveSpeed * dt * 1.12;
+        const effectiveSpeed = r.crashTimer > 0 ? r.speed * 0.6 : r.speed;
+        r.dist += effectiveSpeed * dt * 1.15;
       });
 
-      // Modulate engine hum pitch live from P1 speed & gear
-      const lead = list[0];
-      if (lead && engineOscRef.current && audioCtxRef.current) {
-        const baseFreq = mode === 'carros' ? 68 : mode === 'motos' ? 92 : 58;
-        const targetHz = baseFreq + (lead.speed / Math.max(1, cfg.topKmh)) * 185 + lead.gear * 14 + (lead.boostTimer > 0 ? 48 : 0);
-        engineOscRef.current.frequency.setTargetAtTime(targetHz, audioCtxRef.current.currentTime, 0.06);
+      // Smooth camera interpolation (eliminates rigid snap)
+      const p1 = list[0];
+      if (p1) {
+        const targetCurve = getTrackCurve(p1.dist);
+        cameraCurveRef.current += (targetCurve - cameraCurveRef.current) * Math.min(1, dt * 5.5);
+        cameraLaneRef.current += (p1.lane - cameraLaneRef.current) * Math.min(1, dt * 9);
+
+        if (engineOscRef.current && audioCtxRef.current) {
+          const baseFreq = mode === 'carros' ? 68 : mode === 'motos' ? 92 : 58;
+          const targetHz =
+            baseFreq +
+            (p1.speed / Math.max(1, cfg.topKmh)) * 185 +
+            p1.gear * 14 +
+            (p1.boostTimer > 0 ? 48 : 0);
+          engineOscRef.current.frequency.setTargetAtTime(targetHz, audioCtxRef.current.currentTime, 0.06);
+        }
       }
 
-      // Vehicle-to-vehicle collisions for ALL race modes
+      // Vehicle-to-vehicle collisions
       for (let i = 0; i < list.length; i += 1) {
         for (let j = i + 1; j < list.length; j += 1) {
           const a = list[i];
           const b = list[j];
           const dz = Math.abs(a.dist - b.dist);
           const dl = Math.abs(a.lane - b.lane);
-          if (dz < 11 && dl < 0.25) {
+          if (dz < 11 && dl < 0.24) {
             const push = a.lane <= b.lane ? -0.14 : 0.14;
             a.lane = Math.max(-1.45, Math.min(1.45, a.lane + push));
             b.lane = Math.max(-1.45, Math.min(1.45, b.lane - push));
-            a.speed *= 0.72;
-            b.speed *= 0.72;
-            a.crashTimer = 420;
-            b.crashTimer = 420;
+            a.speed *= 0.74;
+            b.speed *= 0.74;
+            a.crashTimer = 380;
+            b.crashTimer = 380;
           }
         }
       }
@@ -816,53 +868,65 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       const sorted = [...list].sort((a, b) => b.dist - a.dist);
       const getPos = (id: number) => sorted.findIndex((x) => x.id === id) + 1;
 
-      const p1 = list[0];
-      const p2 = list[1];
-      if (p1 && canvas1Ref.current) {
-        const ctx1 = canvas1Ref.current.getContext('2d');
-        if (ctx1) {
-          drawViewport(ctx1, canvas1Ref.current.width, canvas1Ref.current.height, p1, list, getPos(0), cfg.finishDist, mode, now);
+      if (p1 && canvasRef.current) {
+        const ctx = canvasRef.current.getContext('2d');
+        if (ctx) {
+          drawViewport(
+            ctx,
+            canvasRef.current.width,
+            canvasRef.current.height,
+            p1,
+            list,
+            getPos(0),
+            cfg.finishDist,
+            mode,
+            now,
+            cameraCurveRef.current,
+            cameraLaneRef.current
+          );
         }
-        setP1Hud({
-          pos: getPos(0),
-          kmh: Math.round(p1.speed),
-          nitro: Math.round(p1.nitro),
-          gear: p1.gear,
-          pct: Math.min(100, (p1.dist / cfg.finishDist) * 100),
-          offRoad: p1.lane < -0.94 ? -1 : p1.lane > 0.94 ? 1 : 0,
-        });
-      }
-      if (p2 && canvas2Ref.current) {
-        const ctx2 = canvas2Ref.current.getContext('2d');
-        if (ctx2) {
-          drawViewport(ctx2, canvas2Ref.current.width, canvas2Ref.current.height, p2, list, getPos(1), cfg.finishDist, mode, now);
-        }
-        setP2Hud({
-          pos: getPos(1),
-          kmh: Math.round(p2.speed),
-          nitro: Math.round(p2.nitro),
-          gear: p2.gear,
-          pct: Math.min(100, (p2.dist / cfg.finishDist) * 100),
-          offRoad: p2.lane < -0.94 ? -1 : p2.lane > 0.94 ? 1 : 0,
-        });
       }
 
-      setStandings(
-        sorted.map((r, i) => ({
-          id: r.id,
-          name: r.name,
-          color: r.color,
-          pct: Math.min(100, (r.dist / cfg.finishDist) * 100),
-          pos: i + 1,
-        }))
-      );
-      setElapsedMs(now - startTimeRef.current);
+      // Throttle React state updates to ~10 Hz so the canvas glides smoothly at 60+ fps
+      if (now - lastHudSyncRef.current >= 95) {
+        lastHudSyncRef.current = now;
+        if (p1) {
+          setP1Hud({
+            pos: getPos(0),
+            kmh: Math.round(p1.speed),
+            nitro: Math.round(p1.nitro),
+            gear: p1.gear,
+            pct: Math.min(100, (p1.dist / cfg.finishDist) * 100),
+            offRoad: p1.lane < -0.96 ? -1 : p1.lane > 0.96 ? 1 : 0,
+          });
+        }
+        setStandings(
+          sorted.map((r, i) => ({
+            id: r.id,
+            name: r.name,
+            color: r.color,
+            pct: Math.min(100, (r.dist / cfg.finishDist) * 100),
+            pos: i + 1,
+          }))
+        );
+        setElapsedMs(now - startTimeRef.current);
+      }
 
       if (!finishedRef.current && sorted[0] && sorted[0].dist >= cfg.finishDist) {
         finishedRef.current = true;
         const winRacer = sorted[0];
         const isP1 = winRacer.id === 0;
         const p1Pos = getPos(0);
+        setElapsedMs(now - startTimeRef.current);
+        setStandings(
+          sorted.map((r, i) => ({
+            id: r.id,
+            name: r.name,
+            color: r.color,
+            pct: Math.min(100, (r.dist / cfg.finishDist) * 100),
+            pos: i + 1,
+          }))
+        );
         setWinnerInfo({ name: winRacer.name, color: winRacer.color, isP1 });
         setPhase('finished');
         const score = isP1 ? 500 : Math.max(60, (totalRacers - p1Pos + 1) * 45);
@@ -875,19 +939,16 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [phase, cfg, mode, matchType, totalRacers, onMatchFinish]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, cfg, mode, totalRacers, onMatchFinish, fullscreen]);
 
-  const steerButton = (idx: number, delta: number) => {
-    const r = racersRef.current[idx];
+  const nudgeSteer = (delta: number) => {
+    const r = racersRef.current[0];
     if (!r || phase !== 'racing') return;
-    r.lane = Math.max(-1.55, Math.min(1.55, r.lane + delta));
+    r.steerVel = delta < 0 ? -2.2 : 2.2;
+    r.lane = Math.max(-1.55, Math.min(1.55, r.lane + delta * 0.45));
     r.steerDir = delta < 0 ? -1 : 1;
   };
-
-  const minimapPath = Array.from({ length: 40 }, (_, i) => {
-    const p = getMinimapPoint((i / 39) * 100);
-    return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-  }).join(' ');
 
   return (
     <div className={fullscreen ? 'w-full h-full flex flex-col bg-slate-950 p-1.5 gap-1.5 overflow-hidden' : 'space-y-3'}>
@@ -938,19 +999,6 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
           <button
             type="button"
-            disabled={phase === 'racing'}
-            onClick={() => setMatchType((m) => (m === 'split_1v1' ? 'cpu' : 'split_1v1'))}
-            className={`min-h-[36px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer ${
-              matchType === 'split_1v1'
-                ? 'bg-[#ffd62e] text-slate-950'
-                : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-            }`}
-          >
-            {matchType === 'split_1v1' ? 'Pantalla dividida 1v1' : '1 jugador vs Bots'}
-          </button>
-
-          <button
-            type="button"
             onClick={() => setSoundOn((s) => !s)}
             className={`min-h-[36px] px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
               soundOn
@@ -965,156 +1013,101 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         </div>
       </div>
 
-      {/* Main Top Gear Split-Screen + Curved Circuit Minimap */}
-      <div className={`relative grid grid-cols-[1fr_68px] sm:grid-cols-[1fr_92px] gap-2 ${fullscreen ? 'flex-1 w-full h-full min-h-0' : ''}`}>
-        <div className={`min-w-0 ${fullscreen ? 'flex flex-col gap-1.5 h-full min-h-0' : 'space-y-2'}`}>
-          {/* P1 Viewport */}
-          <div className={`relative ${fullscreen ? 'flex-1 min-h-0' : 'space-y-1'}`}>
-            <div className={`rounded-2xl overflow-hidden border-2 border-[#ffd62e] bg-slate-950 shadow-md ${fullscreen ? 'w-full h-full' : ''}`}>
-              <canvas ref={canvas1Ref} width={540} height={190} className={fullscreen ? 'w-full h-full object-fill block' : 'w-full h-40 sm:h-48 block'} />
-            </div>
-            {/* P1 Controls: Steer + ONE Gear Cycle Button + TURBO */}
-            <div className={fullscreen ? 'absolute inset-x-2 bottom-2 z-10 flex items-center justify-between gap-1.5 pointer-events-none' : 'flex flex-wrap items-center justify-between gap-1.5'}>
-              <div className="flex items-center gap-1.5 pointer-events-auto">
-                <button
-                  type="button"
-                  onClick={() => steerButton(0, -0.3)}
-                  disabled={phase !== 'racing'}
-                  className={`min-h-[38px] px-3.5 rounded-lg font-black text-xs cursor-pointer disabled:opacity-40 ${
-                    fullscreen
-                      ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
-                      : p1Hud.offRoad === 1
-                        ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
-                        : 'bg-slate-200 dark:bg-slate-800'
-                  }`}
-                >
-                  ← (A)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => steerButton(0, 0.3)}
-                  disabled={phase !== 'racing'}
-                  className={`min-h-[38px] px-3.5 rounded-lg font-black text-xs cursor-pointer disabled:opacity-40 ${
-                    fullscreen
-                      ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
-                      : p1Hud.offRoad === -1
-                        ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
-                        : 'bg-slate-200 dark:bg-slate-800'
-                  }`}
-                >
-                  (D) →
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 pointer-events-auto">
-                <button
-                  type="button"
-                  disabled={phase !== 'racing'}
-                  onClick={() => cycleGear(0)}
-                  className={`min-h-[38px] px-3.5 rounded-lg font-black text-xs shadow cursor-pointer disabled:opacity-40 tabular-nums ${
-                    fullscreen
-                      ? 'bg-[#ffd62e]/45 hover:bg-[#ffd62e]/70 backdrop-blur-xs border border-white/40 text-slate-950'
-                      : 'bg-[#ffd62e] hover:bg-amber-500 text-slate-950'
-                  }`}
-                >
-                  CAMBIO {p1Hud.gear}ª / 5ª ↑
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => triggerTurbo(0)}
-                  disabled={phase !== 'racing' || p1Hud.nitro < 25}
-                  className={`min-h-[38px] px-3 rounded-lg font-black text-xs inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
-                    fullscreen
-                      ? 'bg-[#ffd62e]/40 hover:bg-[#ffd62e]/70 backdrop-blur-xs border border-white/40 text-slate-950'
-                      : 'bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950'
-                  }`}
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>TURBO {p1Hud.nitro}%</span>
-                </button>
-              </div>
-            </div>
+      {/* Single Unified Full-Width Track Viewport + Curved Circuit Minimap */}
+      <div className={`relative grid grid-cols-[1fr_64px] sm:grid-cols-[1fr_84px] gap-2 ${fullscreen ? 'flex-1 w-full h-full min-h-0' : ''}`}>
+        <div className={`relative min-w-0 ${fullscreen ? 'h-full min-h-0' : 'space-y-2'}`}>
+          <div className={`rounded-2xl overflow-hidden border-2 border-[#ffd62e] bg-slate-950 shadow-lg ${fullscreen ? 'w-full h-full' : ''}`}>
+            <canvas
+              ref={canvasRef}
+              width={760}
+              height={400}
+              className={fullscreen ? 'w-full h-full object-fill block' : 'w-full h-64 sm:h-80 md:h-[360px] block'}
+            />
           </div>
 
-          {/* P2 Viewport */}
-          {matchType === 'split_1v1' && (
-            <div className={`relative ${fullscreen ? 'flex-1 min-h-0' : 'space-y-1'}`}>
-              <div className={`rounded-2xl overflow-hidden border-2 border-sky-500 bg-slate-950 shadow-md ${fullscreen ? 'w-full h-full' : ''}`}>
-                <canvas ref={canvas2Ref} width={540} height={190} className={fullscreen ? 'w-full h-full object-fill block' : 'w-full h-40 sm:h-48 block'} />
-              </div>
-              <div className={fullscreen ? 'absolute inset-x-2 bottom-2 z-10 flex items-center justify-between gap-1.5 pointer-events-none' : 'flex flex-wrap items-center justify-between gap-1.5'}>
-                <div className="flex items-center gap-1.5 pointer-events-auto">
-                  <button
-                    type="button"
-                    onClick={() => steerButton(1, -0.3)}
-                    disabled={phase !== 'racing'}
-                    className={`min-h-[38px] px-3.5 rounded-lg font-black text-xs cursor-pointer disabled:opacity-40 ${
-                      fullscreen
-                        ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
-                        : p2Hud.offRoad === 1
-                          ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
-                          : 'bg-slate-200 dark:bg-slate-800'
-                    }`}
-                  >
-                    P2 ←
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => steerButton(1, 0.3)}
-                    disabled={phase !== 'racing'}
-                    className={`min-h-[38px] px-3.5 rounded-lg font-black text-xs cursor-pointer disabled:opacity-40 ${
-                      fullscreen
-                        ? 'bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/40 text-white'
-                        : p2Hud.offRoad === -1
-                          ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
-                          : 'bg-slate-200 dark:bg-slate-800'
-                    }`}
-                  >
-                    P2 →
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5 pointer-events-auto">
-                  <button
-                    type="button"
-                    disabled={phase !== 'racing'}
-                    onClick={() => cycleGear(1)}
-                    className={`min-h-[38px] px-3.5 rounded-lg font-black text-xs shadow cursor-pointer disabled:opacity-40 tabular-nums ${
-                      fullscreen
-                        ? 'bg-sky-600/45 hover:bg-sky-600/70 backdrop-blur-xs border border-white/40 text-white'
-                        : 'bg-sky-600 hover:bg-sky-500 text-white'
-                    }`}
-                  >
-                    CAMBIO {p2Hud.gear}ª / 5ª ↑
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => triggerTurbo(1)}
-                    disabled={phase !== 'racing' || p2Hud.nitro < 25}
-                    className={`min-h-[38px] px-3 rounded-lg font-black text-xs inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
-                      fullscreen
-                        ? 'bg-sky-400/40 hover:bg-sky-400/70 backdrop-blur-xs border border-white/40 text-white'
-                        : 'bg-sky-400 hover:bg-sky-300 text-slate-950'
-                    }`}
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                    <span>TURBO {p2Hud.nitro}%</span>
-                  </button>
-                </div>
-              </div>
+          {/* Smooth Hold-to-Steer + Single Gear + Turbo Bar */}
+          <div
+            className={
+              fullscreen
+                ? 'absolute inset-x-3 bottom-3 z-10 flex items-center justify-between gap-2 pointer-events-none'
+                : 'flex flex-wrap items-center justify-between gap-2'
+            }
+          >
+            <div className="flex items-center gap-2 pointer-events-auto select-none">
+              <button
+                type="button"
+                disabled={phase !== 'racing'}
+                onPointerDown={() => { holdSteerRef.current = -1; }}
+                onPointerUp={() => { if (holdSteerRef.current === -1) holdSteerRef.current = 0; }}
+                onPointerLeave={() => { if (holdSteerRef.current === -1) holdSteerRef.current = 0; }}
+                onPointerCancel={() => { if (holdSteerRef.current === -1) holdSteerRef.current = 0; }}
+                className={`min-h-[44px] min-w-[68px] px-4 rounded-xl font-black text-xs cursor-pointer disabled:opacity-40 touch-none ${
+                  fullscreen
+                    ? 'bg-black/45 hover:bg-black/65 backdrop-blur-xs border border-white/40 text-white'
+                    : p1Hud.offRoad === 1
+                      ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white'
+                }`}
+              >
+                ← IZQ
+              </button>
+              <button
+                type="button"
+                disabled={phase !== 'racing'}
+                onPointerDown={() => { holdSteerRef.current = 1; }}
+                onPointerUp={() => { if (holdSteerRef.current === 1) holdSteerRef.current = 0; }}
+                onPointerLeave={() => { if (holdSteerRef.current === 1) holdSteerRef.current = 0; }}
+                onPointerCancel={() => { if (holdSteerRef.current === 1) holdSteerRef.current = 0; }}
+                className={`min-h-[44px] min-w-[68px] px-4 rounded-xl font-black text-xs cursor-pointer disabled:opacity-40 touch-none ${
+                  fullscreen
+                    ? 'bg-black/45 hover:bg-black/65 backdrop-blur-xs border border-white/40 text-white'
+                    : p1Hud.offRoad === -1
+                      ? 'bg-[#ffd62e] text-slate-950 animate-pulse'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white'
+                }`}
+              >
+                DER →
+              </button>
             </div>
-          )}
+
+            <div className="flex items-center gap-2 pointer-events-auto select-none">
+              <button
+                type="button"
+                disabled={phase !== 'racing'}
+                onClick={cycleGear}
+                className={`min-h-[44px] px-4 rounded-xl font-black text-xs shadow cursor-pointer disabled:opacity-40 tabular-nums ${
+                  fullscreen
+                    ? 'bg-[#ffd62e]/75 hover:bg-[#ffd62e]/95 backdrop-blur-xs border border-white/50 text-slate-950'
+                    : 'bg-[#ffd62e] hover:bg-amber-400 text-slate-950'
+                }`}
+              >
+                CAMBIO {p1Hud.gear}ª / 5ª ↑
+              </button>
+
+              <button
+                type="button"
+                onClick={triggerTurbo}
+                disabled={phase !== 'racing' || p1Hud.nitro < 25}
+                className={`min-h-[44px] px-4 rounded-xl font-black text-xs inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 tabular-nums ${
+                  fullscreen
+                    ? 'bg-orange-500/80 hover:bg-orange-500 backdrop-blur-xs border border-white/50 text-white'
+                    : 'bg-orange-500 hover:bg-orange-400 text-white'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>TURBO {p1Hud.nitro}%</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Curved Circuit Map (Top Gear SNES Style) */}
+        {/* Curved Circuit Map */}
         <div className="rounded-2xl bg-slate-950 border-2 border-slate-700 p-1.5 flex flex-col items-center justify-between text-white select-none">
           <span className="text-[9px] font-black text-[#ffd62e] tracking-tight">META</span>
           <div className="relative flex-1 w-full my-1">
             <svg viewBox="0 0 100 100" className="w-full h-full" preserveAspectRatio="none">
               <polyline
-                points={minimapPath}
+                points={MINIMAP_PATH}
                 fill="none"
                 stroke="#334155"
                 strokeWidth="7"
@@ -1122,7 +1115,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                 strokeLinejoin="round"
               />
               <polyline
-                points={minimapPath}
+                points={MINIMAP_PATH}
                 fill="none"
                 stroke="#94a3b8"
                 strokeWidth="1.5"
@@ -1186,10 +1179,10 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
             ) : (
               <>
                 <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[#ffd62e]">
-                  Top Gear Vértice · {cfg.label}
+                  Velocidad al vértice · {cfg.label}
                 </h3>
                 <p className="text-xs text-slate-200 max-w-md">
-                  Usa un solo botón <b>CAMBIO</b> para subir de 1ª a 5ª, esquiva los choques y no te salgas de la carretera porque el pasto te frena y los <b>postes</b> te bloquean hasta que vuelvas al asfalto.
+                  Pantalla única fluida. Mantén presionado <b>← / →</b> (o teclas <b>A / D</b>) para conducir, sube marchas con <b>CAMBIO</b> y activa <b>TURBO</b> para rebasar a los rivales.
                 </p>
                 <button
                   type="button"
@@ -1205,16 +1198,20 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         )}
       </div>
 
-      {/* Unified Retro Gamepad Controller (P1) */}
+      {/* Unified Retro Gamepad Controller */}
       <RetroGamepad
         fullscreen={fullscreen}
         centerLabel={`${p1Hud.gear}ª · ${p1Hud.nitro}% NITRO`}
-        dpadLabels={{ up: 'Subir cambio', down: 'Frenar / Neutro', left: 'Izquierda', right: 'Derecha' }}
+        dpadLabels={{ up: 'Subir cambio', down: 'Frenar', left: 'Izquierda', right: 'Derecha' }}
         onDirectionPress={(dir) => {
           if (phase !== 'racing') return;
-          if (dir === 'left') steerButton(0, -0.32);
-          if (dir === 'right') steerButton(0, 0.32);
-          if (dir === 'up') cycleGear(0);
+          if (dir === 'left') nudgeSteer(-0.32);
+          if (dir === 'right') nudgeSteer(0.32);
+          if (dir === 'up') cycleGear();
+          if (dir === 'down') {
+            holdBrakeRef.current = true;
+            window.setTimeout(() => { holdBrakeRef.current = false; }, 180);
+          }
         }}
         actions={[
           {
@@ -1224,7 +1221,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
             colorClass: fullscreen
               ? 'bg-slate-700/60 hover:bg-slate-600/85 border-white/60 text-white'
               : 'bg-slate-700 hover:bg-slate-600 border-slate-400 text-white',
-            onPress: () => steerButton(0, -0.35),
+            onPress: () => nudgeSteer(-0.36),
           },
           {
             id: 'right',
@@ -1233,17 +1230,17 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
             colorClass: fullscreen
               ? 'bg-slate-700/60 hover:bg-slate-600/85 border-white/60 text-white'
               : 'bg-slate-700 hover:bg-slate-600 border-slate-400 text-white',
-            onPress: () => steerButton(0, 0.35),
+            onPress: () => nudgeSteer(0.36),
           },
           {
             id: 'gear',
-            label: `Cambio`,
+            label: 'Cambio',
             sublabel: `${p1Hud.gear}ª/5ª`,
             disabled: phase !== 'racing',
             colorClass: fullscreen
               ? 'bg-sky-600/60 hover:bg-sky-500/85 border-sky-200/80 text-white'
               : 'bg-sky-600 hover:bg-sky-500 border-sky-200 text-white',
-            onPress: () => cycleGear(0),
+            onPress: cycleGear,
           },
           {
             id: 'turbo',
@@ -1254,7 +1251,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
             colorClass: fullscreen
               ? 'bg-orange-600/60 hover:bg-orange-500/85 border-orange-200/80 text-white'
               : 'bg-orange-500 hover:bg-orange-400 border-orange-200 text-white',
-            onPress: () => triggerTurbo(0),
+            onPress: triggerTurbo,
           },
           {
             id: 'start',

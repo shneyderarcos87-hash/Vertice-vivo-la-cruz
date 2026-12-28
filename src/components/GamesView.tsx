@@ -5,6 +5,7 @@ import {
   BarChart3,
   Car,
   Check,
+  Coins,
   Cpu,
   Crosshair,
   Crown,
@@ -42,8 +43,10 @@ import { RacingGameCanvas } from './games/RacingGameCanvas';
 import { TriquiOnlineBoard } from './games/TriquiOnlineBoard';
 import { WormsArtilleryCanvas } from './games/WormsArtilleryCanvas';
 import { BingoGame } from './games/BingoGame';
+import { SlotsGame } from './games/SlotsGame';
+import { BilliardsGameCanvas } from './games/BilliardsGameCanvas';
 
-export type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo';
+export type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo' | 'slots' | 'billiards';
 
 export interface PendingAutoRoom {
   roomCode: string;
@@ -59,6 +62,7 @@ interface GamesViewProps {
   isGuest: boolean;
   globalMuted?: boolean;
   onRequireAuth: () => void;
+  onOpenTokens?: () => void;
   platformUsers?: OnlinePlatformUser[];
   onSendPlatformGameInvite?: (invite: PlatformGameInvite) => Promise<void> | void;
   pendingAutoRoom?: PendingAutoRoom | null;
@@ -146,8 +150,8 @@ const GAME_CATALOG: Array<{
   },
   {
     id: 'racing',
-    title: 'Carreras Vértice',
-    subtitle: 'Carros, motos, bicicleta y atletismo con ranking global',
+    title: 'Velocidad al vértice',
+    subtitle: 'Carros, motos, bicicleta y atletismo en pantalla única fluida',
     icon: <Car className="w-5 h-5" />,
   },
   {
@@ -158,14 +162,14 @@ const GAME_CATALOG: Array<{
   },
   {
     id: 'mk3',
-    title: 'Mortal Kombat 3 Online',
-    subtitle: 'Arena arcade retro 1v1 con combos, bloqueo y especial',
+    title: 'Arena mortal',
+    subtitle: '25 personajes clásicos, ciudad de cristal, combos y especial',
     icon: <Flame className="w-5 h-5" />,
   },
   {
     id: 'worms',
-    title: 'Worms Online',
-    subtitle: 'Artillería por turnos en las lomas con ángulo, fuerza y viento',
+    title: 'World War Worms',
+    subtitle: '3 escenarios, armas reales y cámara dinámica de impacto',
     icon: <Crosshair className="w-5 h-5" />,
   },
   {
@@ -179,6 +183,18 @@ const GAME_CATALOG: Array<{
     title: 'Bingo La Cruz 100',
     subtitle: '100 cartones únicos, 100 fichas, sorteo justo y voz en español',
     icon: <Sparkles className="w-5 h-5" />,
+  },
+  {
+    id: 'slots',
+    title: 'Tragamonedas Clásico',
+    subtitle: 'Individual · 500 fichas gratis demo, jackpots y compra de tokens',
+    icon: <Coins className="w-5 h-5" />,
+  },
+  {
+    id: 'billiards',
+    title: 'Billar Online',
+    subtitle: '8 Bolas (mesa verde) y 3 Bandas (mesa morada) · vs CPU y 1v1',
+    icon: <Crosshair className="w-5 h-5" />,
   },
 ];
 
@@ -208,6 +224,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   isGuest,
   globalMuted = false,
   onRequireAuth,
+  onOpenTokens,
   platformUsers = [],
   onSendPlatformGameInvite,
   pendingAutoRoom = null,
@@ -888,7 +905,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   }, [rankingFilter, rankings]);
 
   const gameRatingsSummary = useMemo(() => {
-    const keys: GameKind[] = ['pong', 'chess', 'triqui', 'racing', 'blackjack', 'mk3', 'worms', 'poker', 'bingo'];
+    const keys: GameKind[] = ['pong', 'chess', 'triqui', 'racing', 'blackjack', 'mk3', 'worms', 'poker', 'bingo', 'slots', 'billiards'];
     const out: Record<GameKind, { avg: number; count: number }> = {
       pong: { avg: 0, count: 0 },
       chess: { avg: 0, count: 0 },
@@ -899,6 +916,8 @@ export const GamesView: React.FC<GamesViewProps> = ({
       worms: { avg: 0, count: 0 },
       poker: { avg: 0, count: 0 },
       bingo: { avg: 0, count: 0 },
+      slots: { avg: 0, count: 0 },
+      billiards: { avg: 0, count: 0 },
     };
     keys.forEach((g) => {
       const items = reviews.filter((r) => r.game === g);
@@ -1216,6 +1235,20 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   }
                 />
               )}
+              {activeRoom.game === 'billiards' && (
+                <BilliardsGameCanvas
+                  mode="online"
+                  role={activeRoom.role}
+                  roomChannel={roomChannelReady}
+                  player1Name={player1Display}
+                  player2Name={player2Display}
+                  muted={effectiveMuted}
+                  fullscreen={gameFullscreen}
+                  onMatchFinished={(w, score) =>
+                    saveOnlineMatchResult(w, `Billar ${score} pts`, score)
+                  }
+                />
+              )}
             </div>
           )}
         </div>
@@ -1296,6 +1329,10 @@ export const GamesView: React.FC<GamesViewProps> = ({
               onClick={() => {
                 if (selectedGame === 'bingo') {
                   setNotice('Bingo La Cruz se juega en modo local vs CPU.');
+                  return;
+                }
+                if (selectedGame === 'slots') {
+                  setNotice('Tragamonedas Clásico se juega de forma individual.');
                   return;
                 }
                 setPlayMode('online');
@@ -1533,12 +1570,14 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   { id: 'pong' as const, label: 'ping pong' },
                   { id: 'chess' as const, label: 'ajedrez' },
                   { id: 'triqui' as const, label: 'triqui' },
-                  { id: 'racing' as const, label: 'carreras' },
+                  { id: 'racing' as const, label: 'velocidad' },
                   { id: 'blackjack' as const, label: 'blackjack' },
-                  { id: 'mk3' as const, label: 'mk3' },
-                  { id: 'worms' as const, label: 'worms' },
+                  { id: 'mk3' as const, label: 'arena mortal' },
+                  { id: 'worms' as const, label: 'world war worms' },
                   { id: 'poker' as const, label: 'póker' },
                   { id: 'bingo' as const, label: 'bingo' },
+                  { id: 'slots' as const, label: 'tragamonedas' },
+                  { id: 'billiards' as const, label: 'billar' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -1817,6 +1856,28 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     muted={effectiveMuted}
                     fullscreen={gameFullscreen}
                     onMatchFinish={(res, score) => recordRankingPoints('bingo', res === 'win', score)}
+                  />
+                )}
+                {selectedGame === 'slots' && (
+                  <SlotsGame
+                    playerId={currentUserId}
+                    playerName={myName}
+                    muted={effectiveMuted}
+                    fullscreen={gameFullscreen}
+                    onOpenTokens={onOpenTokens}
+                    onMatchFinish={(res, coins) => recordRankingPoints('slots', res === 'win', coins)}
+                  />
+                )}
+                {selectedGame === 'billiards' && (
+                  <BilliardsGameCanvas
+                    mode="cpu"
+                    role="host"
+                    roomChannel={null}
+                    player1Name={myName}
+                    player2Name="CPU La Cruz"
+                    muted={effectiveMuted}
+                    fullscreen={gameFullscreen}
+                    onMatchFinished={(w, score) => recordRankingPoints('billiards', w === 'p1', score)}
                   />
                 )}
               </div>

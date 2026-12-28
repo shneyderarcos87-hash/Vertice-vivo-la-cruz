@@ -375,18 +375,21 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Green Felt Casino Table */}
-      <div className="relative rounded-3xl bg-gradient-to-b from-[#0b5c2d] via-[#0e6b35] to-[#083f20] border-[6px] border-[#5c3a1d] shadow-2xl p-4 sm:p-6 text-white space-y-4 overflow-hidden">
-        {/* Top HUD */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-          <div className="px-3 py-1 rounded-full bg-black/45 border border-[#d4af37]/60 text-[#ffd62e] tabular-nums">
-            Bote: {pot} fichas
+      {/* Rich Oval Felt Casino Table with Glossy Rail & 3D Chip Indicators */}
+      <div className="relative rounded-[34px] bg-[radial-gradient(ellipse_at_center,#148543_0%,#0b5a2c_55%,#052f17_100%)] border-[8px] border-[#4b2d14] ring-2 ring-[#d4af37]/70 shadow-[0_18px_45px_rgba(0,0,0,0.55),inset_0_0_40px_rgba(0,0,0,0.45)] p-4 sm:p-6 text-white space-y-4 overflow-hidden">
+        <div className="pointer-events-none absolute inset-3 rounded-[24px] border border-[#d4af37]/30" />
+        {/* Top HUD with Glossy 3D Chip Stacks */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+          <div className="px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#ffe46b] to-[#d99207] border-2 border-[#fff3bd] text-[#3a2200] font-black shadow-[0_4px_12px_rgba(217,146,7,0.45)] tabular-nums inline-flex items-center gap-1.5">
+            <span className="w-4 h-4 rounded-full bg-white/90 border-2 border-dashed border-[#b45309] inline-block" />
+            <span>Bote: {pot}</span>
           </div>
-          <div className="px-3 py-1 rounded-full bg-black/45 border border-white/20 uppercase tracking-wider text-[11px]">
+          <div className="px-3 py-1 rounded-full bg-black/50 border border-white/25 uppercase tracking-wider text-[11px]">
             {STREET_LABEL[street]}
           </div>
-          <div className="px-3 py-1 rounded-full bg-black/45 border border-emerald-400/50 text-emerald-200 tabular-nums">
-            Tus fichas: {chips}
+          <div className="px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#34d399] to-[#059669] border-2 border-[#d1fae5] text-white font-black shadow-[0_4px_12px_rgba(5,150,105,0.4)] tabular-nums inline-flex items-center gap-1.5">
+            <span className="w-4 h-4 rounded-full bg-white/90 border-2 border-dashed border-[#047857] inline-block" />
+            <span>Fichas: {chips}</span>
           </div>
         </div>
 

@@ -5,11 +5,13 @@ import {
   Clock,
   ExternalLink,
   Globe2,
+  Headphones,
   LocateFixed,
   Mail,
   MapPin,
   MessageCircle,
   Plus,
+  Radio,
   ShoppingBag,
   Store,
   Trophy,
@@ -17,13 +19,28 @@ import {
 } from 'lucide-react';
 import { ParsedPost, ProfileRecord } from '../types';
 import { LA_CRUZ_ZONES } from '../constants/assets';
+import {
+  DEFAULT_LOCATION,
+  formatLocationLabel,
+  getLocationKey,
+  isDefaultLaCruz,
+  LocationScope,
+} from '../lib/locationScope';
 import { encodePostDescription, formatCOP, publishPostDirectly } from '../lib/postMeta';
+import {
+  fetchStoreLives,
+  persistStoreLives,
+  STORE_LIVES_CHANNEL,
+  StoreLiveStream,
+} from '../lib/storeStreams';
+import { supabase } from '../lib/supabase';
 import { DeliveryPickerModal } from './DeliveryPickerModal';
 import {
   buildGoogleEarthUrl,
   LaCruzGoogleMap,
   MapMarkerItem,
 } from './LaCruzGoogleMap';
+import { StoreLiveRoomModal } from './StoreLiveRoomModal';
 
 const STORE_CATEGORIES = [
   'Supermercado',
@@ -59,6 +76,10 @@ interface MallViewProps {
   currentUserId: string | null;
   isGuest: boolean;
   profile: ProfileRecord | null;
+  activeLocation?: LocationScope;
+  registeredLocation?: LocationScope | null;
+  storeLivesEnabled?: boolean;
+  onReturnHomeLocation?: () => void;
   onRequireAuth: () => void;
   onSelectPost: (post: ParsedPost) => void;
   onRefreshPosts: () => void;
@@ -77,6 +98,10 @@ export const MallView: React.FC<MallViewProps> = ({
   currentUserId,
   isGuest,
   profile,
+  activeLocation = DEFAULT_LOCATION,
+  registeredLocation = null,
+  storeLivesEnabled = true,
+  onReturnHomeLocation,
   onRequireAuth,
   onSelectPost,
   onRefreshPosts,
@@ -88,6 +113,10 @@ export const MallView: React.FC<MallViewProps> = ({
   const [deliveryTarget, setDeliveryTarget] = useState<ParsedPost | null>(null);
   const [userGps, setUserGps] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsMsg, setGpsMsg] = useState<string | null>(null);
+  const [liveStreams, setLiveStreams] = useState<StoreLiveStream[]>([]);
+  const [liveModalOpen, setLiveModalOpen] = useState(false);
+  const [activeLiveStream, setActiveLiveStream] = useState<StoreLiveStream | null>(null);
+  const [defaultLiveStore, setDefaultLiveStore] = useState<ParsedPost | null>(null);
 
   // Store registration form
   const [storeName, setStoreName] = useState('');
@@ -144,6 +173,63 @@ export const MallView: React.FC<MallViewProps> = ({
   useEffect(() => {
     playMallChime();
   }, []);
+
+  useEffect(() => {
+    if (!storeLivesEnabled) return;
+    let mounted = true;
+    fetchStoreLives().then((items) => {
+      if (mounted) setLiveStreams(items.filter((s) => s.active));
+    });
+
+    const channel = supabase
+      .channel(STORE_LIVES_CHANNEL)
+      .on('broadcast', { event: 'lives:update' }, ({ payload }) => {
+        const next = (payload as { streams?: StoreLiveStream[] })?.streams;
+        if (Array.isArray(next)) {
+          setLiveStreams(next.filter((s) => s.active));
+        }
+      })
+      .subscribe();
+
+    return () => {
+      mounted = false;
+      supabase.removeChannel(channel);
+    };
+  }, [storeLivesEnabled]);
+
+  const activeLocationKey = getLocationKey(activeLocation);
+  const visibleLiveStreams = useMemo(
+    () =>
+      liveStreams.filter((s) => {
+        if (!s.active) return false;
+        if (!s.locationKey) return isDefaultLaCruz(activeLocation);
+        return s.locationKey === activeLocationKey;
+      }),
+    [liveStreams, activeLocation, activeLocationKey]
+  );
+
+  const handleBroadcastLives = async (nextAll: StoreLiveStream[]) => {
+    setLiveStreams(nextAll.filter((s) => s.active));
+    await persistStoreLives(nextAll);
+    supabase.channel(STORE_LIVES_CHANNEL).send({
+      type: 'broadcast',
+      event: 'lives:update',
+      payload: { streams: nextAll },
+    });
+  };
+
+  const handleStreamCreated = async (created: StoreLiveStream) => {
+    const nextAll = [created, ...liveStreams.filter((s) => s.id !== created.id)];
+    await handleBroadcastLives(nextAll);
+    setActiveLiveStream(created);
+  };
+
+  const handleStreamEnded = async (streamId: string) => {
+    const nextAll = liveStreams.map((s) => (s.id === streamId ? { ...s, active: false } : s));
+    await handleBroadcastLives(nextAll);
+    setActiveLiveStream(null);
+    setLiveModalOpen(false);
+  };
 
   const captureGps = (target: 'viewer' | 'form') => {
     if (!navigator.geolocation) {
@@ -336,26 +422,119 @@ export const MallView: React.FC<MallViewProps> = ({
               Centro Comercial Virtual
             </h1>
             <p className="text-xs sm:text-sm text-emerald-50/90">
-              Encuentra tiendas <b>100% virtuales</b> y <b>tiendas físicas</b> de La Cruz. Pide tu
-              domicilio directo con mototaxi o carro según el tamaño de tu compra.
+              Encuentra tiendas <b>100% virtuales</b> y <b>tiendas físicas</b> de{' '}
+              <b>{formatLocationLabel(activeLocation)}</b>. Pide tu domicilio directo con mototaxi
+              o carro según el tamaño de tu compra.
             </p>
           </div>
-          <div className="rounded-2xl bg-white/10 border border-white/20 px-4 py-3 text-right shrink-0">
-            <p className="text-[11px] uppercase font-bold inline-flex items-center gap-1.5">
-              <span
-                className={`w-2.5 h-2.5 rounded-full ${
-                  isMallOpen ? 'bg-[#16b84e]' : 'bg-amber-400'
-                }`}
-              />
-              {isMallOpen ? 'Abierto ahora' : 'Cerrado · abre 7 a. m.'}
-            </p>
-            <p className="text-xs text-emerald-100 mt-0.5 flex items-center justify-end gap-1">
-              <Clock className="w-3.5 h-3.5" />
-              7:00 a. m. – 6:00 p. m.
-            </p>
+          <div className="flex flex-col items-end gap-2 shrink-0">
+            <div className="rounded-2xl bg-white/10 border border-white/20 px-4 py-3 text-right">
+              <p className="text-[11px] uppercase font-bold inline-flex items-center gap-1.5">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    isMallOpen ? 'bg-[#16b84e]' : 'bg-amber-400'
+                  }`}
+                />
+                {isMallOpen ? 'Abierto ahora' : 'Cerrado · abre 7 a. m.'}
+              </p>
+              <p className="text-xs text-emerald-100 mt-0.5 flex items-center justify-end gap-1">
+                <Clock className="w-3.5 h-3.5" />
+                7:00 a. m. – 6:00 p. m.
+              </p>
+            </div>
+            {storeLivesEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDefaultLiveStore(null);
+                  setActiveLiveStream(null);
+                  setLiveModalOpen(true);
+                }}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-md"
+              >
+                <Radio className="w-3.5 h-3.5 animate-pulse" />
+                <span>En vivo / Podcast</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
+
+      {/* Active Store Lives / Podcasts Strip */}
+      {storeLivesEnabled && (
+        <section className="rounded-3xl bg-gradient-to-r from-rose-50 via-white to-amber-50 dark:from-rose-950/30 dark:via-[#161f27] dark:to-amber-950/20 border border-rose-200/80 dark:border-rose-900/50 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                <Radio className="w-4 h-4 animate-pulse" />
+              </span>
+              <div>
+                <h2 className="font-display font-extrabold text-sm text-slate-900 dark:text-white">
+                  En Vivos y Podcasts de Tiendas
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Enlaza tu TikTok Live o transmite directo mostrando productos, promos y subastas.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDefaultLiveStore(null);
+                setActiveLiveStream(null);
+                setLiveModalOpen(true);
+              }}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Publicar en vivo</span>
+            </button>
+          </div>
+
+          {visibleLiveStreams.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 bg-white/70 dark:bg-slate-900/40 rounded-2xl px-3.5 py-2.5 border border-dashed border-rose-200 dark:border-rose-900/50">
+              Aún no hay tiendas transmitiendo en este momento. ¿Tienes tienda? Toca{' '}
+              <b>Publicar en vivo</b> para enlazar tu TikTok Live o abrir un podcast con chat y reacciones.
+            </p>
+          ) : (
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {visibleLiveStreams.map((ls) => (
+                <button
+                  key={ls.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveLiveStream(ls);
+                    setLiveModalOpen(true);
+                  }}
+                  className="min-w-[235px] max-w-[260px] rounded-2xl bg-white dark:bg-[#111920] border border-rose-200 dark:border-rose-900/70 p-3 text-left shadow-xs hover:border-rose-500 transition-colors cursor-pointer shrink-0 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase">
+                      {ls.kind === 'podcast' ? (
+                        <Headphones className="w-3 h-3" />
+                      ) : (
+                        <Radio className="w-3 h-3 animate-pulse" />
+                      )}
+                      <span>
+                        {ls.kind === 'tiktok_live'
+                          ? 'TikTok Live'
+                          : ls.kind === 'podcast'
+                          ? 'Podcast'
+                          : 'En vivo'}
+                      </span>
+                    </span>
+                    <span className="text-[10px] font-bold text-[#16b84e] truncate">{ls.storeName}</span>
+                  </div>
+                  <p className="font-display font-bold text-xs text-slate-900 dark:text-white line-clamp-1">
+                    {ls.title}
+                  </p>
+                  <p className="text-[11px] text-slate-500 line-clamp-2">{ls.description}</p>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-1">
@@ -501,6 +680,27 @@ export const MallView: React.FC<MallViewProps> = ({
                         <span>Domicilio</span>
                       </button>
                     </div>
+                    {storeLivesEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const existing = visibleLiveStreams.find(
+                            (ls) => ls.storeId === store.id || ls.storeName === store.title
+                          );
+                          setDefaultLiveStore(store);
+                          setActiveLiveStream(existing || null);
+                          setLiveModalOpen(true);
+                        }}
+                        className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-950/60"
+                      >
+                        <Radio className="w-3.5 h-3.5" />
+                        <span>
+                          {visibleLiveStreams.some((ls) => ls.storeId === store.id || ls.storeName === store.title)
+                            ? 'Ver en vivo ahora'
+                            : 'Iniciar en vivo / TikTok'}
+                        </span>
+                      </button>
+                    )}
                     {!isGuest && (
                       <div className="grid grid-cols-2 gap-2">
                         {store.contact && (
@@ -893,6 +1093,27 @@ export const MallView: React.FC<MallViewProps> = ({
         profile={profile}
         onRequireAuth={onRequireAuth}
         onRefreshMessages={onRefreshMessages}
+      />
+
+      <StoreLiveRoomModal
+        open={liveModalOpen}
+        stream={activeLiveStream}
+        stores={mallStores}
+        defaultStore={defaultLiveStore}
+        currentUserId={currentUserId}
+        profile={profile}
+        isGuest={isGuest}
+        activeLocation={activeLocation}
+        registeredLocation={registeredLocation}
+        onRequireAuth={onRequireAuth}
+        onReturnHomeLocation={onReturnHomeLocation}
+        onStreamCreated={handleStreamCreated}
+        onStreamEnded={handleStreamEnded}
+        onClose={() => {
+          setLiveModalOpen(false);
+          setActiveLiveStream(null);
+          setDefaultLiveStore(null);
+        }}
       />
     </div>
   );

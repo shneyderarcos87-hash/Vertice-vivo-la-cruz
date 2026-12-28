@@ -53,18 +53,19 @@ interface ArenaStage {
   floorBot: string;
   accent: string;
   torchColor: string;
+  bgImage?: string;
   landmark: 'moon' | 'temple' | 'volcano' | 'city' | 'forest' | 'desert' | 'ice' | 'bridge' | 'dojo' | 'cosmos';
 }
 
 const ARENAS: ArenaStage[] = [
+  { id: 'ciudad_cristal', name: 'Ciudad Cristal Apocalíptica', skyTop: '#160d2b', skyMid: '#2e1a4a', skyBot: '#12101f', floorTop: '#2f293c', floorMid: '#1d1926', floorBot: '#0a0812', accent: '#facc15', torchColor: '#4ade80', bgImage: '/assets/aistudio/images__9__ba8fe5b1.jpg', landmark: 'city' },
+  { id: 'ruinas_ocaso', name: 'Ruinas del Ocaso', skyTop: '#2d1236', skyMid: '#7c2d4e', skyBot: '#241432', floorTop: '#3e2944', floorMid: '#241629', floorBot: '#0d0710', accent: '#fb923c', torchColor: '#fde047', bgImage: '/assets/aistudio/images__8__950f4e61.jpg', landmark: 'city' },
+  { id: 'cielo_nuclear', name: 'Horizonte Nuclear', skyTop: '#3b0a22', skyMid: '#9a3412', skyBot: '#450a0a', floorTop: '#4c1d24', floorMid: '#2b1015', floorBot: '#120508', accent: '#fbbf24', torchColor: '#fb923c', bgImage: '/assets/aistudio/images__7__9d5f49b2.jpg', landmark: 'volcano' },
   { id: 'templo_luna', name: 'Templo Lunar', skyTop: '#0f102e', skyMid: '#2e164f', skyBot: '#18102c', floorTop: '#3e3358', floorMid: '#261d3a', floorBot: '#100b1d', accent: '#c084fc', torchColor: '#fbbf24', landmark: 'moon' },
   { id: 'pagoda_oro', name: 'Pagoda Dorada', skyTop: '#361304', skyMid: '#8a3209', skyBot: '#e37717', floorTop: '#5c3b21', floorMid: '#3d2514', floorBot: '#1d1007', accent: '#ffd62e', torchColor: '#fde047', landmark: 'temple' },
   { id: 'volcan_galeras', name: 'Volcán Galeras', skyTop: '#190606', skyMid: '#5f1912', skyBot: '#b45309', floorTop: '#3d2723', floorMid: '#241614', floorBot: '#100807', accent: '#fb923c', torchColor: '#fb923c', landmark: 'volcano' },
-  { id: 'azotea_neon', name: 'Azotea Neón', skyTop: '#020617', skyMid: '#0f1c3d', skyBot: '#1e3a8a', floorTop: '#334155', floorMid: '#1e293b', floorBot: '#0a0f1c', accent: '#38bdf8', torchColor: '#38bdf8', landmark: 'city' },
   { id: 'bosque_esmeralda', name: 'Bosque Nariño', skyTop: '#02221a', skyMid: '#064f3b', skyBot: '#10b981', floorTop: '#2a4d32', floorMid: '#1a3621', floorBot: '#0a1c0f', accent: '#4ade80', torchColor: '#fde047', landmark: 'forest' },
-  { id: 'dunas_sol', name: 'Dunas del Sol', skyTop: '#6b310a', skyMid: '#c87209', skyBot: '#fde68a', floorTop: '#b46920', floorMid: '#854510', floorBot: '#432005', accent: '#fef08a', torchColor: '#fef08a', landmark: 'desert' },
   { id: 'cumbre_hielo', name: 'Cumbre de Hielo', skyTop: '#062840', skyMid: '#0284c7', skyBot: '#bae6fd', floorTop: '#64748b', floorMid: '#334155', floorBot: '#0f172a', accent: '#67e8f9', torchColor: '#67e8f9', landmark: 'ice' },
-  { id: 'puente_noche', name: 'Puente Nocturno', skyTop: '#09090b', skyMid: '#232329', skyBot: '#4a4a55', floorTop: '#3f3f46', floorMid: '#27272a', floorBot: '#0c0c0f', accent: '#fbbf24', torchColor: '#fb923c', landmark: 'bridge' },
   { id: 'dojo_carmesi', name: 'Dojo Carmesí', skyTop: '#3c0816', skyMid: '#70182f', skyBot: '#a3213e', floorTop: '#6b3f23', floorMid: '#472814', floorBot: '#211007', accent: '#ffd62e', torchColor: '#fef08a', landmark: 'dojo' },
   { id: 'arena_cosmica', name: 'Arena Cósmica', skyTop: '#040014', skyMid: '#261f68', skyBot: '#5b21b6', floorTop: '#312e81', floorMid: '#1e1b4b', floorBot: '#0a0724', accent: '#e879f9', torchColor: '#e879f9', landmark: 'cosmos' },
 ];
@@ -88,6 +89,7 @@ interface FighterProfile {
   id: string;
   name: string;
   tag: string;
+  portrait: string;
   gi: string;
   giDark: string;
   giLight: string;
@@ -101,26 +103,31 @@ interface FighterProfile {
 }
 
 const ROSTER: FighterProfile[] = [
-  { id: 'escorpion', name: 'Escorpión Dorado', tag: 'Ninja', gi: '#eab308', giDark: '#a16207', giLight: '#fef08a', accent: '#111827', skin: '#f1c27d', skinDark: '#c68642', hair: '#111827', archetype: 'ninja', gender: 'H' },
-  { id: 'gelido', name: 'Gélido Azul', tag: 'Ninja', gi: '#0284c7', giDark: '#075985', giLight: '#7dd3fc', accent: '#e0f2fe', skin: '#f5d0a9', skinDark: '#c69870', hair: '#0f172a', archetype: 'ninja', gender: 'H' },
-  { id: 'halcon', name: 'Halcón Esmeralda', tag: 'Ninja', gi: '#16b84e', giDark: '#0c6b2d', giLight: '#86efac', accent: '#ffd62e', skin: '#d4a373', skinDark: '#9d6b3d', hair: '#1c1917', archetype: 'ninja', gender: 'H' },
-  { id: 'tigre', name: 'Tigre Carmesí', tag: 'Animal', gi: '#d97706', giDark: '#92400e', giLight: '#fde68a', accent: '#fef3c7', skin: '#d9934c', skinDark: '#9a5a1e', hair: '#451a03', archetype: 'animal', gender: 'H', ears: 'cat' },
-  { id: 'pantera', name: 'Pantera Violeta', tag: 'Guerrera', gi: '#7e22ce', giDark: '#4c1d95', giLight: '#d8b4fe', accent: '#f472b6', skin: '#b57b52', skinDark: '#7c4e2e', hair: '#1e1b4b', archetype: 'animal', gender: 'M', ears: 'cat' },
-  { id: 'valkiria', name: 'Valkiria Plata', tag: 'Guerrera', gi: '#64748b', giDark: '#334155', giLight: '#e2e8f0', accent: '#38bdf8', skin: '#f3cfb3', skinDark: '#c59570', hair: '#facc15', archetype: 'hero', gender: 'M' },
-  { id: 'loba', name: 'Loba Ámbar', tag: 'Animal', gi: '#ea580c', giDark: '#9a3412', giLight: '#fdba74', accent: '#fef08a', skin: '#e8beac', skinDark: '#b3836f', hair: '#7c2d12', archetype: 'animal', gender: 'M', ears: 'wolf' },
-  { id: 'dragon', name: 'Dragón Obsidiana', tag: 'Bestia', gi: '#27272a', giDark: '#09090b', giLight: '#71717a', accent: '#06b6d4', skin: '#64748b', skinDark: '#334155', hair: '#06b6d4', archetype: 'animal', gender: 'H', ears: 'horn' },
-  { id: 'zorro', name: 'Zorro Neón', tag: 'Ágil', gi: '#db2777', giDark: '#9d174d', giLight: '#f9a8d4', accent: '#fef08a', skin: '#f1c27d', skinDark: '#bd8a48', hair: '#be185d', archetype: 'ninja', gender: 'M', ears: 'wolf' },
-  { id: 'oso', name: 'Oso Titán', tag: 'Coloso', gi: '#78350f', giDark: '#451a03', giLight: '#b45309', accent: '#ffd62e', skin: '#a16207', skinDark: '#6b3a05', hair: '#451a03', archetype: 'animal', gender: 'H', ears: 'bear' },
-  { id: 'hombre_lobo', name: 'Hombre Lobo', tag: 'Licántropo', gi: '#475569', giDark: '#1e293b', giLight: '#94a3b8', accent: '#ffd62e', skin: '#78716c', skinDark: '#44403c', hair: '#57534e', archetype: 'werewolf', gender: 'H', ears: 'wolf' },
-  { id: 'frankenstein', name: 'Frankenstein', tag: 'Monstruo', gi: '#1f2937', giDark: '#0b0f14', giLight: '#4b5563', accent: '#94a3b8', skin: '#84cc16', skinDark: '#4d7c0f', hair: '#111827', archetype: 'frankenstein', gender: 'H' },
-  { id: 'ninja_negro', name: 'Ninja Negro', tag: 'Sombra', gi: '#18181b', giDark: '#09090b', giLight: '#3f3f46', accent: '#eab308', skin: '#27272a', skinDark: '#09090b', hair: '#09090b', archetype: 'shadow_ninja', gender: 'H' },
-  { id: 'alienigena', name: 'Alienígena', tag: 'Cosmos', gi: '#0f172a', giDark: '#020617', giLight: '#334155', accent: '#22c55e', skin: '#86efac', skinDark: '#16a34a', hair: '#22c55e', archetype: 'alien', gender: 'H' },
-  { id: 'esqueleto', name: 'Esqueleto Guerrero', tag: 'Hueso', gi: '#292524', giDark: '#0c0a09', giLight: '#57534e', accent: '#ffd62e', skin: '#f5f5f4', skinDark: '#a8a29e', hair: '#ffd62e', archetype: 'skeleton', gender: 'H' },
-  { id: 'acuerpado', name: 'Acuerpado', tag: 'Titán', gi: '#7c2d12', giDark: '#431407', giLight: '#c2410c', accent: '#ffd62e', skin: '#d9934c', skinDark: '#8c5319', hair: '#1c1917', archetype: 'muscular', gender: 'H' },
-  { id: 'arquero', name: 'Arquero Vértice', tag: 'Flechas', gi: '#15803d', giDark: '#052e16', giLight: '#4ade80', accent: '#ffd62e', skin: '#e0ac69', skinDark: '#a87439', hair: '#292524', archetype: 'archer', gender: 'H' },
-  { id: 'pelo_largo', name: 'Mujer Pelo Largo', tag: 'Mística', gi: '#4c1d95', giDark: '#2e1065', giLight: '#a78bfa', accent: '#ffd62e', skin: '#f1c27d', skinDark: '#c68642', hair: '#0f172a', archetype: 'long_hair', gender: 'M' },
-  { id: 'dientes_largos', name: 'Mujer Colmillos', tag: 'Vampiresa', gi: '#881337', giDark: '#4c0519', giLight: '#fb7185', accent: '#fef08a', skin: '#fce7f3', skinDark: '#d8b4fe', hair: '#1e1b4b', archetype: 'fangs_woman', gender: 'M' },
-  { id: 'fantasma', name: 'Mujer Fantasma', tag: 'Espectro', gi: '#334155', giDark: '#0f172a', giLight: '#94a3b8', accent: '#67e8f9', skin: '#e2e8f0', skinDark: '#94a3b8', hair: '#67e8f9', archetype: 'ghost_woman', gender: 'M' },
+  { id: 'mario', name: 'Mario', tag: 'Clásico', portrait: '/assets/fighters/f_01.png', gi: '#dc2626', giDark: '#991b1b', giLight: '#fca5a5', accent: '#2563eb', skin: '#f5c69a', skinDark: '#c98e5b', hair: '#451a03', archetype: 'hero', gender: 'H' },
+  { id: 'link', name: 'Link', tag: 'Espadachín', portrait: '/assets/fighters/f_02.png', gi: '#16a34a', giDark: '#166534', giLight: '#86efac', accent: '#facc15', skin: '#f5d0a9', skinDark: '#c69870', hair: '#eab308', archetype: 'archer', gender: 'H' },
+  { id: 'samus', name: 'Samus Aran', tag: 'Armadura', portrait: '/assets/fighters/f_03.png', gi: '#ea580c', giDark: '#9a3412', giLight: '#fdba74', accent: '#facc15', skin: '#f3cfb3', skinDark: '#c59570', hair: '#eab308', archetype: 'hero', gender: 'M' },
+  { id: 'sonic', name: 'Sonic', tag: 'Velocidad', portrait: '/assets/fighters/f_04.png', gi: '#2563eb', giDark: '#1e3a8a', giLight: '#93c5fd', accent: '#ef4444', skin: '#f5d0a9', skinDark: '#c69870', hair: '#1d4ed8', archetype: 'animal', gender: 'H', ears: 'cat' },
+  { id: 'master_chief', name: 'Master Chief', tag: 'Spartan', portrait: '/assets/fighters/f_05.png', gi: '#4d7c0f', giDark: '#365314', giLight: '#a3e635', accent: '#f59e0b', skin: '#3f6212', skinDark: '#1a2e05', hair: '#1a2e05', archetype: 'muscular', gender: 'H' },
+  { id: 'lara', name: 'Lara Croft', tag: 'Aventura', portrait: '/assets/fighters/f_06.png', gi: '#0d9488', giDark: '#115e59', giLight: '#5eead4', accent: '#78350f', skin: '#f1c27d', skinDark: '#c68642', hair: '#451a03', archetype: 'long_hair', gender: 'M' },
+  { id: 'kratos', name: 'Kratos', tag: 'Titán', portrait: '/assets/fighters/f_07.png', gi: '#7f1d1d', giDark: '#450a0a', giLight: '#f87171', accent: '#fef08a', skin: '#e2e8f0', skinDark: '#94a3b8', hair: '#450a0a', archetype: 'muscular', gender: 'H' },
+  { id: 'nathan', name: 'Nathan Drake', tag: 'Explorador', portrait: '/assets/fighters/f_08.png', gi: '#475569', giDark: '#1e293b', giLight: '#94a3b8', accent: '#b45309', skin: '#e0ac69', skinDark: '#a87439', hair: '#451a03', archetype: 'hero', gender: 'H' },
+  { id: 'pikachu', name: 'Pikachu', tag: 'Eléctrico', portrait: '/assets/fighters/f_09.png', gi: '#facc15', giDark: '#a16207', giLight: '#fef08a', accent: '#ef4444', skin: '#fde047', skinDark: '#ca8a04', hair: '#ca8a04', archetype: 'animal', gender: 'H', ears: 'cat' },
+  { id: 'cloud', name: 'Cloud Strife', tag: 'Espada', portrait: '/assets/fighters/f_10.png', gi: '#1e293b', giDark: '#0f172a', giLight: '#475569', accent: '#38bdf8', skin: '#f5d0a9', skinDark: '#c69870', hair: '#facc15', archetype: 'hero', gender: 'H' },
+  { id: 'megaman', name: 'Mega Man', tag: 'Ciborg', portrait: '/assets/fighters/f_11.png', gi: '#0284c7', giDark: '#075985', giLight: '#7dd3fc', accent: '#bae6fd', skin: '#f5d0a9', skinDark: '#c69870', hair: '#0369a1', archetype: 'hero', gender: 'H' },
+  { id: 'snake', name: 'Solid Snake', tag: 'Sigilo', portrait: '/assets/fighters/f_12.png', gi: '#334155', giDark: '#0f172a', giLight: '#64748b', accent: '#1e293b', skin: '#e0ac69', skinDark: '#a87439', hair: '#292524', archetype: 'shadow_ninja', gender: 'H' },
+  { id: 'dk', name: 'Donkey Kong', tag: 'Fuerza', portrait: '/assets/fighters/f_13.png', gi: '#78350f', giDark: '#451a03', giLight: '#b45309', accent: '#dc2626', skin: '#d9934c', skinDark: '#92400e', hair: '#451a03', archetype: 'muscular', gender: 'H', ears: 'bear' },
+  { id: 'pacman', name: 'Pac-Man', tag: 'Arcade', portrait: '/assets/fighters/f_14.png', gi: '#eab308', giDark: '#a16207', giLight: '#fef08a', accent: '#ef4444', skin: '#facc15', skinDark: '#ca8a04', hair: '#eab308', archetype: 'hero', gender: 'H' },
+  { id: 'ryu', name: 'Ryu', tag: 'Karate', portrait: '/assets/fighters/f_15.png', gi: '#f1f5f9', giDark: '#94a3b8', giLight: '#ffffff', accent: '#dc2626', skin: '#f1c27d', skinDark: '#c68642', hair: '#1c1917', archetype: 'ninja', gender: 'H' },
+  { id: 'scorpion', name: 'Scorpion', tag: 'Ninja', portrait: '/assets/fighters/f_16.png', gi: '#eab308', giDark: '#a16207', giLight: '#fef08a', accent: '#111827', skin: '#f1c27d', skinDark: '#c68642', hair: '#111827', archetype: 'ninja', gender: 'H' },
+  { id: 'geralt', name: 'Geralt de Rivia', tag: 'Brujo', portrait: '/assets/fighters/f_17.png', gi: '#27272a', giDark: '#09090b', giLight: '#71717a', accent: '#cbd5e1', skin: '#e2e8f0', skinDark: '#94a3b8', hair: '#f8fafc', archetype: 'hero', gender: 'H' },
+  { id: 'ellie', name: 'Ellie', tag: 'Superviv.', portrait: '/assets/fighters/f_18.png', gi: '#3f6212', giDark: '#1a2e05', giLight: '#84cc16', accent: '#b45309', skin: '#f3cfb3', skinDark: '#c59570', hair: '#57534e', archetype: 'archer', gender: 'M' },
+  { id: 'doom', name: 'Doom Slayer', tag: 'Coloso', portrait: '/assets/fighters/f_19.png', gi: '#166534', giDark: '#052e16', giLight: '#4ade80', accent: '#f97316', skin: '#14532d', skinDark: '#052e16', hair: '#052e16', archetype: 'muscular', gender: 'H' },
+  { id: 'crash', name: 'Crash Bandicoot', tag: 'Salvaje', portrait: '/assets/fighters/f_20.png', gi: '#ea580c', giDark: '#9a3412', giLight: '#fdba74', accent: '#2563eb', skin: '#f97316', skinDark: '#c2410c', hair: '#7c2d12', archetype: 'animal', gender: 'H', ears: 'wolf' },
+  { id: 'spyro', name: 'Spyro', tag: 'Dragón', portrait: '/assets/fighters/f_21.png', gi: '#7e22ce', giDark: '#4c1d95', giLight: '#d8b4fe', accent: '#facc15', skin: '#a855f7', skinDark: '#6b21a8', hair: '#facc15', archetype: 'animal', gender: 'H', ears: 'horn' },
+  { id: 'arthur', name: 'Arthur Morgan', tag: 'Vaquero', portrait: '/assets/fighters/f_22.png', gi: '#78350f', giDark: '#451a03', giLight: '#b45309', accent: '#fbbf24', skin: '#e0ac69', skinDark: '#a87439', hair: '#451a03', archetype: 'archer', gender: 'H' },
+  { id: 'yoshi', name: 'Yoshi', tag: 'Dino', portrait: '/assets/fighters/f_23.png', gi: '#22c55e', giDark: '#15803d', giLight: '#86efac', accent: '#ef4444', skin: '#4ade80', skinDark: '#16a34a', hair: '#ef4444', archetype: 'animal', gender: 'H' },
+  { id: 'kirby', name: 'Kirby', tag: 'Estrella', portrait: '/assets/fighters/f_24.png', gi: '#f472b6', giDark: '#be185d', giLight: '#fbcfe8', accent: '#fde047', skin: '#f9a8d4', skinDark: '#db2777', hair: '#f472b6', archetype: 'hero', gender: 'H' },
+  { id: 'chunli', name: 'Chun-Li', tag: 'Kung Fu', portrait: '/assets/fighters/f_25.png', gi: '#0284c7', giDark: '#0369a1', giLight: '#7dd3fc', accent: '#fde047', skin: '#f5d0a9', skinDark: '#c69870', hair: '#292524', archetype: 'long_hair', gender: 'M' },
 ];
 
 function playNinjaSfx(
@@ -693,6 +700,25 @@ const SnesFighterSprite: React.FC<{
               <polygon points="82,40 84,47 87,40" fill="#ffffff" stroke="#09090b" strokeWidth="1" />
             </>
           )}
+          {fighter.portrait && (
+            <g>
+              <defs>
+                <clipPath id={`headclip-${uid}`}>
+                  <circle cx="78" cy="28" r="24" />
+                </clipPath>
+              </defs>
+              <circle cx="78" cy="28" r="25" fill="#0f172a" stroke={fighter.accent} strokeWidth="2.8" />
+              <image
+                href={fighter.portrait}
+                x="53"
+                y="3"
+                width="50"
+                height="50"
+                preserveAspectRatio="xMidYMin slice"
+                clipPath={`url(#headclip-${uid})`}
+              />
+            </g>
+          )}
         </g>
 
         {/* FRONT ARM (Bicep + Forearm + Gauntlet + Punch Trail / Archer Bow) */}
@@ -914,9 +940,9 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
   fullscreen = false,
   muted = false,
 }) => {
-  const [p1Id, setP1Id] = useState<string>(ROSTER[2].id);
-  const [cpuId, setCpuId] = useState<string>(ROSTER[10].id);
-  const [arenaId, setArenaId] = useState<string>(ARENAS[1].id);
+  const [p1Id, setP1Id] = useState<string>(ROSTER[15].id); // Scorpion
+  const [cpuId, setCpuId] = useState<string>(ROSTER[14].id); // Ryu
+  const [arenaId, setArenaId] = useState<string>(ARENAS[0].id); // Apocalyptic Crystal City
   const [pHp, setPHp] = useState(100);
   const [cHp, setCHp] = useState(100);
   const [pPos, setPPos] = useState(26);
@@ -971,21 +997,32 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     window.setTimeout(() => setDustPuff((cur) => (cur === x ? null : cur)), 240);
   }, []);
 
-  // Main 16-bit animation & smooth movement tick
+  // Silky 60fps animation & smooth delta-time movement loop
   useEffect(() => {
-    const loop = window.setInterval(() => {
-      setFrame((f) => f + 1);
+    let rafId = 0;
+    let last = performance.now();
+    let frameAcc = 0;
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      frameAcc += dt;
+      if (frameAcc >= 0.085) {
+        frameAcc = 0;
+        setFrame((f) => f + 1);
+      }
       if (status === 'playing' && moveHoldRef.current) {
         const dir = moveHoldRef.current;
+        const speed = 34 * dt;
         setPPos((cur) => {
-          const maxRight = Math.max(16, cPosRef.current - 12);
-          const next = dir === 'left' ? Math.max(10, cur - 3.4) : Math.min(maxRight, cur + 3.4);
-          return next;
+          const maxRight = Math.max(16, cPosRef.current - 11);
+          return dir === 'left' ? Math.max(10, cur - speed) : Math.min(maxRight, cur + speed);
         });
         setPAction((cur) => (cur === 'idle' || cur === 'walk' ? 'walk' : cur));
       }
-    }, 115);
-    return () => window.clearInterval(loop);
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
   }, [status]);
 
   const checkHpEnd = useCallback(
@@ -1390,13 +1427,14 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
                     }}
                     className={`p-1.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
                       selected
-                        ? 'bg-white/15 border-[#ffd62e] ring-2 ring-[#ffd62e]/40'
-                        : 'bg-black/40 border-white/15 hover:border-white/40'
+                        ? 'bg-white/20 border-[#ffd62e] ring-2 ring-[#ffd62e]/60 scale-[1.02]'
+                        : 'bg-black/45 border-white/15 hover:border-white/45'
                     }`}
                   >
-                    <span
-                      className="w-4 h-4 rounded-full border border-white shrink-0"
-                      style={{ backgroundColor: f.gi }}
+                    <img
+                      src={f.portrait}
+                      alt={f.name}
+                      className="w-8 h-8 rounded-lg object-cover object-top border border-white/70 shrink-0 bg-slate-900"
                     />
                     <div className="min-w-0">
                       <p className="text-[10px] font-black truncate">{f.name}</p>
@@ -1434,9 +1472,10 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         </div>
       )}
 
-      {/* Classic SNES Health Bars HUD */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
-        <div className="space-y-0.5">
+      {/* Classic Arcade Health Bars HUD with Portraits */}
+      <div className="grid grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-2 sm:gap-3">
+        <img src={p1.portrait} alt={p1.name} className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover object-top border-2 border-[#ffd62e] shadow-md shrink-0 bg-slate-900" />
+        <div className="space-y-0.5 min-w-0">
           <div className="flex justify-between text-[11px] font-black uppercase text-[#ffd62e]">
             <span className="truncate">{p1.name}</span>
             <span className="tabular-nums">{pHp}%</span>
@@ -1449,12 +1488,12 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           </div>
         </div>
 
-        <div className="w-14 h-12 rounded-xl bg-slate-950 border-2 border-[#ffd62e] flex flex-col items-center justify-center font-display font-black leading-none text-[#ffd62e] tabular-nums shadow-md">
-          <span className="text-lg">{timer}</span>
+        <div className="w-12 h-11 sm:w-14 sm:h-12 rounded-xl bg-slate-950 border-2 border-[#ffd62e] flex flex-col items-center justify-center font-display font-black leading-none text-[#ffd62e] tabular-nums shadow-md">
+          <span className="text-base sm:text-lg">{timer}</span>
           <span className="text-[8px] text-slate-400">SEG</span>
         </div>
 
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 min-w-0">
           <div className="flex justify-between text-[11px] font-black uppercase text-amber-300">
             <span className="tabular-nums">{cHp}%</span>
             <span className="truncate">{cpu.name}</span>
@@ -1466,6 +1505,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
             />
           </div>
         </div>
+        <img src={cpu.portrait} alt={cpu.name} className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover object-top border-2 border-amber-400 shadow-md shrink-0 bg-slate-900" />
       </div>
 
       {/* 16-Bit SNES Fighting Arena */}
@@ -1480,7 +1520,18 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           background: `linear-gradient(180deg, ${arena.skyTop} 0%, ${arena.skyMid} 54%, ${arena.skyBot} 100%)`,
         }}
       >
-        <ArenaLandmark arena={arena} frame={frame} />
+        {arena.bgImage ? (
+          <>
+            <img
+              src={arena.bgImage}
+              alt={arena.name}
+              className="absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/35 pointer-events-none" />
+          </>
+        ) : (
+          <ArenaLandmark arena={arena} frame={frame} />
+        )}
 
         {/* Subtle CRT scanline sheen for authentic SNES vibe */}
         <div
@@ -1618,16 +1669,16 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
 
         {/* Player Fighter */}
         <div
-          className="absolute bottom-3 -translate-x-1/2 transition-all duration-100 z-10"
-          style={{ left: `${pPos}%` }}
+          className="absolute bottom-3 -translate-x-1/2 z-10 will-change-transform"
+          style={{ left: `${pPos}%`, transition: 'left 40ms linear' }}
         >
           <SnesFighterSprite fighter={p1} action={pAction} facing="right" frame={frame} uid={`p1-${p1.id}`} />
         </div>
 
         {/* CPU Fighter */}
         <div
-          className="absolute bottom-3 -translate-x-1/2 transition-all duration-100 z-10"
-          style={{ left: `${cPos}%` }}
+          className="absolute bottom-3 -translate-x-1/2 z-10 will-change-transform"
+          style={{ left: `${cPos}%`, transition: 'left 90ms ease-out' }}
         >
           <SnesFighterSprite
             fighter={cpu}

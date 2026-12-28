@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { RotateCcw, Trophy } from 'lucide-react';
+import { Pause, Play, RotateCcw, Timer, Trophy } from 'lucide-react';
 import { arcadeSfx } from '../../lib/arcadeAudio';
 import { RetroGamepad } from './RetroGamepad';
 import {
@@ -17,6 +17,26 @@ import {
   PIECE_UNICODE,
   PieceColor,
 } from '../../lib/chessEngine';
+
+interface ClockPreset {
+  id: '5+0' | '10+0' | '15+10';
+  label: string;
+  baseMs: number;
+  incMs: number;
+}
+
+const CLOCK_PRESETS: ClockPreset[] = [
+  { id: '5+0', label: '5+0', baseMs: 5 * 60 * 1000, incMs: 0 },
+  { id: '10+0', label: '10+0', baseMs: 10 * 60 * 1000, incMs: 0 },
+  { id: '15+10', label: '15+10', baseMs: 15 * 60 * 1000, incMs: 10 * 1000 },
+];
+
+function formatClock(ms: number): string {
+  const safe = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 interface ChessOnlineBoardProps {
   mode: 'online' | 'cpu';
@@ -49,9 +69,109 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
   const [pieces3D, setPieces3D] = useState<boolean>(true);
   const [boardTilt, setBoardTilt] = useState<boolean>(false);
   const [cursor, setCursor] = useState<ChessCoord>({ r: 6, c: 4 });
+  const [lastMove, setLastMove] = useState<{ from: ChessCoord; to: ChessCoord } | null>(null);
+
+  // Regulation chess clock (active by default in online VS mode, optional in CPU mode)
+  const [presetId, setPresetId] = useState<ClockPreset['id']>('10+0');
+  const currentPreset = CLOCK_PRESETS.find((p) => p.id === presetId) || CLOCK_PRESETS[1];
+  const [whiteMs, setWhiteMs] = useState<number>(currentPreset.baseMs);
+  const [blackMs, setBlackMs] = useState<number>(currentPreset.baseMs);
+  const [clockEnabled, setClockEnabled] = useState<boolean>(mode === 'online');
+  const [clockPaused, setClockPaused] = useState<boolean>(false);
 
   const myColor: PieceColor = mode === 'online' && role === 'guest' ? 'b' : 'w';
   const flipped = mode === 'online' && role === 'guest';
+
+  // Ensure clock turns on automatically when entering an online 2-player match
+  useEffect(() => {
+    if (mode === 'online') {
+      setClockEnabled(true);
+    }
+  }, [mode]);
+
+  const broadcastClockState = useCallback(
+    (nextWhiteMs: number, nextBlackMs: number, nextPaused: boolean, nextPreset: ClockPreset['id'], nextEnabled: boolean) => {
+      if (mode !== 'online' || !roomChannel) return;
+      roomChannel.send({
+        type: 'broadcast',
+        event: 'chess:clock',
+        payload: {
+          whiteMs: nextWhiteMs,
+          blackMs: nextBlackMs,
+          clockPaused: nextPaused,
+          presetId: nextPreset,
+          clockEnabled: nextEnabled,
+          by: role,
+        },
+      });
+    },
+    [mode, role, roomChannel]
+  );
+
+  // Regulation countdown tick (100ms precision)
+  useEffect(() => {
+    if (!clockEnabled || clockPaused || winnerState) return;
+    if (mode === 'cpu' && history.length === 0) return;
+
+    const interval = window.setInterval(() => {
+      if (turn === 'w') {
+        setWhiteMs((prev) => {
+          const next = Math.max(0, prev - 100);
+          if (next === 0 && !winnerState) {
+            setWinnerState('b');
+            setStatusText('Tiempo agotado · Ganan Negras');
+            arcadeSfx.victory(muted);
+            onMatchFinished?.('p2');
+          }
+          return next;
+        });
+      } else {
+        setBlackMs((prev) => {
+          const next = Math.max(0, prev - 100);
+          if (next === 0 && !winnerState) {
+            setWinnerState('w');
+            setStatusText('Tiempo agotado · Ganan Blancas');
+            arcadeSfx.victory(muted);
+            onMatchFinished?.('p1');
+          }
+          return next;
+        });
+      }
+    }, 100);
+
+    return () => window.clearInterval(interval);
+  }, [clockEnabled, clockPaused, history.length, mode, muted, onMatchFinished, turn, winnerState]);
+
+  const toggleClockPause = useCallback(() => {
+    if (winnerState) return;
+    if (!clockEnabled) {
+      setClockEnabled(true);
+      setClockPaused(false);
+      broadcastClockState(whiteMs, blackMs, false, presetId, true);
+      arcadeSfx.moveClick(muted);
+      return;
+    }
+    setClockPaused((prev) => {
+      const next = !prev;
+      broadcastClockState(whiteMs, blackMs, next, presetId, true);
+      arcadeSfx.moveClick(muted);
+      return next;
+    });
+  }, [blackMs, broadcastClockState, clockEnabled, muted, presetId, whiteMs, winnerState]);
+
+  const applyClockPreset = useCallback(
+    (nextId: ClockPreset['id']) => {
+      const found = CLOCK_PRESETS.find((p) => p.id === nextId) || CLOCK_PRESETS[1];
+      setPresetId(nextId);
+      setWhiteMs(found.baseMs);
+      setBlackMs(found.baseMs);
+      setClockEnabled(true);
+      setClockPaused(false);
+      broadcastClockState(found.baseMs, found.baseMs, false, nextId, true);
+      arcadeSfx.moveClick(muted);
+    },
+    [broadcastClockState, muted]
+  );
 
   const executeMove = useCallback(
     (from: ChessCoord, to: ChessCoord, broadcastIt: boolean) => {
@@ -73,7 +193,14 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
         arcadeSfx.moveClick(muted);
       }
 
+      // Fischer increment after move
+      if (clockEnabled && currentPreset.incMs > 0) {
+        if (turn === 'w') setWhiteMs((prev) => prev + currentPreset.incMs);
+        else setBlackMs((prev) => prev + currentPreset.incMs);
+      }
+
       setBoard(nextBoard);
+      setLastMove({ from, to });
       setTurn(nextTurn);
       setSelected(null);
       setLegalMoves([]);
@@ -110,11 +237,11 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
         roomChannel.send({
           type: 'broadcast',
           event: 'chess:move',
-          payload: { from, to, by: role },
+          payload: { from, to, by: role, whiteMs, blackMs },
         });
       }
     },
-    [board, mode, muted, onMatchFinished, role, roomChannel, turn]
+    [blackMs, board, clockEnabled, currentPreset.incMs, mode, muted, onMatchFinished, role, roomChannel, turn, whiteMs]
   );
 
   const resetGame = useCallback(
@@ -123,24 +250,28 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
       setTurn('w');
       setSelected(null);
       setLegalMoves([]);
+      setLastMove(null);
       setHistory([]);
       setCapturedByWhite([]);
       setCapturedByBlack([]);
       setStatusText('Turno de blancas');
       setWinnerState(null);
+      setWhiteMs(currentPreset.baseMs);
+      setBlackMs(currentPreset.baseMs);
+      setClockPaused(false);
 
       if (broadcastReset && mode === 'online' && roomChannel) {
         roomChannel.send({
           type: 'broadcast',
           event: 'chess:reset',
-          payload: { by: role },
+          payload: { by: role, presetId },
         });
       }
     },
-    [mode, role, roomChannel]
+    [currentPreset.baseMs, mode, presetId, role, roomChannel]
   );
 
-  // WebSocket listener for remote opponent moves
+  // WebSocket listener for remote opponent moves & clock sync
   useEffect(() => {
     if (mode !== 'online' || !roomChannel) return;
 
@@ -148,6 +279,8 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
       if (payload.by === role) return;
       const from = payload.from as ChessCoord | undefined;
       const to = payload.to as ChessCoord | undefined;
+      if (typeof payload.whiteMs === 'number') setWhiteMs(payload.whiteMs);
+      if (typeof payload.blackMs === 'number') setBlackMs(payload.blackMs);
       if (from && to) {
         executeMove(from, to, false);
       }
@@ -158,22 +291,34 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
       resetGame(false);
     };
 
+    const handleClock = ({ payload }: { payload: Record<string, unknown> }) => {
+      if (payload.by === role) return;
+      if (typeof payload.whiteMs === 'number') setWhiteMs(payload.whiteMs);
+      if (typeof payload.blackMs === 'number') setBlackMs(payload.blackMs);
+      if (typeof payload.clockPaused === 'boolean') setClockPaused(payload.clockPaused);
+      if (typeof payload.clockEnabled === 'boolean') setClockEnabled(payload.clockEnabled);
+      if (payload.presetId === '5+0' || payload.presetId === '10+0' || payload.presetId === '15+10') {
+        setPresetId(payload.presetId);
+      }
+    };
+
     roomChannel
       .on('broadcast', { event: 'chess:move' }, handleMove)
-      .on('broadcast', { event: 'chess:reset' }, handleReset);
+      .on('broadcast', { event: 'chess:reset' }, handleReset)
+      .on('broadcast', { event: 'chess:clock' }, handleClock);
   }, [executeMove, mode, resetGame, role, roomChannel]);
 
   // CPU bot turn
   useEffect(() => {
-    if (mode !== 'cpu' || turn !== 'b' || winnerState) return;
+    if (mode !== 'cpu' || turn !== 'b' || winnerState || (clockEnabled && clockPaused)) return;
     const timer = setTimeout(() => {
       const botMove = pickChessBotMove(board, 'b');
       if (botMove) {
         executeMove(botMove.from, botMove.to, false);
       }
-    }, 550);
+    }, 520);
     return () => clearTimeout(timer);
-  }, [board, executeMove, mode, turn, winnerState]);
+  }, [board, clockEnabled, clockPaused, executeMove, mode, turn, winnerState]);
 
   const handleSquareClick = (r: number, c: number) => {
     if (winnerState) return;
@@ -301,36 +446,115 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
       {/* Board Column */}
       <div className="lg:col-span-2 space-y-3">
-        <div className="rounded-2xl bg-[#111820] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs sm:text-sm font-bold">
-            <span>♔ {player1Name}</span>
-            <span className="text-slate-400 mx-2">vs</span>
-            <span>♚ {player2Name}</span>
+        <div className="rounded-2xl bg-[#111820] text-white px-4 py-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs sm:text-sm font-bold">
+              <span>♔ {player1Name}</span>
+              <span className="text-slate-400 mx-2">vs</span>
+              <span>♚ {player2Name}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPieces3D((v) => !v)}
+                className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  pieces3D
+                    ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200'
+                    : 'bg-slate-800 border-slate-600 text-slate-300'
+                }`}
+              >
+                {pieces3D ? 'Relieve 3D ✓' : 'Silueta plana'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBoardTilt((v) => !v)}
+                className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  boardTilt
+                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                    : 'bg-slate-800 border-slate-600 text-slate-300'
+                }`}
+              >
+                {boardTilt ? 'Vista 3D ✓' : 'Vista plana'}
+              </button>
+              <span className="text-xs font-bold text-[#ffd62e]">{statusText}</span>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPieces3D((v) => !v)}
-              className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                pieces3D
-                  ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200'
-                  : 'bg-slate-800 border-slate-600 text-slate-300'
-              }`}
-            >
-              {pieces3D ? 'Relieve 3D ✓' : 'Silueta plana'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setBoardTilt((v) => !v)}
-              className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                boardTilt
-                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                  : 'bg-slate-800 border-slate-600 text-slate-300'
-              }`}
-            >
-              {boardTilt ? 'Vista 3D ✓' : 'Vista plana'}
-            </button>
-            <span className="text-xs font-bold text-[#ffd62e]">{statusText}</span>
+
+          {/* Regulation Chess Clock Bar (with Pause/Resume push-button) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+            <div className="flex items-center gap-2">
+              <div
+                className={`px-3 py-1.5 rounded-xl font-mono text-sm font-black tabular-nums border flex items-center gap-1.5 transition-all ${
+                  turn === 'w' && clockEnabled && !clockPaused && !winnerState
+                    ? 'bg-white text-slate-950 border-[#ffd62e] shadow-[0_0_12px_rgba(255,214,46,0.45)]'
+                    : whiteMs < 30000
+                      ? 'bg-red-950 text-red-200 border-red-400 animate-pulse'
+                      : 'bg-slate-800 text-slate-200 border-slate-700'
+                }`}
+              >
+                <span className="text-[11px]">♔</span>
+                <span>{formatClock(whiteMs)}</span>
+              </div>
+
+              <div
+                className={`px-3 py-1.5 rounded-xl font-mono text-sm font-black tabular-nums border flex items-center gap-1.5 transition-all ${
+                  turn === 'b' && clockEnabled && !clockPaused && !winnerState
+                    ? 'bg-slate-950 text-[#ffd62e] border-[#ffd62e] shadow-[0_0_12px_rgba(255,214,46,0.45)]'
+                    : blackMs < 30000
+                      ? 'bg-red-950 text-red-200 border-red-400 animate-pulse'
+                      : 'bg-slate-800 text-slate-200 border-slate-700'
+                }`}
+              >
+                <span className="text-[11px]">♚</span>
+                <span>{formatClock(blackMs)}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CLOCK_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyClockPreset(p.id)}
+                  className={`min-h-[30px] px-2 rounded-lg text-[10px] font-black border cursor-pointer tabular-nums ${
+                    presetId === p.id && clockEnabled
+                      ? 'bg-sky-600 border-sky-300 text-white'
+                      : 'bg-slate-800 border-slate-600 text-slate-300 hover:border-slate-400'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={toggleClockPause}
+                disabled={Boolean(winnerState)}
+                className={`min-h-[32px] px-3 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 border cursor-pointer disabled:opacity-45 shadow-xs ${
+                  !clockEnabled || clockPaused
+                    ? 'bg-[#16b84e] hover:bg-[#13a043] border-emerald-200 text-white'
+                    : 'bg-[#ffd62e] hover:bg-amber-400 border-white text-slate-950'
+                }`}
+              >
+                {!clockEnabled || clockPaused ? (
+                  <>
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Activar tiempo</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-3.5 h-3.5 fill-current" />
+                    <span>Detener tiempo</span>
+                  </>
+                )}
+              </button>
+              {mode === 'online' && (
+                <span className="text-[10px] font-bold text-sky-300 inline-flex items-center gap-1">
+                  <Timer className="w-3 h-3" />
+                  {clockPaused ? 'En pausa' : 'Sincronizado'}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -346,6 +570,9 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
                 const piece = board[r][c];
                 const isSelected = selected?.r === r && selected?.c === c;
                 const isLegalTarget = legalMoves.some((m) => m.r === r && m.c === c);
+                const isLastMoveSq =
+                  (lastMove?.from.r === r && lastMove?.from.c === c) ||
+                  (lastMove?.to.r === r && lastMove?.to.c === c);
 
                 return (
                   <button
@@ -353,20 +580,24 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
                     type="button"
                     onClick={() => handleSquareClick(r, c)}
                     aria-label={`Casilla ${r}-${c}`}
-                    className={`relative aspect-square flex items-center justify-center select-none transition-colors cursor-pointer ${
+                    className={`relative aspect-square flex items-center justify-center select-none transition-colors duration-200 cursor-pointer ${
                       cursor.r === r && cursor.c === c ? 'ring-2 ring-inset ring-sky-400 z-10' : ''
                     } ${
                       isSelected
                         ? 'bg-[#ffd62e] shadow-[inset_0_0_0_2px_rgba(0,0,0,0.25)]'
-                        : isDark
-                          ? 'bg-gradient-to-br from-[#146540] to-[#0b3f27]'
-                          : 'bg-gradient-to-br from-[#f0fdf4] to-[#d1fae5]'
+                        : isLastMoveSq
+                          ? isDark
+                            ? 'bg-gradient-to-br from-[#3b7a3c] to-[#235428]'
+                            : 'bg-gradient-to-br from-[#fef08a] to-[#fde047]'
+                          : isDark
+                            ? 'bg-gradient-to-br from-[#146540] to-[#0b3f27]'
+                            : 'bg-gradient-to-br from-[#f0fdf4] to-[#d1fae5]'
                     }`}
                   >
                     {piece && (
                       <span
-                        className={`w-full h-full flex items-center justify-center transition-transform ${
-                          isSelected ? 'scale-110 -translate-y-0.5' : 'hover:scale-105'
+                        className={`w-full h-full flex items-center justify-center transition-all duration-200 ease-out ${
+                          isSelected ? 'scale-110 -translate-y-1' : 'hover:scale-105'
                         }`}
                       >
                         {renderChessSvg(piece.type, piece.color, pieces3D)}

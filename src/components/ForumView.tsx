@@ -34,6 +34,11 @@ interface ForumViewProps {
   currentUserId: string | null;
   profile: ProfileRecord | null;
   isGuest: boolean;
+  channelName?: string;
+  locationLabel?: string;
+  isLockedOutOfLocation?: boolean;
+  registeredLocationLabel?: string;
+  onReturnHomeLocation?: () => void;
   onRefreshPosts: () => void;
   onSelectPost: (post: ParsedPost) => void;
   onRequireAuth: () => void;
@@ -94,6 +99,11 @@ export const ForumView: React.FC<ForumViewProps> = ({
   currentUserId,
   profile,
   isGuest,
+  channelName = 'vv:foro:latinchat',
+  locationLabel = 'La Cruz',
+  isLockedOutOfLocation = false,
+  registeredLocationLabel,
+  onReturnHomeLocation,
   onSelectPost,
   onRequireAuth,
   onBack,
@@ -184,7 +194,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
   }, []);
 
   useEffect(() => {
-    const channel = supabase.channel('vv:foro:latinchat', {
+    const channel = supabase.channel(channelName, {
       config: {
         broadcast: { self: false },
         presence: { key: currentUserId || `guest-${Math.random().toString(36).slice(2, 8)}` },
@@ -276,7 +286,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
       supabase.removeChannel(channel);
       channelRef.current = null;
     };
-  }, [currentUserId, mySenderId, mySenderName, myZone, profile?.avatar_url]);
+  }, [channelName, currentUserId, mySenderId, mySenderName, myZone, profile?.avatar_url]);
 
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -394,6 +404,12 @@ export const ForumView: React.FC<ForumViewProps> = ({
     e.preventDefault();
     if (!currentUserId || isGuest) {
       onRequireAuth();
+      return;
+    }
+    if (isLockedOutOfLocation) {
+      setChatNotice(
+        `Tu cuenta pertenece a ${registeredLocationLabel || 'tu municipio registrado'}. Solo puedes escribir en tu propia sala.`
+      );
       return;
     }
     const cleanText = inputText.trim();
@@ -538,7 +554,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h1 className="font-display font-extrabold text-sm sm:text-base truncate">
-                Foro Chat · La Cruz
+                Foro Chat · {locationLabel}
               </h1>
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#ffd62e] shrink-0">
                 <Wifi className={`w-3 h-3 ${connected ? 'text-[#16b84e]' : 'text-amber-300'}`} />
@@ -992,29 +1008,50 @@ export const ForumView: React.FC<ForumViewProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSendMessage} className="flex items-center gap-2">
-          <input
-            ref={inputRef}
-            type="text"
-            maxLength={600}
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder="Escribe aquí tu mensaje..."
-            className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm"
-          />
+        {isLockedOutOfLocation ? (
+          <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <Lock className="w-4 h-4 shrink-0" />
+              <span>
+                Solo lectura en <b>{locationLabel}</b>. Tu cuenta pertenece a{' '}
+                <b>{registeredLocationLabel || 'tu municipio registrado'}</b>.
+              </span>
+            </span>
+            {onReturnHomeLocation && (
+              <button
+                type="button"
+                onClick={onReturnHomeLocation}
+                className="min-h-[34px] px-3 py-1 rounded-xl bg-[#16b84e] text-white font-bold cursor-pointer whitespace-nowrap"
+              >
+                Ir a mi chat
+              </button>
+            )}
+          </div>
+        ) : (
+          <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+            <input
+              ref={inputRef}
+              type="text"
+              maxLength={600}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder="Escribe aquí tu mensaje..."
+              className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm"
+            />
 
-          <button
-            type="submit"
-            disabled={
-              uploadingMedia ||
-              (!inputText.trim() && !attachedImage && !attachedVideo && !attachedAudio)
-            }
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-          >
-            <Send className="w-4 h-4" />
-            <span>Enviar</span>
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={
+                uploadingMedia ||
+                (!inputText.trim() && !attachedImage && !attachedVideo && !attachedAudio)
+              }
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <Send className="w-4 h-4" />
+              <span>Enviar</span>
+            </button>
+          </form>
+        )}
       </div>
 
       {/* User Action Menu: Ver perfil / Enviar mensaje privado / Reportar */}

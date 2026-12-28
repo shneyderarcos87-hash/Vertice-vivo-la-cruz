@@ -667,16 +667,16 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
                 key={v}
                 type="button"
                 onClick={() => setBet(v)}
-                className={`min-h-[44px] min-w-[66px] px-3.5 rounded-full border-2 border-dashed font-extrabold text-xs cursor-pointer tabular-nums shadow-[0_6px_12px_rgba(0,0,0,0.45)] transition-transform active:scale-95 ${
+                className={`min-h-[46px] min-w-[68px] px-3.5 rounded-full border-[3px] border-dashed font-black text-xs cursor-pointer tabular-nums shadow-[0_6px_14px_rgba(0,0,0,0.48),inset_0_2px_4px_rgba(255,255,255,0.45)] transition-all duration-150 hover:-translate-y-0.5 active:scale-95 ${
                   bet === v
-                    ? 'bg-[#ffd62e] border-white text-slate-950 scale-105'
+                    ? 'bg-gradient-to-b from-[#ffe566] to-[#e09d0b] border-white text-slate-950 scale-105 ring-2 ring-[#ffd62e]/70'
                     : v === 25
-                      ? 'bg-emerald-700 border-white/60 text-white hover:bg-emerald-600'
+                      ? 'bg-gradient-to-b from-[#22c55e] to-[#15803d] border-white/80 text-white'
                       : v === 50
-                        ? 'bg-amber-700 border-white/60 text-white hover:bg-amber-600'
+                        ? 'bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] border-white/80 text-white'
                         : v === 100
-                          ? 'bg-slate-900 border-[#ffd62e]/80 text-[#ffd62e] hover:bg-slate-800'
-                          : 'bg-amber-700 border-white/60 text-white hover:bg-amber-600'
+                          ? 'bg-gradient-to-b from-[#334155] to-[#0f172a] border-[#ffd62e]/90 text-[#ffd62e]'
+                          : 'bg-gradient-to-b from-[#ef4444] to-[#b91c1c] border-white/80 text-white'
                 }`}
               >
                 {v}

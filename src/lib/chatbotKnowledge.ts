@@ -160,14 +160,25 @@ const KNOWLEDGE_BASE: KnowledgeEntry[] = [
   },
   {
     id: 'comercio',
-    keywords: ['directorio', 'negocio', 'negocios', 'tienda', 'tiendas', 'mall', 'centro comercial', 'bolsa', 'acciones'],
-    phrases: ['centro comercial', 'directorio comercial', 'crear tienda'],
+    keywords: ['directorio', 'negocio', 'negocios', 'tienda', 'tiendas', 'mall', 'centro comercial', 'bolsa', 'acciones', 'tiktok', 'podcast', 'stream', 'vivo', 'envivo'],
+    phrases: ['centro comercial', 'directorio comercial', 'crear tienda', 'en vivo de tienda', 'tiktok live', 'podcast de tienda'],
     answer:
-      '• **Directorio**: negocios y servicios locales con ubicación, WhatsApp y contador de ventas.\n• **Centro Comercial (Mall)**: tiendas virtuales y físicas independientes con catálogo propio.\n• **Bolsa (próx.)**: seguimiento referencial y avisos del gestor.',
+      '• **Directorio**: negocios y servicios locales con ubicación, WhatsApp y contador de ventas.\n• **Centro Comercial (Mall)**: tiendas virtuales y físicas independientes con catálogo propio.\n• **En Vivos y Podcasts de Tiendas**: dentro del Centro Comercial puedes enlazar tu **TikTok Live / YouTube Live** o abrir una sala de **video/podcast en vivo** con chat, emoticones y reacciones flotantes.\n• **Bolsa (próx.)**: seguimiento referencial y avisos del gestor.',
     actions: [
       { label: 'Directorio', screen: 'directorio' },
       { label: 'Centro Comercial', screen: 'mall' },
       { label: 'Bolsa', screen: 'bolsa' },
+    ],
+  },
+  {
+    id: 'ubicacion_colombia',
+    keywords: ['ubicacion', 'departamento', 'departamentos', 'municipio', 'municipios', 'ciudad', 'ciudades', 'colombia', 'gps', 'popayan', 'san pablo', 'pasto', 'cambio de ciudad'],
+    phrases: ['mi ubicacion', 'cambiar de ciudad', 'otro municipio', 'otros departamentos'],
+    answer:
+      'Vértice Vivo está listo para extenderse a todos los **departamentos, ciudades y municipios de Colombia** con filtro y GPS.\n• Cuando el **Gestor Total** activa el botón **Mi ubicación** (inicia oculto mientras arranca La Cruz), puedes explorar cualquier municipio y ver su propia plataforma (**Vértice Vivo {Municipio}, {Departamento}**).\n• Tu cuenta queda vinculada al municipio donde te registraste para **chats, ventas y publicaciones**.',
+    actions: [
+      { label: 'Ir al Inicio', screen: 'home' },
+      { label: 'Ir a Perfil', screen: 'perfil' },
     ],
   },
   {

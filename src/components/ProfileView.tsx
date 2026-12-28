@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Gamepad2,
   Heart,
+  KeyRound,
   Landmark,
   LogOut,
   Mail,
@@ -21,8 +22,17 @@ import {
   Trash2,
   TrendingUp,
   User,
+  UserX,
 } from 'lucide-react';
 import { CATEGORY_LABELS, LA_CRUZ_ZONES, STATUS_LABELS } from '../constants/assets';
+import {
+  AccountLifecycleState,
+  closeUserAccount,
+  loadAccountStatus,
+  pauseUserAccount,
+  requestActivationPin,
+  verifyAndConsumeActivationPin,
+} from '../lib/accountControl';
 import { uploadMediaFile } from '../lib/media';
 import { encodePostDescription, formatCOP, parsePriceNumber } from '../lib/postMeta';
 import { supabase } from '../lib/supabase';
@@ -132,6 +142,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [paymentFeedback, setPaymentFeedback] = useState<string | null>(null);
   const [waCustomNote, setWaCustomNote] = useState('Ventas, servicios y contacto directo');
   const [waCopiedMode, setWaCopiedMode] = useState<'url' | 'all' | null>(null);
+
+  // Account lifecycle controls (Pause / Close / Activate with PIN sent to Gestor Total)
+  const [accountState, setAccountState] = useState<AccountLifecycleState>('active');
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountNotice, setAccountNotice] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [confirmModal, setConfirmModal] = useState<'pause' | 'close' | null>(null);
+  const [pinInput, setPinInput] = useState('');
+  const [pinSent, setPinSent] = useState(false);
+
+  useEffect(() => {
+    if (!currentUserId || isGuest) return;
+    loadAccountStatus(currentUserId).then(({ state }) => setAccountState(state));
+  }, [currentUserId, isGuest]);
 
   useEffect(() => {
     if (profile) {
@@ -869,6 +892,184 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         );
       })()}
+
+      {tab === 'datos' && (
+        <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-[#16b84e]" />
+                <span>Control de cuenta</span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Pausa, cierra o reactiva tu cuenta. Para volver a activarla, envía un PIN de 6 dígitos al Gestor Total.
+              </p>
+            </div>
+            <span
+              className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
+                accountState === 'active'
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : accountState === 'paused'
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+              }`}
+            >
+              {accountState === 'active' ? 'Cuenta Activa' : accountState === 'paused' ? 'Cuenta Pausada' : 'Cuenta Cerrada'}
+            </span>
+          </div>
+
+          {accountNotice && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-semibold ${
+                accountNotice.isError
+                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200'
+                  : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+              }`}
+            >
+              {accountNotice.text}
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {accountState === 'active' && (
+              <>
+                <button
+                  type="button"
+                  disabled={accountBusy}
+                  onClick={() => setConfirmModal('pause')}
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <PauseCircle className="w-4 h-4" />
+                  <span>Pausar cuenta</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={accountBusy}
+                  onClick={() => setConfirmModal('close')}
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <UserX className="w-4 h-4" />
+                  <span>Cerrar cuenta</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              disabled={accountBusy}
+              onClick={async () => {
+                if (!currentUserId) return;
+                setAccountBusy(true);
+                setAccountNotice(null);
+                const res = await requestActivationPin(
+                  currentUserId,
+                  displayName || profile?.display_name || 'Vecino de Vértice Vivo',
+                  userEmail || ''
+                );
+                setAccountBusy(false);
+                setPinSent(true);
+                setAccountNotice({
+                  text: res.warning
+                    ? `PIN enviado localmente al panel del Gestor Total (aviso Supabase: ${res.warning}).`
+                    : '¡PIN de 6 dígitos enviado al Gestor Total! Cuando te lo comparta, ingrésalo aquí para activar tu cuenta.',
+                });
+              }}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <PlayCircle className="w-4 h-4" />
+              <span>Activar cuenta (Enviar PIN al Gestor)</span>
+            </button>
+          </div>
+
+          {(accountState !== 'active' || pinSent) && (
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="PIN de 6 dígitos"
+                className="w-44 min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm tracking-widest text-center"
+              />
+              <button
+                type="button"
+                disabled={accountBusy || pinInput.length !== 6}
+                onClick={async () => {
+                  if (!currentUserId) return;
+                  setAccountBusy(true);
+                  const res = await verifyAndConsumeActivationPin(currentUserId, pinInput);
+                  setAccountBusy(false);
+                  if (res.ok) {
+                    setAccountState('active');
+                    setPinInput('');
+                    setPinSent(false);
+                    setAccountNotice({ text: res.message });
+                  } else {
+                    setAccountNotice({ text: res.message, isError: true });
+                  }
+                }}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer disabled:opacity-45"
+              >
+                Confirmar PIN
+              </button>
+            </div>
+          )}
+
+          {confirmModal && (
+            <div className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="max-w-sm w-full rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-700 p-5 space-y-4 shadow-2xl">
+                <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                  {confirmModal === 'pause' ? '¿Pausar tu cuenta?' : '¿Cerrar tu cuenta?'}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {confirmModal === 'pause'
+                    ? 'Tu cuenta quedará pausada hasta que envíes el PIN al Gestor Total para volverla a activar.'
+                    : 'Se marcará tu cuenta como cerrada y se cerrará tu sesión. Podrás pedir activación con PIN al Gestor Total.'}
+                </p>
+                <div className="flex gap-2 justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmModal(null)}
+                    className="min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!currentUserId) return;
+                      const action = confirmModal;
+                      setConfirmModal(null);
+                      setAccountBusy(true);
+                      if (action === 'pause') {
+                        const res = await pauseUserAccount(currentUserId);
+                        setAccountState('paused');
+                        setAccountNotice({
+                          text: res.warning || 'Tu cuenta ha sido pausada. Pulsa "Activar cuenta" cuando quieras volver.',
+                        });
+                      } else {
+                        const res = await closeUserAccount(currentUserId);
+                        setAccountState('closed');
+                        setAccountNotice({
+                          text: res.warning || 'Tu cuenta ha sido cerrada. Cerrando sesión...',
+                        });
+                        window.setTimeout(() => onLogout(), 1200);
+                      }
+                      setAccountBusy(false);
+                    }}
+                    className={`min-h-[40px] px-4 rounded-xl text-white text-xs font-bold cursor-pointer ${
+                      confirmModal === 'pause' ? 'bg-amber-600 hover:bg-amber-500' : 'bg-rose-600 hover:bg-rose-500'
+                    }`}
+                  >
+                    {confirmModal === 'pause' ? 'Sí, pausar' : 'Sí, cerrar'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {tab === 'anuncios' && (
         <div className="space-y-3">

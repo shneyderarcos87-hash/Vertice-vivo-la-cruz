@@ -18,6 +18,7 @@ import {
   Landmark,
   LayoutGrid,
   Mail,
+  MapPin,
   Megaphone,
   MessageSquare,
   Palette,
@@ -52,6 +53,11 @@ import {
   STATUS_LABELS,
 } from '../constants/assets';
 import {
+  approvePinRequestByAdmin,
+  loadPinActivationRequests,
+  PinActivationRequest,
+} from '../lib/accountControl';
+import {
   createStoredAccessKey,
   GESTOR_FALLBACK_UID,
   GESTOR_TOTAL_EMAIL,
@@ -59,6 +65,7 @@ import {
 import { readLifetimeCounters } from '../lib/lifetimeCounters';
 import { uploadMediaFile } from '../lib/media';
 import { encodePostDescription, formatCOP, parsePostRecord, parseStarComment } from '../lib/postMeta';
+import { emitGlobalDataSync, subscribeGlobalDataSync } from '../lib/realtimeSync';
 import { supabase } from '../lib/supabase';
 import {
   DEFAULT_TYPOGRAPHY,
@@ -103,33 +110,200 @@ type StatsRange = 'hora' | 'hoy' | 'semana' | 'mes' | 'ano';
 
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
-const ALL_HOME_MODULES: Array<{ id: string; label: string; group: 'Rápidos' | 'Comunidad' }> = [
-  { id: 'mototaxi', label: 'Mototaxi', group: 'Rápidos' },
-  { id: 'domicilios', label: 'Domicilios', group: 'Rápidos' },
-  { id: 'subastas', label: 'Subastas', group: 'Rápidos' },
-  { id: 'empenos', label: 'Empeños', group: 'Rápidos' },
-  { id: 'mall', label: 'Centro Comercial Virtual', group: 'Comunidad' },
-  { id: 'gps', label: 'GPS en vivo', group: 'Comunidad' },
-  { id: 'farmacias_turno', label: 'Farmacias de Turno', group: 'Comunidad' },
-  { id: 'directorio', label: 'Directorio', group: 'Comunidad' },
-  { id: 'marketplace', label: 'Anuncios', group: 'Comunidad' },
-  { id: 'mensajes', label: 'Bandeja', group: 'Comunidad' },
-  { id: 'juegos', label: 'Juegos online', group: 'Comunidad' },
-  { id: 'foro', label: 'Foro & Chat', group: 'Comunidad' },
-  { id: 'bolsa', label: 'Bolsa de Valores', group: 'Comunidad' },
-  { id: 'mascotas', label: 'Adopta Mascotas', group: 'Comunidad' },
-  { id: 'perdidos', label: 'Objetos Perdidos', group: 'Comunidad' },
-  { id: 'empleo', label: 'Empleo', group: 'Comunidad' },
-  { id: 'inmuebles', label: 'Inmuebles', group: 'Comunidad' },
-  { id: 'vehiculos', label: 'Vehículos', group: 'Comunidad' },
-  { id: 'campo', label: 'Campo', group: 'Comunidad' },
-  { id: 'eventos', label: 'Eventos', group: 'Comunidad' },
-  { id: 'calendario', label: 'Calendario', group: 'Comunidad' },
-  { id: 'lugares', label: 'Lugares y Fotos', group: 'Comunidad' },
-  { id: 'emisoras', label: 'Emisoras', group: 'Comunidad' },
-  { id: 'vertice_box', label: 'Vértice Box (Cine y Tocadisco)', group: 'Comunidad' },
-  { id: 'favoritos', label: 'Favoritos', group: 'Comunidad' },
-  { id: 'info', label: 'Info local', group: 'Comunidad' },
+type ModuleSector =
+  | 'Barra Superior / Navegación'
+  | 'Inicio · Botones Rápidos'
+  | 'Comercio y Negocios'
+  | 'Servicios y Utilidad'
+  | 'Comunidad y Entretenimiento';
+
+const MODULE_SECTORS: ModuleSector[] = [
+  'Barra Superior / Navegación',
+  'Inicio · Botones Rápidos',
+  'Comercio y Negocios',
+  'Servicios y Utilidad',
+  'Comunidad y Entretenimiento',
+];
+
+const ALL_HOME_MODULES: Array<{
+  id: string;
+  label: string;
+  sector: ModuleSector;
+  where: string;
+}> = [
+  // Barra Superior / Navegación
+  {
+    id: 'mi_ubicacion',
+    label: 'Botón "Mi ubicación" (Colombia)',
+    sector: 'Barra Superior / Navegación',
+    where: 'Barra superior tras "Empecemos hoy" · Filtra departamentos y municipios',
+  },
+  // Inicio · Botones Rápidos
+  {
+    id: 'mototaxi',
+    label: 'Mototaxi',
+    sector: 'Inicio · Botones Rápidos',
+    where: 'Inicio (cuadrícula rápida) y menú Movilidad',
+  },
+  {
+    id: 'domicilios',
+    label: 'Domicilios',
+    sector: 'Inicio · Botones Rápidos',
+    where: 'Inicio (cuadrícula rápida) y menú Movilidad',
+  },
+  {
+    id: 'subastas',
+    label: 'Subastas',
+    sector: 'Inicio · Botones Rápidos',
+    where: 'Inicio (cuadrícula rápida) · Jornadas en vivo',
+  },
+  {
+    id: 'empenos',
+    label: 'Empeños',
+    sector: 'Inicio · Botones Rápidos',
+    where: 'Inicio (cuadrícula rápida) · Prendería comunitaria',
+  },
+  // Comercio y Negocios
+  {
+    id: 'mall',
+    label: 'Centro Comercial Virtual',
+    sector: 'Comercio y Negocios',
+    where: 'Inicio · Sección Comunidad · Tiendas virtuales y físicas',
+  },
+  {
+    id: 'tiendas_en_vivo',
+    label: 'Tiendas en Vivo / Podcasts (TikTok y directo)',
+    sector: 'Comercio y Negocios',
+    where: 'Dentro de Centro Comercial Virtual · Transmisiones y chat en vivo',
+  },
+  {
+    id: 'marketplace',
+    label: 'Anuncios (Compra y Venta)',
+    sector: 'Comercio y Negocios',
+    where: 'Inicio, Barra superior y Navegación inferior',
+  },
+  {
+    id: 'directorio',
+    label: 'Directorio Comercial',
+    sector: 'Comercio y Negocios',
+    where: 'Inicio · Sección Comunidad · Negocios locales',
+  },
+  {
+    id: 'bolsa',
+    label: 'Bolsa de Valores',
+    sector: 'Comercio y Negocios',
+    where: 'Inicio · Sección Comunidad · Indicadores referenciales',
+  },
+  {
+    id: 'inmuebles',
+    label: 'Inmuebles',
+    sector: 'Comercio y Negocios',
+    where: 'Inicio · Sección Comunidad · Venta, permuta y alquiler',
+  },
+  {
+    id: 'vehiculos',
+    label: 'Vehículos',
+    sector: 'Comercio y Negocios',
+    where: 'Inicio · Sección Comunidad · Carros y motos',
+  },
+  {
+    id: 'campo',
+    label: 'Campo',
+    sector: 'Comercio y Negocios',
+    where: 'Inicio · Sección Comunidad · Cosechas y productos rurales',
+  },
+  // Servicios y Utilidad
+  {
+    id: 'gps',
+    label: 'GPS en vivo',
+    sector: 'Servicios y Utilidad',
+    where: 'Inicio · Sección Comunidad · Mapa satelital local',
+  },
+  {
+    id: 'farmacias_turno',
+    label: 'Farmacias de Turno',
+    sector: 'Servicios y Utilidad',
+    where: 'Inicio · Sección Comunidad · Droguerías 24h',
+  },
+  {
+    id: 'empleo',
+    label: 'Empleo',
+    sector: 'Servicios y Utilidad',
+    where: 'Inicio · Sección Comunidad · Vacantes y oficios',
+  },
+  {
+    id: 'mascotas',
+    label: 'Adopta Mascotas',
+    sector: 'Servicios y Utilidad',
+    where: 'Inicio · Sección Comunidad',
+  },
+  {
+    id: 'perdidos',
+    label: 'Objetos Perdidos',
+    sector: 'Servicios y Utilidad',
+    where: 'Inicio · Sección Comunidad',
+  },
+  {
+    id: 'calendario',
+    label: 'Calendario',
+    sector: 'Servicios y Utilidad',
+    where: 'Inicio · Sección Comunidad · Festivos y notas',
+  },
+  {
+    id: 'info',
+    label: 'Info local',
+    sector: 'Servicios y Utilidad',
+    where: 'Inicio · Sección Comunidad · Guía del municipio',
+  },
+  // Comunidad y Entretenimiento
+  {
+    id: 'mensajes',
+    label: 'Bandeja de Mensajes',
+    sector: 'Comunidad y Entretenimiento',
+    where: 'Inicio, Barra superior (cartica) y Burbuja flotante',
+  },
+  {
+    id: 'foro',
+    label: 'Foro & Chat en vivo',
+    sector: 'Comunidad y Entretenimiento',
+    where: 'Inicio y Barra superior · Pantalla completa',
+  },
+  {
+    id: 'juegos',
+    label: 'Juegos online',
+    sector: 'Comunidad y Entretenimiento',
+    where: 'Inicio · Sección Comunidad · VS CPU y Multijugador',
+  },
+  {
+    id: 'eventos',
+    label: 'Eventos y En vivos FB',
+    sector: 'Comunidad y Entretenimiento',
+    where: 'Inicio · Sección Comunidad · Portada principal',
+  },
+  {
+    id: 'lugares',
+    label: 'Lugares y Fotos',
+    sector: 'Comunidad y Entretenimiento',
+    where: 'Inicio · Sección Comunidad · Turismo',
+  },
+  {
+    id: 'emisoras',
+    label: 'Emisoras en vivo',
+    sector: 'Comunidad y Entretenimiento',
+    where: 'Inicio · Sección Comunidad · Radio con mini barra',
+  },
+  {
+    id: 'vertice_box',
+    label: 'Vértice Box (Cine y Tocadisco)',
+    sector: 'Comunidad y Entretenimiento',
+    where: 'Inicio · Sección Comunidad · Películas, Tráilers y Rocola',
+  },
+  {
+    id: 'favoritos',
+    label: 'Favoritos',
+    sector: 'Comunidad y Entretenimiento',
+    where: 'Inicio · Sección Comunidad y Perfil',
+  },
 ];
 
 const DEFAULT_MODULE_IDS = ALL_HOME_MODULES.map((m) => m.id);
@@ -290,6 +464,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [disabledModules, setDisabledModules] = useState<string[]>(
     visualSettings.disabledModules || []
   );
+  // Multi-municipality "Mi ubicación" starts OFF by default until Gestor activates expansion
+  const [locationSelectorEnabled, setLocationSelectorEnabled] = useState<boolean>(
+    visualSettings.locationSelectorEnabled === true
+  );
+  const [storeLivesEnabled, setStoreLivesEnabled] = useState<boolean>(
+    visualSettings.storeLivesEnabled !== false
+  );
   const [moduleOrder, setModuleOrder] = useState<string[]>(() => {
     const saved = visualSettings.moduleOrder || [];
     const missing = DEFAULT_MODULE_IDS.filter((id) => !saved.includes(id));
@@ -343,17 +524,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   });
 
+  const [pinRequests, setPinRequests] = useState<PinActivationRequest[]>([]);
+  const [copiedPinUserId, setCopiedPinUserId] = useState<string | null>(null);
+
   const loadAdminData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
 
-    const [postsRes, commentsRes, dealsRes, eventsRes, profilesRes, suspRes] = await Promise.all([
+    const [postsRes, commentsRes, dealsRes, eventsRes, profilesRes, suspRes, pinsList] = await Promise.all([
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(300),
       supabase.from('comments').select('*').order('created_at', { ascending: false }).limit(150),
       supabase.from('deals').select('*').order('created_at', { ascending: false }).limit(300),
       supabase.from('app_events').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(2000),
       supabase.from('user_suspensions').select('*'),
+      loadPinActivationRequests(),
     ]);
 
     if (postsRes.data) {
@@ -364,6 +549,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     if (eventsRes.data) setEvents(eventsRes.data as AppEventRecord[]);
     if (profilesRes.data) setProfiles(profilesRes.data as ProfileRecord[]);
     if (suspRes.data) setSuspensions(suspRes.data as UserSuspensionRecord[]);
+    setPinRequests(pinsList);
 
     setLoading(false);
     setRefreshing(false);
@@ -371,10 +557,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   useEffect(() => {
     loadAdminData();
+    const unsub = subscribeGlobalDataSync(
+      () => {
+        loadAdminData(true);
+      },
+      { listenPostgres: false, channelSuffix: 'admin' }
+    );
     const timer = setInterval(() => {
       loadAdminData(true);
     }, 30000);
-    return () => clearInterval(timer);
+    return () => {
+      unsub();
+      clearInterval(timer);
+    };
   }, [loadAdminData]);
 
   const notify = (msg: string, isError = false) => {
@@ -406,6 +601,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       return;
     }
     notify(`Publicación actualizada a "${STATUS_LABELS[status] || status}".`);
+    emitGlobalDataSync('posts', 'admin:updatePostStatus');
     await loadAdminData(true);
     onRefreshPublicPosts();
   };
@@ -547,7 +743,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const saveEditPost = async (postId: string) => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('posts')
       .update({
         title: editPostTitle.trim(),
@@ -556,14 +752,23 @@ export const AdminView: React.FC<AdminViewProps> = ({
         zone: editPostZone,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', postId);
+      .eq('id', postId)
+      .select('id');
 
     if (error) {
       notify(`Error editando publicación: ${error.message}`, true);
       return;
     }
+    if (!data || data.length === 0) {
+      notify(
+        'Supabase bloqueó la edición (0 filas afectadas). Ejecuta el SQL de permisos de Gestor Total en Supabase → SQL Editor.',
+        true
+      );
+      return;
+    }
     setEditingPostId(null);
     notify('Publicación editada correctamente.');
+    emitGlobalDataSync('posts', 'admin:saveEditPost');
     await loadAdminData(true);
     onRefreshPublicPosts();
   };
@@ -589,19 +794,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
         .select('id');
       if (!softData || softData.length === 0) {
         notify(
-          'No se pudo eliminar en Supabase (permiso RLS bloqueado o sesión sin autenticar). Cierra sesión, vuelve a entrar con tu correo de Supabase y verifica que tu usuario esté en public.admin_users.',
+          'No se pudo eliminar en Supabase (permiso RLS bloqueado o sesión sin autenticar). Ejecuta el SQL de permisos en Supabase → SQL Editor y vuelve a entrar con tu correo de Gestor.',
           true
         );
         return;
       }
       setAllPosts((prev) => prev.filter((item) => item.id !== postId));
       notify('Publicación marcada como retirada (RLS impidió borrado físico).');
+      emitGlobalDataSync('posts', 'admin:softDeletePost');
       await loadAdminData(true);
       onRefreshPublicPosts();
       return;
     }
     setAllPosts((prev) => prev.filter((item) => item.id !== postId));
     notify('Publicación / artículo eliminado definitivamente.');
+    emitGlobalDataSync('posts', 'admin:deletePost');
     await loadAdminData(true);
     onRefreshPublicPosts();
   };
@@ -663,6 +870,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         ? 'Subasta registrada. Programa fecha/horario y presiona "comenzar" cuando esté lista.'
         : 'Publicación / fecha subida y activada en la plataforma.'
     );
+    emitGlobalDataSync('posts', 'admin:handleDirectPublish');
     await loadAdminData(true);
     onRefreshPublicPosts();
   };
@@ -676,7 +884,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const saveEditUser = async (userId: string) => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .update({
         display_name: editUserName.trim() || 'Usuario',
@@ -684,14 +892,23 @@ export const AdminView: React.FC<AdminViewProps> = ({
         zone: editUserZone.trim() || 'La Cruz',
         updated_at: new Date().toISOString(),
       })
-      .eq('id', userId);
+      .eq('id', userId)
+      .select('id');
 
     if (error) {
       notify(`Error actualizando usuario: ${error.message}`, true);
       return;
     }
+    if (!data || data.length === 0) {
+      notify(
+        'Supabase bloqueó la edición de este perfil (0 filas afectadas). Ejecuta el SQL de permisos de Gestor Total en Supabase → SQL Editor.',
+        true
+      );
+      return;
+    }
     setEditingUserId(null);
     notify('Datos de usuario actualizados.');
+    emitGlobalDataSync('profiles', 'admin:saveEditUser');
     await loadAdminData(true);
   };
 
@@ -712,6 +929,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
     setSuspendTargetId(null);
     notify(shouldSuspend ? 'Cuenta bloqueada/suspendida correctamente.' : 'Cuenta activada.');
+    emitGlobalDataSync('profiles', 'admin:toggleUserSuspension');
     await loadAdminData(true);
   };
 
@@ -740,41 +958,77 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
     const safeActorId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
 
-    // Remove comments, deals/chats, and posts owned by the profile
-    await supabase.from('comments').delete().eq('owner_id', userId);
-    await supabase.from('deals').delete().or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
-    await supabase.from('posts').delete().eq('owner_id', userId);
+    // Remove comments, deals/chats, and posts owned by the profile (checking real affected rows)
+    await supabase.from('comments').delete().eq('owner_id', userId).select('id');
+    await supabase.from('deals').delete().or(`buyer_id.eq.${userId},seller_id.eq.${userId}`).select('id');
+    await supabase.from('posts').delete().eq('owner_id', userId).select('id');
 
-    // Attempt profile row deletion; if RLS keeps row, neutralize & suspend so user must recreate
-    const { error: delErr } = await supabase.from('profiles').delete().eq('id', userId);
-    if (delErr) {
-      await supabase
-        .from('profiles')
-        .update({
-          display_name: '[Cuenta eliminada]',
-          phone: null,
-          cedula: null,
-          address: null,
-          avatar_url: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', userId);
+    // Attempt profile row deletion and VERIFY affected rows (.select('id') catches silent RLS 0-row blocks!)
+    const { data: delRows, error: delErr } = await supabase
+      .from('profiles')
+      .delete()
+      .eq('id', userId)
+      .select('id');
 
-      await supabase.from('user_suspensions').upsert({
+    const physicallyDeleted = !delErr && Array.isArray(delRows) && delRows.length > 0;
+
+    if (physicallyDeleted) {
+      await supabase.from('user_suspensions').delete().eq('user_id', userId);
+      setProfiles((prev) => prev.filter((item) => item.id !== userId));
+      setAllPosts((prev) => prev.filter((item) => item.owner_id !== userId));
+      setDeleteUserConfirmId(null);
+      notify('Cuenta, perfil, publicaciones y chats del usuario eliminados definitivamente de Supabase.');
+      emitGlobalDataSync('all', 'admin:removeUserProfile');
+      await loadAdminData(true);
+      onRefreshPublicPosts();
+      return;
+    }
+
+    // Fallback: neutralize profile data and suspend account so the user can no longer enter
+    const { data: neutRows } = await supabase
+      .from('profiles')
+      .update({
+        display_name: '[Cuenta eliminada]',
+        phone: null,
+        cedula: null,
+        address: null,
+        avatar_url: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', userId)
+      .select('id');
+
+    const { data: suspRows, error: suspErr } = await supabase
+      .from('user_suspensions')
+      .upsert({
         user_id: userId,
         suspended: true,
         reason: 'Perfil eliminado por Gestor Total (debe volver a registrarse)',
         suspended_by: safeActorId,
         suspended_at: new Date().toISOString(),
         expires_at: null,
-      });
-    } else {
-      await supabase.from('user_suspensions').delete().eq('user_id', userId);
-      setProfiles((prev) => prev.filter((item) => item.id !== userId));
-    }
+      })
+      .select('user_id');
+
+    const neutralizedOk = Array.isArray(neutRows) && neutRows.length > 0;
+    const suspendedOk = !suspErr && Array.isArray(suspRows) && suspRows.length > 0;
 
     setDeleteUserConfirmId(null);
-    notify('Cuenta, perfil, publicaciones y chats del usuario eliminados.');
+
+    if (!neutralizedOk && !suspendedOk) {
+      notify(
+        'NO se eliminó el usuario porque Supabase bloqueó el permiso (RLS devolvió 0 filas afectadas). Copia y ejecuta el SQL de permisos de Gestor Total en Supabase → SQL Editor y vuelve a intentar.',
+        true
+      );
+      return;
+    }
+
+    notify(
+      suspendedOk && !neutralizedOk
+        ? 'Usuario suspendido y bloqueado para no volver a entrar (RLS impidió borrar la fila de perfil; ejecuta el SQL de permisos para borrado físico).'
+        : 'Perfil neutralizado y cuenta suspendida (RLS impidió borrado físico).'
+    );
+    emitGlobalDataSync('all', 'admin:removeUserProfile');
     await loadAdminData(true);
     onRefreshPublicPosts();
   };
@@ -795,20 +1049,29 @@ export const AdminView: React.FC<AdminViewProps> = ({
       expires_at: null,
     });
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .update({
         display_name: cleanName,
         zone: u.zone || 'La Cruz',
         updated_at: new Date().toISOString(),
       })
-      .eq('id', u.id);
+      .eq('id', u.id)
+      .select('id');
 
     if (error) {
       notify(`No se pudo reparar el perfil: ${error.message}`, true);
       return;
     }
+    if (!data || data.length === 0) {
+      notify(
+        'Supabase bloqueó la restauración del perfil (0 filas afectadas). Verifica tus permisos RLS con el SQL de Gestor Total.',
+        true
+      );
+      return;
+    }
     notify(`Cuenta y perfil de "${cleanName}" reparados y restaurados.`);
+    emitGlobalDataSync('profiles', 'admin:repairOrRestoreUser');
     await loadAdminData(true);
   };
 
@@ -1118,6 +1381,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
       adminNoticeBanner: adminNoticeBanner.trim() || undefined,
       disabledModules,
       moduleOrder,
+      locationSelectorEnabled,
+      storeLivesEnabled,
       radioStations: radioStations.map((st) => ({
         ...st,
         streamUrl: st.streamUrl?.trim() || undefined,
@@ -1152,6 +1417,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
 
     notify('Configuración total guardada en Supabase y aplicada en toda la plataforma.');
+    emitGlobalDataSync('settings', 'admin:saveGlobalSettings');
   };
 
   const handleRotateAccessKey = async () => {
@@ -1664,7 +1930,64 @@ export const AdminView: React.FC<AdminViewProps> = ({
       {!hasDbAdminRole && (() => {
         const isFallback = currentUserId === GESTOR_FALLBACK_UID;
         const targetEmail = userEmail || GESTOR_TOTAL_EMAIL;
-        const syncSql = `UPDATE auth.users\nSET email_confirmed_at = COALESCE(email_confirmed_at, now())\nWHERE email = '${targetEmail}';\n\nINSERT INTO public.admin_users (user_id)\nSELECT id FROM auth.users\nWHERE email = '${targetEmail}'\nON CONFLICT (user_id) DO NOTHING;`;
+        const syncSql = `-- 1) Confirmar correo y asignar rol de Gestor Total
+UPDATE auth.users
+SET email_confirmed_at = COALESCE(email_confirmed_at, now())
+WHERE email = '${targetEmail}';
+
+INSERT INTO public.admin_users (user_id)
+SELECT id FROM auth.users
+WHERE email = '${targetEmail}'
+ON CONFLICT (user_id) DO NOTHING;
+
+-- 2) Políticas RLS de control total (ver, editar y ELIMINAR) para Gestor Total
+DROP POLICY IF EXISTS "admin_full_posts" ON public.posts;
+CREATE POLICY "admin_full_posts" ON public.posts FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "admin_full_profiles" ON public.profiles;
+CREATE POLICY "admin_full_profiles" ON public.profiles FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "admin_full_comments" ON public.comments;
+CREATE POLICY "admin_full_comments" ON public.comments FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "admin_full_deals" ON public.deals;
+CREATE POLICY "admin_full_deals" ON public.deals FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "admin_full_suspensions" ON public.user_suspensions;
+CREATE POLICY "admin_full_suspensions" ON public.user_suspensions FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "admin_full_settings" ON public.app_settings;
+CREATE POLICY "admin_full_settings" ON public.app_settings FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()));
+
+-- 3) Activar actualización en tiempo real (Supabase Realtime)
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.posts;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.comments;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.profiles;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.app_settings;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
 
         return (
           <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 space-y-2.5 text-xs text-amber-950 dark:text-amber-100">
@@ -2997,6 +3320,73 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </button>
               </form>
 
+              {pinRequests.length > 0 && (
+                <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border-2 border-[#ffd62e] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display font-extrabold text-sm text-amber-950 dark:text-amber-200 flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-[#16b84e]" />
+                      <span>Solicitudes de PIN de activación ({pinRequests.length})</span>
+                    </h3>
+                    <span className="text-[11px] text-amber-800 dark:text-amber-300 font-semibold">
+                      Comparte el PIN o activa la cuenta aquí mismo
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {pinRequests.map((req) => (
+                      <div
+                        key={req.userId}
+                        className="rounded-xl bg-white dark:bg-[#161f27] border border-amber-200 dark:border-amber-800 p-3 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                            {req.displayName} {req.email ? `· ${req.email}` : ''}
+                          </p>
+                          <p className="text-[10px] text-slate-500">
+                            Solicitado: {new Date(req.requestedAt).toLocaleString('es-CO')}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-3 py-1 rounded-lg bg-slate-900 text-[#ffd62e] font-mono text-sm font-black tracking-widest tabular-nums">
+                            {req.pin}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(req.pin);
+                                setCopiedPinUserId(req.userId);
+                                setTimeout(() => setCopiedPinUserId(null), 1800);
+                              } catch {
+                                // ignore clipboard errors
+                              }
+                            }}
+                            className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-bold cursor-pointer"
+                          >
+                            {copiedPinUserId === req.userId ? 'Copiado ✓' : 'Copiar PIN'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const safeActor = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+                              const res = await approvePinRequestByAdmin(req.userId, safeActor);
+                              if (res.ok) {
+                                notify(`Cuenta de ${req.displayName} activada correctamente.`);
+                              } else {
+                                notify(`Error activando cuenta: ${res.error}`, true);
+                              }
+                              await loadAdminData(true);
+                            }}
+                            className="min-h-[34px] px-3 rounded-lg bg-[#16b84e] hover:bg-[#13a043] text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Activar cuenta ahora
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {visibleUsers.length === 0 ? (
                 <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
                   No se encontraron usuarios registrados.
@@ -3251,99 +3641,194 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
           {/* 4. MODULES ORDER, VISIBILITY & BUTTONS ("MOVER TODO") */}
           {tab === 'modules' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Reorder & Show/Hide Modules */}
-              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-display font-bold text-base flex items-center gap-2">
-                      <LayoutGrid className="w-4 h-4 text-[#16b84e]" />
-                      <span>Mover y activar módulos del inicio</span>
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Cambia el orden con las flechas o oculta módulos temporalmente.
+            <div className="space-y-5">
+              {/* Expansion & Live Stream Master Switches */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-emerald-200 dark:border-emerald-900/70 p-4 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="font-display font-bold text-sm flex items-center gap-1.5 text-slate-900 dark:text-white">
+                      <MapPin className="w-4 h-4 text-[#16b84e]" />
+                      <span>Botón &quot;Mi ubicación&quot; (Colombia)</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                      Activa el selector de departamentos y municipios con GPS en la barra superior.
+                      <b> Permanece oculto por defecto</b> mientras arrancas solo en La Cruz, Nariño.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setModuleOrder(DEFAULT_MODULE_IDS);
-                      setDisabledModules([]);
-                    }}
-                    className="text-xs font-bold text-[#16b84e] hover:underline cursor-pointer"
+                    onClick={() => setLocationSelectorEnabled((v) => !v)}
+                    className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition-colors ${
+                      locationSelectorEnabled
+                        ? 'bg-[#16b84e] text-white'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                    }`}
                   >
-                    restablecer
+                    {locationSelectorEnabled ? 'Activado' : 'Desactivado'}
                   </button>
                 </div>
 
-                <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
-                  {moduleOrder.map((modId, index) => {
-                    const info = ALL_HOME_MODULES.find((m) => m.id === modId);
-                    if (!info) return null;
-                    const isHidden = disabledModules.includes(modId);
-
-                    return (
-                      <div
-                        key={modId}
-                        className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
-                          isHidden
-                            ? 'bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-65'
-                            : 'bg-white dark:bg-[#111920] border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {info.label}
-                          </p>
-                          <p className="text-[10px] text-slate-500">{info.group}</p>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => moveModule(index, -1)}
-                            disabled={index === 0}
-                            aria-label={`Subir ${info.label}`}
-                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          >
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => moveModule(index, 1)}
-                            disabled={index === moduleOrder.length - 1}
-                            aria-label={`Bajar ${info.label}`}
-                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          >
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleModuleVisibility(modId)}
-                            className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                              isHidden
-                                ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                                : 'bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e]'
-                            }`}
-                          >
-                            {isHidden ? (
-                              <>
-                                <EyeOff className="w-3.5 h-3.5" />
-                                <span>oculto</span>
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>visible</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-rose-200 dark:border-rose-900/70 p-4 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="font-display font-bold text-sm flex items-center gap-1.5 text-slate-900 dark:text-white">
+                      <Radio className="w-4 h-4 text-rose-500" />
+                      <span>Tiendas en Vivo / Podcasts</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                      Permite que las tiendas virtuales publiquen enlaces de TikTok Live o salas
+                      en vivo/podcast con chat y reacciones en el Centro Comercial Virtual.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStoreLivesEnabled((v) => !v)}
+                    className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition-colors ${
+                      storeLivesEnabled
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {storeLivesEnabled ? 'Activado' : 'Desactivado'}
+                  </button>
                 </div>
               </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* Reorder & Show/Hide Modules organized by sector */}
+                <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display font-bold text-base flex items-center gap-2">
+                        <LayoutGrid className="w-4 h-4 text-[#16b84e]" />
+                        <span>Botones y módulos organizados por sector</span>
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Identifica en qué ventana aparece cada botón, cambia su orden o actívalo/ocúltalo.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModuleOrder(DEFAULT_MODULE_IDS);
+                        setDisabledModules([]);
+                      }}
+                      className="text-xs font-bold text-[#16b84e] hover:underline cursor-pointer shrink-0"
+                    >
+                      restablecer
+                    </button>
+                  </div>
+
+                  <div className="space-y-4 max-h-[540px] overflow-y-auto pr-1">
+                    {MODULE_SECTORS.map((sectorName) => {
+                      const sectorItems = moduleOrder
+                        .map((id, idx) => ({
+                          id,
+                          idx,
+                          info: ALL_HOME_MODULES.find((m) => m.id === id),
+                        }))
+                        .filter(
+                          (entry): entry is { id: string; idx: number; info: (typeof ALL_HOME_MODULES)[number] } =>
+                            Boolean(entry.info && entry.info.sector === sectorName)
+                        );
+                      if (sectorItems.length === 0) return null;
+
+                      return (
+                        <div key={sectorName} className="space-y-2">
+                          <div className="flex items-center justify-between px-1 border-b border-slate-200/80 dark:border-slate-800 pb-1">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#16b84e]">
+                              {sectorName}
+                            </p>
+                            <span className="text-[10px] font-bold text-slate-400 tabular-nums">
+                              {sectorItems.length} botones
+                            </span>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            {sectorItems.map(({ id: modId, idx: index, info }) => {
+                              const isSpecialLocation = modId === 'mi_ubicacion';
+                              const isSpecialLive = modId === 'tiendas_en_vivo';
+                              const isHidden = isSpecialLocation
+                                ? !locationSelectorEnabled
+                                : isSpecialLive
+                                ? !storeLivesEnabled
+                                : disabledModules.includes(modId);
+
+                              return (
+                                <div
+                                  key={modId}
+                                  className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                                    isHidden
+                                      ? 'bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-70'
+                                      : 'bg-white dark:bg-[#111920] border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                      {info.label}
+                                    </p>
+                                    <p className="text-[10px] text-slate-500 leading-snug">
+                                      {info.where}
+                                    </p>
+                                  </div>
+
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {!isSpecialLocation && !isSpecialLive && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => moveModule(index, -1)}
+                                          disabled={index === 0}
+                                          aria-label={`Subir ${info.label}`}
+                                          className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                                        >
+                                          <ArrowUp className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => moveModule(index, 1)}
+                                          disabled={index === moduleOrder.length - 1}
+                                          aria-label={`Bajar ${info.label}`}
+                                          className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                                        >
+                                          <ArrowDown className="w-3.5 h-3.5" />
+                                        </button>
+                                      </>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (isSpecialLocation) setLocationSelectorEnabled((v) => !v);
+                                        else if (isSpecialLive) setStoreLivesEnabled((v) => !v);
+                                        else toggleModuleVisibility(modId);
+                                      }}
+                                      className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                                        isHidden
+                                          ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                          : 'bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e]'
+                                      }`}
+                                    >
+                                      {isHidden ? (
+                                        <>
+                                          <EyeOff className="w-3.5 h-3.5" />
+                                          <span>oculto</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Eye className="w-3.5 h-3.5" />
+                                          <span>visible</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
               {/* Buttons, Labels & Notice Banner */}
               <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
@@ -3436,6 +3921,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   {savingSettings ? 'guardando cambios...' : 'guardar módulos y botones'}
                 </button>
               </div>
+            </div>
             </div>
           )}
 

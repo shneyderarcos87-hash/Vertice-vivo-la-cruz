@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
-import { Briefcase, CheckCircle2, ImagePlus, Landmark, LocateFixed, MapPin, Smartphone, Sparkles, Trash2, User } from 'lucide-react';
+import { Briefcase, CheckCircle2, ImagePlus, Landmark, LocateFixed, Lock, MapPin, Smartphone, Sparkles, Trash2, User } from 'lucide-react';
 import { LA_CRUZ_ZONES } from '../constants/assets';
+import {
+  DEFAULT_LOCATION,
+  formatLocationLabel,
+  getLocationKey,
+  isSameLocation,
+  LocationScope,
+} from '../lib/locationScope';
 import { uploadMediaFile } from '../lib/media';
 import { encodePostDescription, formatCOP, publishPostDirectly } from '../lib/postMeta';
 import { PaymentMethodsMeta, ProfileRecord } from '../types';
@@ -17,6 +24,9 @@ interface PublishViewProps {
   savedPaymentMethods?: PaymentMethodsMeta;
   initialCategory?: string;
   initialIntent?: 'compra' | 'venta' | 'servicio';
+  activeLocation?: LocationScope;
+  registeredLocation?: LocationScope | null;
+  onReturnHomeLocation?: () => void;
   onPublished: () => void;
   onRequireAuth: () => void;
 }
@@ -41,9 +51,15 @@ export const PublishView: React.FC<PublishViewProps> = ({
   savedPaymentMethods,
   initialCategory = 'compra_venta',
   initialIntent = 'venta',
+  activeLocation = DEFAULT_LOCATION,
+  registeredLocation = null,
+  onReturnHomeLocation,
   onPublished,
   onRequireAuth,
 }) => {
+  const isLockedOutOfLocation = Boolean(
+    registeredLocation && !isSameLocation(registeredLocation, activeLocation)
+  );
   const [category, setCategory] = useState(initialCategory);
   const [intent, setIntent] = useState<'compra' | 'venta' | 'servicio'>(initialIntent);
   const [title, setTitle] = useState('');
@@ -187,6 +203,15 @@ export const PublishView: React.FC<PublishViewProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
 
+    if (isLockedOutOfLocation) {
+      setErrorMsg(
+        `Tu cuenta está registrada en ${formatLocationLabel(
+          registeredLocation
+        )}. Regresa a tu ciudad para publicar.`
+      );
+      return;
+    }
+
     if (!title.trim() || !description.trim()) {
       setErrorMsg('Completa el título y la descripción.');
       return;
@@ -207,7 +232,12 @@ export const PublishView: React.FC<PublishViewProps> = ({
       }
     }
 
-    const specs: Record<string, string> = {};
+    const targetLocation = registeredLocation || activeLocation;
+    const specs: Record<string, string> = {
+      Departamento: targetLocation.department,
+      Municipio: targetLocation.municipality,
+      'Ubicación clave': getLocationKey(targetLocation),
+    };
     let images: string[] = [];
     let imageLabels: string[] = [];
 
@@ -348,9 +378,31 @@ export const PublishView: React.FC<PublishViewProps> = ({
           Publicar anuncio
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Publicando como <b>{profile?.display_name || 'Vecino de La Cruz'}</b> · Tu publicación sale en vivo de inmediato.
+          Publicando como <b>{profile?.display_name || 'Vecino de La Cruz'}</b> en{' '}
+          <b>{formatLocationLabel(registeredLocation || activeLocation)}</b> · Tu publicación sale en vivo de inmediato.
         </p>
       </div>
+
+      {isLockedOutOfLocation && (
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-sm text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <Lock className="w-5 h-5 shrink-0 mt-0.5" />
+            <span>
+              Estás explorando <b>{formatLocationLabel(activeLocation)}</b>, pero tu cuenta está registrada en{' '}
+              <b>{formatLocationLabel(registeredLocation)}</b>. No puedes publicar en otro municipio.
+            </span>
+          </div>
+          {onReturnHomeLocation && (
+            <button
+              type="button"
+              onClick={onReturnHomeLocation}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              Volver a {formatLocationLabel(registeredLocation)}
+            </button>
+          )}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-sm text-amber-800 dark:text-amber-200">

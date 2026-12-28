@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { emitGlobalDataSync } from './realtimeSync';
 import { ParsedPost, PostMeta, PostRecord } from '../types';
 
 const META_OPEN = '[VV_DATA]';
@@ -48,6 +49,13 @@ export function encodePostDescription(cleanText: string, meta?: PostMeta): strin
   if (meta.storeType) compact.storeType = meta.storeType;
   if (meta.storeCategory) compact.storeCategory = meta.storeCategory;
   if (meta.storeHours) compact.storeHours = meta.storeHours;
+  if (typeof meta.storeLat === 'number') compact.storeLat = meta.storeLat;
+  if (typeof meta.storeLng === 'number') compact.storeLng = meta.storeLng;
+  if (meta.storeAddress) compact.storeAddress = meta.storeAddress;
+  if (meta.propertyMode) compact.propertyMode = meta.propertyMode;
+  if (meta.petInfo) compact.petInfo = meta.petInfo;
+  if (meta.lostItemInfo) compact.lostItemInfo = meta.lostItemInfo;
+  if (meta.pharmacyInfo) compact.pharmacyInfo = meta.pharmacyInfo;
   if (meta.paymentMethods) {
     const pm = meta.paymentMethods;
     const cleanPm: NonNullable<PostMeta['paymentMethods']> = {};
@@ -153,6 +161,7 @@ export async function publishPostDirectly(payload: {
     .single();
 
   if (!direct.error && direct.data?.id) {
+    emitGlobalDataSync('posts', 'publishPostDirectly');
     return { id: direct.data.id, error: null };
   }
 
@@ -175,6 +184,7 @@ export async function publishPostDirectly(payload: {
       .from('posts')
       .update({ status: 'published' })
       .eq('id', pendingRes.data.id);
+    emitGlobalDataSync('posts', 'publishPostDirectly');
     return { id: pendingRes.data.id, error: null };
   }
 
@@ -196,6 +206,7 @@ export async function publishCommentDirectly(payload: {
     .single();
 
   if (!direct.error && direct.data) {
+    emitGlobalDataSync('posts', 'publishCommentDirectly');
     return { data: direct.data, error: null };
   }
 
@@ -219,6 +230,7 @@ export async function publishCommentDirectly(payload: {
       .eq('id', pendingRes.data.id)
       .select()
       .single();
+    emitGlobalDataSync('posts', 'publishCommentDirectly');
     return { data: upd.data || pendingRes.data, error: null };
   }
 
