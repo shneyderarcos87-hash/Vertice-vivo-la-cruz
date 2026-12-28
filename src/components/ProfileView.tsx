@@ -265,16 +265,38 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleTogglePostPause = async (post: ParsedPost) => {
     const nextStatus = post.status === 'paused' ? 'pending' : 'paused';
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('posts')
       .update({ status: nextStatus })
-      .eq('id', post.id);
-    if (!error) onRefreshPosts();
+      .eq('id', post.id)
+      .select('id');
+    if (error) {
+      setFeedback(`No se pudo actualizar la publicación: ${error.message}`);
+      return;
+    }
+    if (!data || data.length === 0) {
+      setFeedback('Supabase no permitió modificar esta publicación (sesión o permisos RLS).');
+      return;
+    }
+    onRefreshPosts();
   };
 
   const handleDeletePost = async (postId: string) => {
-    const { error } = await supabase.from('posts').delete().eq('id', postId);
-    if (!error) onRefreshPosts();
+    const { data, error } = await supabase
+      .from('posts')
+      .delete()
+      .eq('id', postId)
+      .select('id');
+    if (error) {
+      setFeedback(`No se pudo eliminar la publicación: ${error.message}`);
+      return;
+    }
+    if (!data || data.length === 0) {
+      setFeedback('Supabase bloqueó la eliminación (verifica que iniciaste sesión con tu cuenta real).');
+      return;
+    }
+    setFeedback('Publicación eliminada.');
+    onRefreshPosts();
   };
 
   const handleSavePayments = async (e: React.FormEvent) => {

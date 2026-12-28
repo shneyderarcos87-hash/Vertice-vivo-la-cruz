@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import {
   ArrowLeft,
+  BarChart3,
   Car,
   Check,
   Cpu,
@@ -10,6 +11,7 @@ import {
   Flame,
   Gamepad2,
   Grid3X3,
+  Info,
   LogIn,
   LogOut,
   Maximize2,
@@ -212,7 +214,9 @@ export const GamesView: React.FC<GamesViewProps> = ({
   onConsumePendingAutoRoom,
 }) => {
   const [selectedGame, setSelectedGame] = useState<GameKind>('pong');
-  const [playMode, setPlayMode] = useState<'online' | 'cpu'>('online');
+  const [playMode, setPlayMode] = useState<'online' | 'cpu'>('cpu');
+  const [openPanel, setOpenPanel] = useState<'none' | 'multiplayer' | 'ranking' | 'stats' | 'reviews' | 'info'>('none');
+  const [showCatalog, setShowCatalog] = useState<boolean>(true);
   const [muted, setMuted] = useState(false);
   const effectiveMuted = Boolean(globalMuted || muted);
 
@@ -1012,38 +1016,41 @@ export const GamesView: React.FC<GamesViewProps> = ({
     </div>
   );
 
+  const selectedGameMeta = GAME_CATALOG.find((g) => g.id === selectedGame) || GAME_CATALOG[0];
+
+  const toggleInfoPanel = (panel: 'multiplayer' | 'ranking' | 'stats' | 'reviews' | 'info') => {
+    setOpenPanel((prev) => (prev === panel ? 'none' : panel));
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Gamepad2 className="w-7 h-7 text-[#16b84e]" />
-            <span>Sala de Juegos Online</span>
+    <div className="space-y-3 sm:space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Gamepad2 className="w-6 h-6 text-[#16b84e] shrink-0" />
+          <h1 className="font-display text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white truncate">
+            {showCatalog ? 'Juegos' : selectedGameMeta.title}
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Ping Pong SNES, Ajedrez y Triqui Online 1v1 desde tu celular o PC + Ranking comunitario.
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowPlayersModal(true)}
-            className="min-h-[46px] px-4 py-2 rounded-2xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 shadow-sm cursor-pointer"
+            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-xs inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
-            <Radio className={`w-4 h-4 ${lobbyConnected || platformUsers.length > 0 ? 'animate-pulse' : ''}`} />
+            <Radio className={`w-3.5 h-3.5 ${lobbyConnected || platformUsers.length > 0 ? 'animate-pulse' : ''}`} />
             <span className="tabular-nums">{totalConnectedCount}</span>
-            <span>activos · retar 1v1</span>
+            <span className="hidden sm:inline">activos</span>
           </button>
 
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="min-h-[46px] px-3.5 py-2 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            aria-label={muted ? 'Activar sonido' : 'Silenciar juegos'}
+            className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
           >
             {muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-[#16b84e]" />}
-            <span>{muted ? 'sin sonido' : 'sonido activo'}</span>
           </button>
         </div>
       </div>
@@ -1213,83 +1220,218 @@ export const GamesView: React.FC<GamesViewProps> = ({
           )}
         </div>
       ) : (
-        /* Lobby + Game Selector */
-        <div className="space-y-6">
-          {/* Games Catalog Grid (9 Playable Games) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {GAME_CATALOG.map((g) => {
-              const active = selectedGame === g.id;
-              const rating = gameRatingsSummary[g.id];
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedGame(g.id);
-                    if (g.id === 'bingo') setPlayMode('cpu');
-                  }}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
-                    active
-                      ? 'bg-[#0d3b20] border-[#16b84e] text-white shadow-md'
-                      : 'bg-white dark:bg-[#161f27] border-slate-200 dark:border-slate-800 hover:border-[#16b84e]/60'
-                  }`}
-                >
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      active ? 'bg-[#16b84e] text-white' : 'bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e]'
+        /* Compact Lobby + Active VS CPU Stage + Collapsible Info Buttons */
+        <div className="space-y-3">
+          {/* Compact 9-Game Selector (always opens selected game directly in VS CPU mode) */}
+          {showCatalog && (
+            <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              {GAME_CATALOG.map((g) => {
+                const active = selectedGame === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGame(g.id);
+                      setPlayMode('cpu');
+                      setOpenPanel('none');
+                      setShowCatalog(false);
+                    }}
+                    className={`p-2.5 sm:p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 ${
+                      active
+                        ? 'bg-[#0d3b20] border-[#16b84e] text-white shadow-sm'
+                        : 'bg-white dark:bg-[#161f27] border-slate-200 dark:border-slate-800 hover:border-[#16b84e]/60'
                     }`}
                   >
-                    {g.icon}
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <h2 className="font-display font-bold text-sm sm:text-base">{g.title}</h2>
-                    <p className={`text-xs ${active ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                      {g.subtitle}
-                    </p>
-                    {rating.count > 0 && (
-                      <StarRatingDisplay average={rating.avg} count={rating.count} size="sm" />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        active ? 'bg-[#16b84e] text-white' : 'bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e]'
+                      }`}
+                    >
+                      {g.icon}
+                    </div>
+                    <span className="font-bold text-[11px] sm:text-xs leading-tight line-clamp-2">
+                      {g.title}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Compact Action Bar: Play vs CPU (default), Switch Game, Fullscreen, Multiplayer, & Collapsible Info Buttons */}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-2">
+            {!showCatalog && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCatalog(true);
+                  setOpenPanel('none');
+                }}
+                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>juegos</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setPlayMode('cpu');
+                setOpenPanel('none');
+              }}
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                playMode === 'cpu'
+                  ? 'bg-[#16b84e] text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Cpu className="w-3.5 h-3.5" />
+              <span>vs cpu</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedGame === 'bingo') {
+                  setNotice('Bingo La Cruz se juega en modo local vs CPU.');
+                  return;
+                }
+                setPlayMode('online');
+                toggleInfoPanel('multiplayer');
+              }}
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                openPanel === 'multiplayer' || playMode === 'online'
+                  ? 'bg-sky-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>multijugador</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleInfoPanel('ranking')}
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                openPanel === 'ranking'
+                  ? 'bg-[#ffd62e] text-slate-950'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5" />
+              <span>ranking</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleInfoPanel('stats')}
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                openPanel === 'stats'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>estadísticas</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleInfoPanel('reviews')}
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                openPanel === 'reviews'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Star className="w-3.5 h-3.5" />
+              <span>valorar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleInfoPanel('info')}
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                openPanel === 'info'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Info className="w-3.5 h-3.5" />
+              <span>info</span>
+            </button>
+
+            {playMode === 'cpu' && !showCatalog && (
+              <button
+                type="button"
+                onClick={() => toggleGameFullscreen(true)}
+                className="ml-auto min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">pantalla completa</span>
+              </button>
+            )}
           </div>
 
-          {/* Mode Toggle: Online Multiplayer vs Practice CPU */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3">
-            <div className="flex items-center gap-1.5">
+          {/* Collapsible Panel: Info / Description */}
+          {openPanel === 'info' && (
+            <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 p-3.5 flex items-start justify-between gap-3 vv-pop-in">
+              <div className="space-y-1 text-xs">
+                <p className="font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>{selectedGameMeta.title}</span>
+                  {gameRatingsSummary[selectedGame].count > 0 && (
+                    <StarRatingDisplay
+                      average={gameRatingsSummary[selectedGame].avg}
+                      count={gameRatingsSummary[selectedGame].count}
+                      size="sm"
+                    />
+                  )}
+                </p>
+                <p className="text-slate-700 dark:text-slate-300">{selectedGameMeta.subtitle}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Todos los juegos arrancan en modo <b>vs CPU</b>. Cuando quieras jugar contra un vecino, pulsa <b>multijugador</b>.
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setPlayMode('online')}
-                className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  playMode === 'online'
-                    ? 'bg-[#16b84e] text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
+                onClick={() => setOpenPanel('none')}
+                className="p-1 rounded-lg text-slate-500 hover:bg-white/60 cursor-pointer shrink-0"
               >
-                multijugador en línea
-              </button>
-              <button
-                type="button"
-                onClick={() => setPlayMode('cpu')}
-                className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  playMode === 'cpu'
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                práctica vs cpu
+                <X className="w-4 h-4" />
               </button>
             </div>
+          )}
 
-            {playMode === 'online' && (
+          {/* Collapsible Panel: Multiplayer Lobby */}
+          {(openPanel === 'multiplayer' || playMode === 'online') && (
+            <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-sky-300/70 dark:border-sky-800 p-4 space-y-3 vv-pop-in">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display font-bold text-sm flex items-center gap-2">
+                  <Users className="w-4 h-4 text-sky-600" />
+                  <span>Multijugador 1v1 ({otherPlayers.length} en sala)</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlayMode('cpu');
+                    setOpenPanel('none');
+                  }}
+                  className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                  <span>volver vs cpu</span>
+                </button>
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleCreateOpenTable}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5" />
                   <span>abrir mesa pública</span>
                 </button>
 
@@ -1306,56 +1448,297 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     value={joinCodeInput}
                     onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                     placeholder="Código..."
-                    className="w-24 min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono uppercase"
+                    className="w-24 min-h-[38px] px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono uppercase"
                   />
                   <button
                     type="submit"
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
+                    className="min-h-[38px] px-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
                   >
                     entrar
                   </button>
                 </form>
               </div>
-            )}
-          </div>
 
-          {playMode === 'cpu' ? (
-            <div
-              className={
-                gameFullscreen
-                  ? 'vv-game-fullscreen'
-                  : 'relative space-y-3'
-              }
-            >
-              {/* In fullscreen: ONLY ONE close button floating over the top-right corner */}
-              {gameFullscreen ? (
+              {outgoingInviteTo && (
+                <p className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                  Esperando respuesta de {outgoingInviteTo}...
+                </p>
+              )}
+
+              {otherPlayers.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No hay otro jugador en sala en este instante. Abre una mesa pública o sigue jugando <b>vs CPU</b>.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {otherPlayers.map((pl) => (
+                    <div
+                      key={pl.userId}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-2 h-2 rounded-full bg-[#16b84e] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-bold text-xs truncate">{pl.displayName}</p>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {pl.openRoomCode ? `Mesa ${pl.openRoomCode}` : pl.zone}
+                          </p>
+                        </div>
+                      </div>
+                      {pl.openRoomCode ? (
+                        <button
+                          type="button"
+                          onClick={() => handleJoinRoomByCode(pl.openRoomCode!, pl.selectedGame, pl)}
+                          className="min-h-[34px] px-3 py-1 rounded-lg bg-[#16b84e] text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          unirse
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={pl.status === 'en_partida'}
+                          onClick={() => handleChallengePlayer(pl)}
+                          className="min-h-[34px] px-3 py-1 rounded-lg bg-[#16b84e] disabled:opacity-45 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Swords className="w-3 h-3" />
+                          <span>retar</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Collapsible Panel: Ranking */}
+          {openPanel === 'ranking' && (
+            <section className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm vv-pop-in">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-[#ffd62e]" />
+                  <span>Ranking global</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setOpenPanel('none')}
+                  className="p-1 rounded-lg text-slate-500 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { id: 'all' as const, label: 'todos' },
+                  { id: 'pong' as const, label: 'ping pong' },
+                  { id: 'chess' as const, label: 'ajedrez' },
+                  { id: 'triqui' as const, label: 'triqui' },
+                  { id: 'racing' as const, label: 'carreras' },
+                  { id: 'blackjack' as const, label: 'blackjack' },
+                  { id: 'mk3' as const, label: 'mk3' },
+                  { id: 'worms' as const, label: 'worms' },
+                  { id: 'poker' as const, label: 'póker' },
+                  { id: 'bingo' as const, label: 'bingo' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setRankingFilter(f.id)}
+                    className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                      rankingFilter === f.id
+                        ? 'bg-[#16b84e] text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              {visibleRankings.length === 0 ? (
+                <p className="text-xs text-slate-500 py-3">
+                  Juega una partida para registrar tu primera puntuación en el ranking.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                  {visibleRankings.map((entry, idx) => {
+                    const gameTitle = GAME_CATALOG.find((g) => g.id === entry.game)?.title || entry.game;
+                    return (
+                      <div
+                        key={`${entry.userId}-${entry.game}`}
+                        className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-2.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-6 h-6 rounded-lg font-mono text-[11px] font-extrabold flex items-center justify-center shrink-0 ${
+                              idx === 0
+                                ? 'bg-[#ffd62e] text-slate-950'
+                                : idx === 1
+                                  ? 'bg-slate-300 text-slate-950'
+                                  : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            #{idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold truncate">{entry.playerName}</p>
+                            <p className="text-[10px] text-slate-500 truncate">{gameTitle}</p>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-xs font-extrabold text-[#16b84e] tabular-nums">
+                            {entry.wins} vict.
+                          </p>
+                          <p className="text-[10px] text-slate-400 tabular-nums">
+                            Máx {entry.bestScore}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Collapsible Panel: Personal Stats & Match History */}
+          {openPanel === 'stats' && (
+            <section className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm vv-pop-in">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-sm sm:text-base font-extrabold flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[#16b84e]" />
+                  <span>Mis estadísticas y partidas</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setOpenPanel('none')}
+                  className="p-1 rounded-lg text-slate-500 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 p-2.5">
+                  <p className="text-base font-black text-[#16b84e] tabular-nums">
+                    {rankings.filter((r) => r.userId === currentUserId).reduce((a, b) => a + b.matches, 0)}
+                  </p>
+                  <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300">Partidas</p>
+                </div>
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 p-2.5">
+                  <p className="text-base font-black text-amber-600 dark:text-[#ffd62e] tabular-nums">
+                    {rankings.filter((r) => r.userId === currentUserId).reduce((a, b) => a + b.wins, 0)}
+                  </p>
+                  <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300">Victorias</p>
+                </div>
+                <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-2.5">
+                  <p className="text-base font-black text-slate-900 dark:text-white tabular-nums">
+                    {rankings.filter((r) => r.userId === currentUserId).reduce((a, b) => Math.max(a, b.bestScore), 0)}
+                  </p>
+                  <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300">Récord</p>
+                </div>
+              </div>
+              {matchHistory.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Aún no hay partidas en línea guardadas en tu historial.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                  {matchHistory.map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-2.5 text-xs"
+                    >
+                      <p className="font-semibold">{m.notes || 'Partida completada'}</p>
+                      <p className="text-[10px] text-slate-400 tabular-nums">
+                        {new Date(m.created_at).toLocaleString('es-CO')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Collapsible Panel: Reviews */}
+          {openPanel === 'reviews' && (
+            <section className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm vv-pop-in">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-sm sm:text-base font-extrabold flex items-center gap-2">
+                  <Star className="w-4 h-4 text-[#ffd62e]" />
+                  <span>Valoraciones</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setOpenPanel('none')}
+                  className="p-1 rounded-lg text-slate-500 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleSubmitReview} className="space-y-2 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <select
+                    value={reviewGame}
+                    onChange={(e) => setReviewGame(e.target.value as GameKind)}
+                    className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                  >
+                    {GAME_CATALOG.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.title}
+                      </option>
+                    ))}
+                  </select>
+                  <StarRatingPicker value={reviewStars} onChange={setReviewStars} label="Estrellas:" />
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={220}
+                    value={reviewText}
+                    onChange={(e) => setReviewText(e.target.value)}
+                    placeholder="Escribe un comentario corto..."
+                    className="flex-1 min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!reviewText.trim()}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#16b84e] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>enviar</span>
+                  </button>
+                </div>
+              </form>
+              {visibleReviews.length > 0 && (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {visibleReviews.map((rv) => (
+                    <div
+                      key={rv.id}
+                      className="rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold truncate">{rv.userName}</span>
+                        <span className="text-[11px] text-[#ffd62e] font-bold">{'★'.repeat(rv.stars)}</span>
+                      </div>
+                      <p className="text-slate-600 dark:text-slate-300">{rv.comment}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Active Game Stage — ALWAYS starts in VS CPU mode cleanly */}
+          {playMode === 'cpu' && !showCatalog && (
+            <div className={gameFullscreen ? 'vv-game-fullscreen' : 'relative space-y-2'}>
+              {gameFullscreen && (
                 <button
                   type="button"
                   onClick={() => toggleGameFullscreen(false)}
                   aria-label="Cerrar pantalla completa"
-                  className="fixed top-2.5 right-2.5 z-[100] w-10 h-10 rounded-full bg-black/45 hover:bg-black/75 backdrop-blur-xs border border-white/50 text-white flex items-center justify-center cursor-pointer shadow-lg"
+                  className="vv-keep-size fixed top-2.5 right-2.5 z-[100] w-10 h-10 rounded-full bg-black/50 hover:bg-black/75 border border-white/50 text-white flex items-center justify-center cursor-pointer shadow-lg"
                 >
                   <X className="w-5 h-5" />
                 </button>
-              ) : (
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <button
-                    type="button"
-                    onClick={() => setPlayMode('online')}
-                    aria-label="Volver del juego"
-                    className="w-10 h-10 rounded-full border border-slate-300 dark:border-white/50 bg-slate-900/75 text-white hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-                  >
-                    <ArrowLeft className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleGameFullscreen(true)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/80 border border-white/30 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Maximize2 className="w-4 h-4" />
-                    <span>Pantalla completa</span>
-                  </button>
-                </div>
               )}
 
               {!gameFullscreen && renderMatchupBar(false)}
@@ -1438,316 +1821,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 )}
               </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              {/* Live Connected Players Lobby */}
-              <div className="lg:col-span-2 rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display font-bold text-base flex items-center gap-2">
-                    <Users className="w-4 h-4 text-[#16b84e]" />
-                    <span>Jugadores conectados ahora ({otherPlayers.length})</span>
-                  </h2>
-                  {outgoingInviteTo && (
-                    <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">
-                      Esperando respuesta de {outgoingInviteTo}...
-                    </span>
-                  )}
-                </div>
-
-                {otherPlayers.length === 0 ? (
-                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-6 text-center space-y-3">
-                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                      Aún no hay otro jugador conectado en la sala en este instante.
-                    </p>
-                    <p className="text-xs text-slate-500 max-w-md mx-auto">
-                      Puedes pulsar <b>abrir mesa pública</b> para jugar Ping Pong, Ajedrez o Triqui desde cada cuenta en línea, o usar <b>práctica vs cpu</b>.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {otherPlayers.map((pl) => (
-                      <div
-                        key={pl.userId}
-                        className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {pl.avatarUrl ? (
-                            <img
-                              src={pl.avatarUrl}
-                              alt={pl.displayName}
-                              referrerPolicy="no-referrer"
-                              className="w-10 h-10 rounded-full object-cover ring-2 ring-[#16b84e]/60 shrink-0"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#16b84e] font-bold flex items-center justify-center shrink-0">
-                              {pl.displayName.slice(0, 1).toUpperCase()}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="font-display font-bold text-sm truncate">
-                              {pl.displayName}
-                            </p>
-                            <p className="text-xs text-slate-500 truncate">
-                              {pl.zone} ·{' '}
-                              {pl.openRoomCode
-                                ? `Mesa abierta (${pl.openRoomCode})`
-                                : pl.status === 'en_partida'
-                                  ? 'Jugando una partida'
-                                  : 'Disponible para jugar'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          {pl.openRoomCode ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleJoinRoomByCode(pl.openRoomCode!, pl.selectedGame, pl)
-                              }
-                              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold cursor-pointer"
-                            >
-                              unirse a mesa
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={pl.status === 'en_partida'}
-                              onClick={() => handleChallengePlayer(pl)}
-                              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#16b84e] hover:bg-[#13a043] disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Swords className="w-3.5 h-3.5" />
-                              <span>retar</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Match History Card */}
-              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-                <h2 className="font-display font-bold text-base flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-[#ffd62e]" />
-                  <span>Mis partidas recientes</span>
-                </h2>
-                {matchHistory.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    Aquí aparecerá tu historial de partidas en línea jugadas con tu perfil.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5 max-h-80 overflow-y-auto">
-                    {matchHistory.map((m) => (
-                      <div
-                        key={m.id}
-                        className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1"
-                      >
-                        <p className="font-semibold text-slate-800 dark:text-slate-200">
-                          {m.notes || 'Partida completada'}
-                        </p>
-                        <p className="text-[11px] text-slate-400 tabular-nums">
-                          {new Date(m.created_at).toLocaleString('es-CO')}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
           )}
-
-          {/* RANKING DE LOS 3 JUEGOS + VALORACIÓN 5 ESTRELLAS Y COMENTARIOS */}
-          <section className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Trophy className="w-5 h-5 text-[#ffd62e]" />
-                  <span>Ranking y valoraciones de los 9 juegos</span>
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Mejores puntuaciones globales de perfiles registrados en Ping Pong, Ajedrez, Triqui, Carreras, Blackjack, MK3, Worms, Póker y Bingo.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { id: 'all' as const, label: 'todos' },
-                  { id: 'pong' as const, label: 'ping pong' },
-                  { id: 'chess' as const, label: 'ajedrez' },
-                  { id: 'triqui' as const, label: 'triqui' },
-                  { id: 'racing' as const, label: 'carreras' },
-                  { id: 'blackjack' as const, label: 'blackjack' },
-                  { id: 'mk3' as const, label: 'mk3' },
-                  { id: 'worms' as const, label: 'worms' },
-                  { id: 'poker' as const, label: 'póker' },
-                  { id: 'bingo' as const, label: 'bingo' },
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setRankingFilter(f.id)}
-                    className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-bold cursor-pointer ${
-                      rankingFilter === f.id
-                        ? 'bg-[#16b84e] text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Top Registered Players Ranking */}
-              <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-                <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
-                  Mejores puntuaciones por perfil
-                </h3>
-                {visibleRankings.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4">
-                    Juega una partida en Ping Pong, Ajedrez o Triqui para registrar tu puntuación en el ranking de Vértice Vivo.
-                  </p>
-                ) : (
-                  <div className="space-y-2 max-h-80 overflow-y-auto">
-                    {visibleRankings.map((entry, idx) => {
-                      const gameTitle = GAME_CATALOG.find((g) => g.id === entry.game)?.title || entry.game;
-                      return (
-                        <div
-                          key={`${entry.userId}-${entry.game}`}
-                          className="rounded-xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className={`w-7 h-7 rounded-lg font-mono text-xs font-extrabold flex items-center justify-center shrink-0 ${
-                                idx === 0
-                                  ? 'bg-[#ffd62e] text-slate-950'
-                                  : idx === 1
-                                    ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
-                                    : idx === 2
-                                      ? 'bg-amber-700 text-white'
-                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                              }`}
-                            >
-                              #{idx + 1}
-                            </span>
-                            <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#16b84e] font-bold text-xs flex items-center justify-center shrink-0">
-                              {entry.playerName.slice(0, 1).toUpperCase()}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                {entry.playerName}
-                              </p>
-                              <p className="text-[11px] text-slate-500 truncate">
-                                {gameTitle} · {entry.zone}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <p className="text-xs font-extrabold text-[#16b84e] tabular-nums">
-                              {entry.wins} victoria{entry.wins === 1 ? '' : 's'}
-                            </p>
-                            <p className="text-[10px] text-slate-400 tabular-nums">
-                              Mejor marca: {entry.bestScore} · {entry.matches} part.
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* 5-Star Ratings & Comments */}
-              <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-                <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
-                  Calificaciones de 5 estrellas y comentarios
-                </h3>
-
-                <form onSubmit={handleSubmitReview} className="space-y-2.5 rounded-xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <select
-                      value={reviewGame}
-                      onChange={(e) => setReviewGame(e.target.value as GameKind)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
-                    >
-                      <option value="pong">Ping Pong SNES</option>
-                      <option value="chess">Ajedrez</option>
-                      <option value="triqui">Triqui Online</option>
-                      <option value="racing">Carreras Vértice</option>
-                      <option value="blackjack">Blackjack 21</option>
-                      <option value="mk3">Mortal Kombat 3 Online</option>
-                      <option value="worms">Worms Online</option>
-                      <option value="poker">Póker Texas Hold&apos;em</option>
-                      <option value="bingo">Bingo La Cruz 100</option>
-                    </select>
-                    <StarRatingPicker
-                      value={reviewStars}
-                      onChange={setReviewStars}
-                      label="Estrellas:"
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      maxLength={220}
-                      value={reviewText}
-                      onChange={(e) => setReviewText(e.target.value)}
-                      placeholder="Comenta tu experiencia o reta a otros..."
-                      className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!reviewText.trim()}
-                      className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>publicar</span>
-                    </button>
-                  </div>
-                </form>
-
-                {visibleReviews.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    Sé el primero en dejar una calificación con estrellas y comentario sobre nuestros 3 juegos.
-                  </p>
-                ) : (
-                  <div className="space-y-2 max-h-56 overflow-y-auto">
-                    {visibleReviews.map((rv) => (
-                      <div
-                        key={rv.id}
-                        className="rounded-xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-900 dark:text-white truncate">
-                            {rv.userName} ·{' '}
-                            <span className="text-[#16b84e]">
-                              {GAME_CATALOG.find((g) => g.id === rv.game)?.title}
-                            </span>
-                          </span>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            {[1, 2, 3, 4, 5].map((n) => (
-                              <Star
-                                key={n}
-                                className={`w-3.5 h-3.5 ${
-                                  n <= rv.stars
-                                    ? 'fill-[#ffd62e] text-[#ffd62e]'
-                                    : 'text-slate-300 dark:text-slate-700'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                        <p className="text-slate-700 dark:text-slate-300">{rv.comment}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
         </div>
       )}
       {/* Active Players Quick Challenge Modal */}

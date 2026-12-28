@@ -258,6 +258,35 @@ export interface RadioStationItem {
   logoUrl?: string;
 }
 
+export type FontFamilyKey =
+  | 'colonna'
+  | 'dm_sans'
+  | 'plus_jakarta'
+  | 'cinzel'
+  | 'playfair'
+  | 'montserrat'
+  | 'outfit'
+  | 'syne'
+  | 'bebas'
+  | 'editorial'
+  | 'mono'
+  | 'system';
+
+export type FontSizeKey = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+
+export interface ElementTypography {
+  font?: FontFamilyKey;
+  size?: FontSizeKey;
+}
+
+export interface TypographyConfig {
+  buttons?: ElementTypography;
+  headings?: ElementTypography;
+  body?: ElementTypography;
+  wordmark?: ElementTypography;
+  cards?: ElementTypography;
+}
+
 export interface AppVisualSettings {
   brandTitle?: string;
   homeKicker?: string;
@@ -281,6 +310,8 @@ export interface AppVisualSettings {
   buttonCase?: 'lowercase' | 'normal' | 'uppercase';
   fontStyle?: 'modern' | 'editorial' | 'classic' | 'mono';
   fontScale?: 'small' | 'normal' | 'large';
+  typography?: TypographyConfig;
+  visualConfigUpdatedAt?: string;
   ctaStartLabel?: string;
   ctaBuyLabel?: string;
   ctaSellLabel?: string;

@@ -61,16 +61,26 @@ import { uploadMediaFile } from '../lib/media';
 import { encodePostDescription, formatCOP, parsePostRecord, parseStarComment } from '../lib/postMeta';
 import { supabase } from '../lib/supabase';
 import {
+  DEFAULT_TYPOGRAPHY,
+  FONT_OPTIONS,
+  FONT_SIZE_OPTIONS,
+  getFontCss,
+  resolveTypography,
+} from '../lib/typography';
+import {
   AppEventRecord,
   AppVisualSettings,
   CommentRecord,
   DealRecord,
   DealStatus,
+  FontFamilyKey,
+  FontSizeKey,
   ParsedPost,
   PostRecord,
   PostStatus,
   ProfileRecord,
   RadioStationItem,
+  TypographyConfig,
   UserSuspensionRecord,
 } from '../types';
 
@@ -263,6 +273,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [fontScale, setFontScale] = useState<'small' | 'normal' | 'large'>(
     visualSettings.fontScale || 'normal'
   );
+  const [typography, setTypography] = useState<Required<TypographyConfig>>(() =>
+    resolveTypography(visualSettings)
+  );
   const [ctaStartLabel, setCtaStartLabel] = useState(visualSettings.ctaStartLabel || 'comenzar');
   const [ctaBuyLabel, setCtaBuyLabel] = useState(visualSettings.ctaBuyLabel || 'compro');
   const [ctaSellLabel, setCtaSellLabel] = useState(visualSettings.ctaSellLabel || 'vendo');
@@ -376,9 +389,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   // Posts actions
   const updatePostStatus = async (postId: string, status: PostStatus) => {
-    const { error } = await supabase.from('posts').update({ status }).eq('id', postId);
+    const { data, error } = await supabase
+      .from('posts')
+      .update({ status })
+      .eq('id', postId)
+      .select('id');
     if (error) {
       notify(`Error actualizando publicación: ${error.message}`, true);
+      return;
+    }
+    if (!data || data.length === 0) {
+      notify(
+        'Supabase bloqueó el cambio de estado (0 filas afectadas). Inicia sesión con tu cuenta real de Supabase con rol admin en lugar del acceso offline.',
+        true
+      );
       return;
     }
     notify(`Publicación actualizada a "${STATUS_LABELS[status] || status}".`);
@@ -547,9 +571,33 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const deletePost = async (postId: string) => {
     await supabase.from('comments').delete().eq('post_id', postId);
     await supabase.from('deals').delete().eq('post_id', postId);
-    const { error } = await supabase.from('posts').delete().eq('id', postId);
+    const { data, error } = await supabase
+      .from('posts')
+      .delete()
+      .eq('id', postId)
+      .select('id');
     if (error) {
       notify(`Error eliminando publicación: ${error.message}`, true);
+      return;
+    }
+    if (!data || data.length === 0) {
+      // Fallback: try soft-removing status='removed' if hard delete is restricted by RLS
+      const { data: softData } = await supabase
+        .from('posts')
+        .update({ status: 'removed' })
+        .eq('id', postId)
+        .select('id');
+      if (!softData || softData.length === 0) {
+        notify(
+          'No se pudo eliminar en Supabase (permiso RLS bloqueado o sesión sin autenticar). Cierra sesión, vuelve a entrar con tu correo de Supabase y verifica que tu usuario esté en public.admin_users.',
+          true
+        );
+        return;
+      }
+      setAllPosts((prev) => prev.filter((item) => item.id !== postId));
+      notify('Publicación marcada como retirada (RLS impidió borrado físico).');
+      await loadAdminData(true);
+      onRefreshPublicPosts();
       return;
     }
     setAllPosts((prev) => prev.filter((item) => item.id !== postId));
@@ -820,9 +868,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const deleteComment = async (commentId: string) => {
-    const { error } = await supabase.from('comments').delete().eq('id', commentId);
+    const { data, error } = await supabase
+      .from('comments')
+      .delete()
+      .eq('id', commentId)
+      .select('id');
     if (error) {
       notify(`Error eliminando comentario: ${error.message}`, true);
+      return;
+    }
+    if (!data || data.length === 0) {
+      notify('Supabase bloqueó eliminar el comentario (verifica sesión admin / RLS).', true);
       return;
     }
     setComments((prev) => prev.filter((item) => item.id !== commentId));
@@ -831,9 +887,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const deletePrivateDeal = async (dealId: string) => {
-    const { error } = await supabase.from('deals').delete().eq('id', dealId);
+    const { data, error } = await supabase
+      .from('deals')
+      .delete()
+      .eq('id', dealId)
+      .select('id');
     if (error) {
       notify(`Error eliminando chat privado: ${error.message}`, true);
+      return;
+    }
+    if (!data || data.length === 0) {
+      notify('Supabase bloqueó eliminar el mensaje (verifica sesión admin / RLS).', true);
       return;
     }
     setDeals((prev) => prev.filter((item) => item.id !== dealId));
@@ -842,9 +906,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const clearAllPrivateChats = async () => {
-    const { error } = await supabase.from('deals').delete().eq('category', 'mensaje');
+    const { data, error } = await supabase
+      .from('deals')
+      .delete()
+      .eq('category', 'mensaje')
+      .select('id');
     if (error) {
       notify(`Error eliminando todos los chats privados: ${error.message}`, true);
+      return;
+    }
+    if (!data || data.length === 0) {
+      notify('No se eliminó ningún chat (sin registros o RLS bloqueado).', true);
       return;
     }
     setDeals((prev) => prev.filter((item) => item.category !== 'mensaje'));
@@ -891,12 +963,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   // Deals & accounting actions
   const updateDealStatus = async (dealId: string, status: DealStatus) => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('deals')
       .update({ status, updated_at: new Date().toISOString() })
-      .eq('id', dealId);
+      .eq('id', dealId)
+      .select('id');
     if (error) {
       notify(`Error actualizando negocio: ${error.message}`, true);
+      return;
+    }
+    if (!data || data.length === 0) {
+      notify('Supabase bloqueó la actualización del negocio (verifica sesión admin / RLS).', true);
       return;
     }
     notify('Estado contable del negocio actualizado.');
@@ -904,9 +981,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const deleteDeal = async (dealId: string) => {
-    const { error } = await supabase.from('deals').delete().eq('id', dealId);
+    const { data, error } = await supabase
+      .from('deals')
+      .delete()
+      .eq('id', dealId)
+      .select('id');
     if (error) {
       notify(`Error eliminando registro: ${error.message}`, true);
+      return;
+    }
+    if (!data || data.length === 0) {
+      notify('Supabase bloqueó eliminar el registro (verifica sesión admin / RLS).', true);
       return;
     }
     setDeals((prev) => prev.filter((item) => item.id !== dealId));
@@ -916,10 +1001,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const deleteAllBusinessDeals = async () => {
     setDeletingDeals(true);
-    const { error } = await supabase.from('deals').delete().neq('category', 'mensaje');
+    const { data, error } = await supabase
+      .from('deals')
+      .delete()
+      .neq('category', 'mensaje')
+      .select('id');
     setDeletingDeals(false);
     if (error) {
       notify(`Error eliminando registros: ${error.message}`, true);
+      return;
+    }
+    if (!data || data.length === 0) {
+      notify('No se eliminó ningún registro (sin datos o RLS bloqueado).', true);
       return;
     }
     setDeals((prev) => prev.filter((item) => item.category === 'mensaje'));
@@ -1012,6 +1105,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
       buttonCase,
       fontStyle,
       fontScale,
+      typography,
+      visualConfigUpdatedAt: new Date().toISOString(),
       ctaStartLabel: ctaStartLabel.trim() || 'comenzar',
       ctaBuyLabel: ctaBuyLabel.trim() || 'compro',
       ctaSellLabel: ctaSellLabel.trim() || 'vendo',
@@ -1036,21 +1131,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
 
     const safeUpdaterId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
-    const { error } = await supabase.from('app_settings').upsert({
-      setting_key: 'visual_config',
-      setting_value: nextSettings,
-      updated_by: safeUpdaterId,
-      updated_at: new Date().toISOString(),
-    });
+    const { error } = await supabase.from('app_settings').upsert(
+      {
+        setting_key: 'visual_config',
+        setting_value: nextSettings,
+        updated_by: safeUpdaterId,
+        updated_at: nextSettings.visualConfigUpdatedAt,
+      },
+      { onConflict: 'setting_key' }
+    );
 
     setSavingSettings(false);
     onSettingsUpdated(nextSettings);
     if (error) {
-      notify(`Aplicado localmente (aviso Supabase: ${error.message}).`, false);
+      notify(
+        `SOLO guardado en este dispositivo (Supabase rechazó el guardado global: ${error.message}). Inicia sesión con tu correo real de Supabase con rol admin para guardar para todos.`,
+        true
+      );
       return;
     }
 
-    notify('Configuración total guardada y aplicada en toda la plataforma.');
+    notify('Configuración total guardada en Supabase y aplicada en toda la plataforma.');
   };
 
   const handleRotateAccessKey = async () => {
@@ -3933,6 +4034,97 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         ))}
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                {/* Per-Element Font Family & Size Controls */}
+                <div className="rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/50 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                      <Type className="w-4 h-4 text-[#16b84e]" />
+                      <span>Tipo de letra y tamaño independiente para cada parte</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTypography(DEFAULT_TYPOGRAPHY)}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                    >
+                      restablecer (botones en colonna)
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {(
+                      [
+                        { key: 'buttons' as const, label: 'Botones (global y celular)', sample: 'Botón de ejemplo' },
+                        { key: 'wordmark' as const, label: 'Letrero superior Vértice Vivo', sample: 'Vértice VIVO' },
+                        { key: 'headings' as const, label: 'Títulos y encabezados', sample: 'Título principal' },
+                        { key: 'body' as const, label: 'Textos generales', sample: 'Texto de lectura normal' },
+                        { key: 'cards' as const, label: 'Tarjetas y anuncios', sample: 'Tarjeta de anuncio' },
+                      ] as const
+                    ).map((item) => {
+                      const current = typography[item.key] || { font: 'dm_sans', size: 'md' };
+                      return (
+                        <div
+                          key={item.key}
+                          className="rounded-xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                              {item.label}
+                            </span>
+                            <span
+                              className="text-xs font-bold text-[#16b84e] truncate"
+                              style={{ fontFamily: getFontCss(current.font) }}
+                            >
+                              {item.sample}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              value={current.font || 'dm_sans'}
+                              onChange={(e) =>
+                                setTypography((prev) => ({
+                                  ...prev,
+                                  [item.key]: {
+                                    ...prev[item.key],
+                                    font: e.target.value as FontFamilyKey,
+                                  },
+                                }))
+                              }
+                              aria-label={`Fuente para ${item.label}`}
+                              className="min-h-[36px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[11px] font-semibold"
+                            >
+                              {FONT_OPTIONS.map((f) => (
+                                <option key={f.id} value={f.id}>
+                                  {f.label}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={current.size || 'md'}
+                              onChange={(e) =>
+                                setTypography((prev) => ({
+                                  ...prev,
+                                  [item.key]: {
+                                    ...prev[item.key],
+                                    size: e.target.value as FontSizeKey,
+                                  },
+                                }))
+                              }
+                              aria-label={`Tamaño para ${item.label}`}
+                              className="min-h-[36px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[11px] font-semibold"
+                            >
+                              {FONT_SIZE_OPTIONS.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 

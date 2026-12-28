@@ -39,8 +39,9 @@ export const FloatingChatBubble: React.FC<FloatingChatBubbleProps> = ({
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
+  const [dismissedAtCount, setDismissedAtCount] = useState<number>(0);
 
-  // Pick the most recent incoming direct message (preferring unread)
+  // Pick the most recent incoming unread direct message
   const incomingMessages = directMessages
     .filter((m) => currentUserId && m.senderId !== currentUserId)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -49,7 +50,21 @@ export const FloatingChatBubble: React.FC<FloatingChatBubbleProps> = ({
     ? incomingMessages.find((m) => m.isUnreadFor(currentUserId))
     : undefined;
   const latestMsg = latestUnread || incomingMessages[0] || null;
-  const totalBubbleCount = unreadCount > 0 ? unreadCount : forumTodayCount > 0 ? forumTodayCount : 0;
+  const totalBubbleCount = unreadCount;
+
+  // Reset dismissal whenever a newer unread message arrives
+  React.useEffect(() => {
+    if (unreadCount === 0) {
+      setDismissedAtCount(0);
+    } else if (unreadCount > dismissedAtCount) {
+      // keep visible for newly arrived message
+    }
+  }, [unreadCount, dismissedAtCount]);
+
+  // Only show the bubble when an unread message has arrived (or user currently has it open)
+  if (!open && (unreadCount <= 0 || unreadCount <= dismissedAtCount)) {
+    return null;
+  }
 
   const handleQuickReply = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,31 +101,29 @@ export const FloatingChatBubble: React.FC<FloatingChatBubbleProps> = ({
   };
 
   const bubbleBottomClass = hasBottomMiniBar
-    ? 'bottom-[204px] md:bottom-[142px]'
-    : 'bottom-[138px] md:bottom-[76px]';
+    ? 'bottom-[196px] md:bottom-[134px]'
+    : 'bottom-[128px] md:bottom-[72px]';
 
   const panelBottomClass = hasBottomMiniBar
-    ? 'bottom-[260px] md:bottom-[198px]'
-    : 'bottom-[194px] md:bottom-[132px]';
+    ? 'bottom-[248px] md:bottom-[186px]'
+    : 'bottom-[180px] md:bottom-[124px]';
 
   return (
     <>
-      {/* Floating Chathead Bubble sitting directly above the round Chatbot button */}
+      {/* Floating Chathead Bubble (visible only when a message arrives) */}
       <button
         type="button"
         onClick={() => {
           setSentNotice(null);
           setOpen((v) => !v);
         }}
-        aria-label="Burbuja de mensajes privados y foro"
+        aria-label="Burbuja de mensajes privados nuevos"
         title={
           latestMsg
-            ? `Mensaje de ${latestMsg.senderName} · Toca para responder`
-            : 'Chat foro y mensajes privados'
+            ? `Nuevo mensaje de ${latestMsg.senderName} · Toca para responder`
+            : 'Nuevo mensaje privado'
         }
-        className={`fixed right-3 sm:right-5 z-40 w-12 h-12 rounded-full bg-white dark:bg-[#161f27] border-2 ${
-          unreadCount > 0 ? 'border-red-500 ring-2 ring-red-400/40' : 'border-[#16b84e]'
-        } shadow-xl flex items-center justify-center cursor-pointer transition-transform active:scale-95 hover:scale-105 ${bubbleBottomClass}`}
+        className={`vv-keep-size fixed right-3 sm:right-5 z-40 w-11 h-11 rounded-full bg-white dark:bg-[#161f27] border-2 border-red-500 ring-2 ring-red-400/40 shadow-xl flex items-center justify-center cursor-pointer transition-transform active:scale-95 hover:scale-105 vv-pop-in ${bubbleBottomClass}`}
       >
         {latestMsg?.senderAvatar ? (
           <img
@@ -122,14 +135,10 @@ export const FloatingChatBubble: React.FC<FloatingChatBubbleProps> = ({
         ) : latestMsg ? (
           <User className="w-5 h-5 text-[#16b84e]" />
         ) : (
-          <MessageSquare className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+          <MessageSquare className="w-5 h-5 text-red-500" />
         )}
         {totalBubbleCount > 0 && (
-          <span
-            className={`absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full text-white text-[10px] font-black leading-none tabular-nums flex items-center justify-center shadow ring-2 ring-white dark:ring-[#161f27] ${
-              unreadCount > 0 ? 'bg-red-600 animate-pulse' : 'bg-sky-600'
-            }`}
-          >
+          <span className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black leading-none tabular-nums flex items-center justify-center shadow ring-2 ring-white dark:ring-[#161f27] animate-pulse">
             {totalBubbleCount > 99 ? '99+' : totalBubbleCount}
           </span>
         )}

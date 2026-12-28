@@ -109,14 +109,14 @@ export const VerticeChatbot: React.FC<VerticeChatbotProps> = ({
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? 'Cerrar Chatbot' : 'Abrir Chatbot de ayuda'}
         title="Chatbot · Ayuda y atajos de Vértice Vivo"
-        className={`fixed right-3 sm:right-5 z-40 w-12 h-12 rounded-full bg-gradient-to-br from-[#16b84e] to-[#0d8c39] hover:from-[#13a043] hover:to-[#0a7530] text-white border-2 border-[#ffd62e] shadow-xl flex items-center justify-center cursor-pointer transition-transform active:scale-95 hover:scale-105 ${
+        className={`vv-keep-size fixed right-3 sm:right-5 z-40 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gradient-to-br from-[#16b84e] to-[#0d8c39] hover:from-[#13a043] hover:to-[#0a7530] text-white border-2 border-[#ffd62e] shadow-xl flex items-center justify-center cursor-pointer transition-transform active:scale-95 hover:scale-105 ${
           hasBottomMiniBar ? 'bottom-36 md:bottom-20' : 'bottom-20 md:bottom-5'
         }`}
       >
         {open ? (
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4 sm:w-5 sm:h-5" />
         ) : (
-          <Bot className="w-6 h-6 text-[#ffd62e]" />
+          <Bot className="w-5 h-5 text-[#ffd62e]" />
         )}
       </button>
 

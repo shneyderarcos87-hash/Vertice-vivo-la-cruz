@@ -9,6 +9,16 @@
   --vv-red: #ef3340;
   --vv-dark: #111820;
   --vv-intensity: 1;
+  --vv-font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --vv-font-headings: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --vv-font-buttons: 'Colonna MT', 'Colonna', 'Cinzel', Georgia, serif;
+  --vv-font-wordmark: 'Cinzel', 'Syne', 'Outfit', Georgia, serif;
+  --vv-font-cards: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --vv-scale-body: 1;
+  --vv-scale-headings: 1;
+  --vv-scale-buttons: 1;
+  --vv-scale-wordmark: 1;
+  --vv-scale-cards: 1;
 }
 
 html, body {
@@ -17,7 +27,7 @@ html, body {
 }
 
 body {
-  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  font-family: var(--vv-font-body);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -25,8 +35,18 @@ button, a, select, input {
   touch-action: manipulation;
 }
 
+button, a[role="button"] {
+  font-family: var(--vv-font-buttons);
+  letter-spacing: 0.015em;
+}
+
 h1, h2, h3, h4, .font-display {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: var(--vv-font-headings);
+}
+
+main article,
+main [data-vv-card="true"] {
+  font-family: var(--vv-font-cards);
 }
 
 .tabular-nums {
@@ -177,13 +197,13 @@ textarea:focus-visible {
 }
 
 .vv-wordmark {
-  font-family: 'Syne', 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
-  letter-spacing: -0.03em;
+  font-family: var(--vv-font-wordmark);
+  letter-spacing: -0.01em;
 }
 
 .vv-wordmark-vivo {
-  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
-  letter-spacing: 0.08em;
+  font-family: var(--vv-font-wordmark);
+  letter-spacing: 0.09em;
 }
 
 @keyframes vv-logo-alive {
@@ -200,26 +220,94 @@ textarea:focus-visible {
   transform-origin: center;
 }
 
-/* Green + Yellow + subtle semi-white border wordmark for header & splash */
+/* Metallic brushed green + gold + steel sheen (no white border) */
 .vv-brand-outlined {
-  background: linear-gradient(90deg, #0d8c39 0%, #16b84e 42%, #f59e0b 78%, #ffd62e 100%);
+  background: linear-gradient(
+    180deg,
+    #d6ffe4 0%,
+    #3de071 22%,
+    #0e7a33 48%,
+    #25b858 56%,
+    #f6d448 80%,
+    #9f7208 94%,
+    #fff0a8 100%
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  -webkit-text-stroke: 1.1px rgba(255, 255, 255, 0.72);
-  paint-order: stroke fill;
-  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.65)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+  -webkit-text-stroke: 0px transparent;
+  filter:
+    drop-shadow(0 1px 0 rgba(0, 0, 0, 0.55))
+    drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35));
 }
 
 .vv-brand-outlined-vivo {
-  background: linear-gradient(90deg, #eab308 0%, #ffd62e 65%, #fff7cc 100%);
+  background: linear-gradient(
+    180deg,
+    #fff8d6 0%,
+    #ffd62e 26%,
+    #a8760a 52%,
+    #ffe46b 68%,
+    #875c05 90%,
+    #fff6c4 100%
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.68);
-  paint-order: stroke fill;
-  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.55)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+  -webkit-text-stroke: 0px transparent;
+  filter:
+    drop-shadow(0 1px 0 rgba(0, 0, 0, 0.55))
+    drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35));
 }
+
+/* Header wordmark size multiplier controlled by Gestor Total */
+.vv-wordmark-wrap {
+  font-size: calc(var(--vv-scale-wordmark, 1) * 1em);
+}
+
+/* Preserve Colonna / configured font family on every button */
+button,
+a[role="button"] {
+  font-family: var(--vv-font-buttons);
+}
+
+/* Safe per-element font-size overrides (only when Gestor changes size away from 'md') */
+:root[data-btn-size="xs"] button:not(.vv-keep-size) { font-size: 11px; }
+:root[data-btn-size="sm"] button:not(.vv-keep-size) { font-size: 12px; }
+:root[data-btn-size="lg"] button:not(.vv-keep-size) { font-size: 15px; }
+:root[data-btn-size="xl"] button:not(.vv-keep-size) { font-size: 16.5px; }
+
+:root[data-body-size="xs"] main p,
+:root[data-body-size="xs"] main li { font-size: 12.5px; }
+:root[data-body-size="sm"] main p,
+:root[data-body-size="sm"] main li { font-size: 13.5px; }
+:root[data-body-size="lg"] main p,
+:root[data-body-size="lg"] main li { font-size: 16.5px; }
+:root[data-body-size="xl"] main p,
+:root[data-body-size="xl"] main li { font-size: 18px; }
+
+:root[data-heading-size="xs"] main h1 { font-size: 1.25rem; }
+:root[data-heading-size="xs"] main h2 { font-size: 1.05rem; }
+:root[data-heading-size="sm"] main h1 { font-size: 1.45rem; }
+:root[data-heading-size="sm"] main h2 { font-size: 1.15rem; }
+:root[data-heading-size="lg"] main h1 { font-size: 2rem; }
+:root[data-heading-size="lg"] main h2 { font-size: 1.5rem; }
+:root[data-heading-size="xl"] main h1 { font-size: 2.3rem; }
+:root[data-heading-size="xl"] main h2 { font-size: 1.7rem; }
+
+:root[data-card-size="xs"] main article,
+:root[data-card-size="xs"] main [data-vv-card="true"] { font-size: 12px; }
+:root[data-card-size="sm"] main article,
+:root[data-card-size="sm"] main [data-vv-card="true"] { font-size: 13px; }
+:root[data-card-size="lg"] main article,
+:root[data-card-size="lg"] main [data-vv-card="true"] { font-size: 16px; }
+:root[data-card-size="xl"] main article,
+:root[data-card-size="xl"] main [data-vv-card="true"] { font-size: 17.5px; }
+
+:root[data-wordmark-size="xs"] .vv-wordmark-group { transform: scale(0.84); transform-origin: left center; }
+:root[data-wordmark-size="sm"] .vv-wordmark-group { transform: scale(0.92); transform-origin: left center; }
+:root[data-wordmark-size="lg"] .vv-wordmark-group { transform: scale(1.1); transform-origin: left center; }
+:root[data-wordmark-size="xl"] .vv-wordmark-group { transform: scale(1.2); transform-origin: left center; }
 
 /* Lively playful animation for the main start icon (runs, jumps, scales, tilts) */
 @keyframes vv-logo-splash-action {

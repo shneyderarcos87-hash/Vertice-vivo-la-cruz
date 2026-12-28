@@ -100,6 +100,7 @@ import {
   saveNavState,
   screenToHash,
 } from './lib/navState';
+import { getFontCss, resolveTypography } from './lib/typography';
 import {
   computeModuleCounts,
   getModuleUnitLabel,
@@ -666,12 +667,23 @@ export default function App() {
     }
   }, [darkMode]);
 
-  // Sync button casing, typography, primary color & intensity from Administrador Total & Editar tema
+  // Sync button casing, per-element typography, primary color & intensity from Administrador Total
   useEffect(() => {
     const root = document.documentElement;
+    const typo = resolveTypography(effectiveVisualSettings);
     root.setAttribute('data-btn-case', effectiveVisualSettings.buttonCase || 'lowercase');
     root.setAttribute('data-font-style', effectiveVisualSettings.fontStyle || 'modern');
     root.setAttribute('data-font-scale', effectiveVisualSettings.fontScale || 'normal');
+    root.setAttribute('data-btn-size', typo.buttons.size || 'md');
+    root.setAttribute('data-heading-size', typo.headings.size || 'md');
+    root.setAttribute('data-body-size', typo.body.size || 'md');
+    root.setAttribute('data-wordmark-size', typo.wordmark.size || 'md');
+    root.setAttribute('data-card-size', typo.cards.size || 'md');
+    root.style.setProperty('--vv-font-buttons', getFontCss(typo.buttons.font, 'colonna'));
+    root.style.setProperty('--vv-font-headings', getFontCss(typo.headings.font, 'plus_jakarta'));
+    root.style.setProperty('--vv-font-body', getFontCss(typo.body.font, 'dm_sans'));
+    root.style.setProperty('--vv-font-wordmark', getFontCss(typo.wordmark.font, 'cinzel'));
+    root.style.setProperty('--vv-font-cards', getFontCss(typo.cards.font, 'dm_sans'));
     root.style.setProperty('--vv-green', effectiveVisualSettings.primaryColor || '#16b84e');
     const intensity =
       typeof effectiveVisualSettings.colorIntensity === 'number'
@@ -679,9 +691,11 @@ export default function App() {
         : 100;
     root.style.setProperty('--vv-intensity', String(intensity / 100));
   }, [
+    effectiveVisualSettings,
     effectiveVisualSettings.buttonCase,
     effectiveVisualSettings.fontStyle,
     effectiveVisualSettings.fontScale,
+    effectiveVisualSettings.typography,
     effectiveVisualSettings.primaryColor,
     effectiveVisualSettings.colorIntensity,
   ]);
@@ -839,14 +853,22 @@ export default function App() {
       // ignore storage errors
     }
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('app_settings')
-      .select('setting_value')
+      .select('setting_value, updated_at')
       .eq('setting_key', 'visual_config')
       .maybeSingle();
 
-    if (data?.setting_value && typeof data.setting_value === 'object') {
-      merged = { ...merged, ...(data.setting_value as Partial<AppVisualSettings>) };
+    if (!error && data?.setting_value && typeof data.setting_value === 'object') {
+      const remote = data.setting_value as Partial<AppVisualSettings>;
+      const remoteTs = Date.parse(remote.visualConfigUpdatedAt || data.updated_at || '') || 0;
+      const localTs = Date.parse(merged.visualConfigUpdatedAt || '') || 0;
+      // Always prefer newer remote config; only keep local unsynced fields if strictly newer
+      if (localTs > remoteTs && merged.visualConfigUpdatedAt) {
+        merged = { ...remote, ...merged };
+      } else {
+        merged = { ...merged, ...remote };
+      }
     }
 
     if (Object.keys(merged).length > 0) {
@@ -1928,8 +1950,8 @@ export default function App() {
             {(!visualSettings.brandTitle ||
               visualSettings.brandTitle.trim().toLowerCase() === 'vértice vivo' ||
               visualSettings.brandTitle.trim().toLowerCase() === 'vertice vivo') ? (
-              <span className="inline-flex items-baseline gap-1 sm:gap-1.5 leading-none select-none whitespace-nowrap">
-                <span className="vv-wordmark vv-brand-outlined font-black text-[16px] sm:text-2xl lg:text-[26px] flex items-baseline">
+              <span className="vv-wordmark-group inline-flex items-baseline gap-1 sm:gap-1.5 leading-none select-none whitespace-nowrap">
+                <span className="vv-wordmark vv-brand-outlined font-black text-[17px] sm:text-2xl lg:text-[27px] flex items-baseline">
                   <span className="text-[1.15em] leading-[0.88] font-black -mr-[0.02em]">
                     V
                   </span>
@@ -1940,7 +1962,7 @@ export default function App() {
                 </span>
               </span>
             ) : (
-              <span className="vv-wordmark vv-brand-outlined font-black text-[15px] sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap">
+              <span className="vv-wordmark-group vv-wordmark vv-brand-outlined font-black text-[15px] sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap">
                 {visualSettings.brandTitle}
               </span>
             )}
