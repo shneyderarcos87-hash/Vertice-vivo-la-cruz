@@ -1027,37 +1027,45 @@ export const GamesView: React.FC<GamesViewProps> = ({
       : profile?.avatar_url || null
     : null;
 
-  const renderMatchupBar = (isOnline: boolean) => (
-    <div className="rounded-xl bg-gradient-to-r from-[#0d3b20] via-[#133024] to-[#0f172a] border border-emerald-700/50 px-3 py-1.5 flex items-center justify-between gap-2 text-white shadow-sm">
+  const renderMatchupBar = (isOnline: boolean, compact = false) => (
+    <div
+      className={
+        compact
+          ? 'flex-1 min-w-0 rounded-lg bg-gradient-to-r from-[#0d3b20] via-[#133024] to-[#0f172a] border border-emerald-700/50 px-2 py-0.5 flex items-center justify-between gap-1.5 text-white'
+          : 'rounded-xl bg-gradient-to-r from-[#0d3b20] via-[#133024] to-[#0f172a] border border-emerald-700/50 px-3 py-1.5 flex items-center justify-between gap-2 text-white shadow-sm'
+      }
+    >
       <div className="flex items-center gap-1.5 min-w-0">
         {player1AvatarUrl ? (
           <img
             src={player1AvatarUrl}
             alt={player1Display}
             referrerPolicy="no-referrer"
-            className="w-6 h-6 rounded-full object-cover ring-1.5 ring-[#16b84e] shrink-0"
+            className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} rounded-full object-cover ring-1 ring-[#16b84e] shrink-0`}
           />
         ) : (
-          <div className="w-6 h-6 rounded-full bg-[#16b84e] text-white font-display font-extrabold text-[10px] flex items-center justify-center ring-1.5 ring-white/40 shrink-0">
+          <div className={`${compact ? 'w-5 h-5 text-[9px]' : 'w-6 h-6 text-[10px]'} rounded-full bg-[#16b84e] text-white font-display font-extrabold flex items-center justify-center ring-1 ring-white/40 shrink-0`}>
             {player1Display.slice(0, 1).toUpperCase()}
           </div>
         )}
         <div className="min-w-0 leading-tight">
-          <p className="text-[11px] font-extrabold truncate">{player1Display}</p>
-          <p className="text-[9px] text-emerald-200/80 uppercase font-bold">Jugador 1</p>
+          <p className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-extrabold truncate`}>{player1Display}</p>
+          {!compact && <p className="text-[9px] text-emerald-200/80 uppercase font-bold">Jugador 1</p>}
         </div>
       </div>
 
-      <span className="px-1.5 py-0.5 rounded-md bg-[#ffd62e] text-slate-950 font-display font-black text-[10px] shrink-0">
+      <span className={`${compact ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'} rounded bg-[#ffd62e] text-slate-950 font-display font-black shrink-0`}>
         VS
       </span>
 
       <div className="flex items-center gap-1.5 min-w-0 justify-end text-right">
         <div className="min-w-0 leading-tight">
-          <p className="text-[11px] font-extrabold truncate">{isOnline ? player2Display : 'CPU La Cruz'}</p>
-          <p className="text-[9px] text-amber-200/85 uppercase font-bold">
-            {isOnline ? 'Jugador 2' : 'CPU'}
-          </p>
+          <p className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-extrabold truncate`}>{isOnline ? player2Display : 'CPU La Cruz'}</p>
+          {!compact && (
+            <p className="text-[9px] text-amber-200/85 uppercase font-bold">
+              {isOnline ? 'Jugador 2' : 'CPU'}
+            </p>
+          )}
         </div>
         {isOnline ? (
           player2AvatarUrl ? (
@@ -1065,16 +1073,16 @@ export const GamesView: React.FC<GamesViewProps> = ({
               src={player2AvatarUrl}
               alt={player2Display}
               referrerPolicy="no-referrer"
-              className="w-6 h-6 rounded-full object-cover ring-1.5 ring-[#ffd62e] shrink-0"
+              className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} rounded-full object-cover ring-1 ring-[#ffd62e] shrink-0`}
             />
           ) : (
-            <div className="w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-display font-extrabold text-[10px] flex items-center justify-center ring-1.5 ring-white/40 shrink-0">
+            <div className={`${compact ? 'w-5 h-5 text-[9px]' : 'w-6 h-6 text-[10px]'} rounded-full bg-amber-500 text-slate-950 font-display font-extrabold flex items-center justify-center ring-1 ring-white/40 shrink-0`}>
               {player2Display.slice(0, 1).toUpperCase()}
             </div>
           )
         ) : (
-          <div className="w-6 h-6 rounded-full bg-slate-800 border border-[#ffd62e]/80 text-[#ffd62e] flex items-center justify-center shrink-0">
-            <Cpu className="w-3.5 h-3.5" />
+          <div className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} rounded-full bg-slate-800 border border-[#ffd62e]/80 text-[#ffd62e] flex items-center justify-center shrink-0`}>
+            <Cpu className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
           </div>
         )}
       </div>
@@ -1223,28 +1231,33 @@ export const GamesView: React.FC<GamesViewProps> = ({
               }
             >
               {gameFullscreen ? (
-                <button
-                  type="button"
-                  onClick={() => toggleGameFullscreen(false)}
-                  aria-label="Cerrar pantalla completa"
-                  className="fixed top-2.5 right-2.5 z-[100] w-10 h-10 rounded-full bg-black/45 hover:bg-black/75 backdrop-blur-xs border border-white/50 text-white flex items-center justify-center cursor-pointer shadow-lg"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              ) : (
-                <div className="flex items-center justify-end">
+                <div className="shrink-0 w-full flex items-center gap-1.5 px-1.5 py-1 bg-slate-950/95 border-b border-white/15">
+                  {renderMatchupBar(true, true)}
                   <button
                     type="button"
-                    onClick={() => toggleGameFullscreen(true)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/80 border border-white/30 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => toggleGameFullscreen(false)}
+                    aria-label="Cerrar pantalla completa"
+                    className="vv-keep-size w-8 h-8 shrink-0 rounded-lg bg-white/10 hover:bg-rose-600/80 border border-white/30 text-white flex items-center justify-center cursor-pointer"
                   >
-                    <Maximize2 className="w-4 h-4" />
-                    <span>Pantalla completa</span>
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => toggleGameFullscreen(true)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/80 border border-white/30 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                      <span>Pantalla completa</span>
+                    </button>
+                  </div>
+                  {renderMatchupBar(true)}
+                </>
               )}
-
-              {!gameFullscreen && renderMatchupBar(true)}
+              <div className={gameFullscreen ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden' : 'space-y-3'}>
               {activeRoom.game === 'pong' && (
                 <PongSnesCanvas
                   mode="online"
@@ -1311,6 +1324,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   }
                 />
               )}
+              </div>
             </div>
           )}
         </div>
@@ -1869,20 +1883,23 @@ export const GamesView: React.FC<GamesViewProps> = ({
           {/* Active Game Stage — ALWAYS starts in VS CPU mode cleanly */}
           {playMode === 'cpu' && !showCatalog && (
             <div className={gameFullscreen ? 'vv-game-fullscreen' : 'relative space-y-2'}>
-              {gameFullscreen && (
-                <button
-                  type="button"
-                  onClick={() => toggleGameFullscreen(false)}
-                  aria-label="Cerrar pantalla completa"
-                  className="vv-keep-size fixed top-2.5 right-2.5 z-[100] w-10 h-10 rounded-full bg-black/50 hover:bg-black/75 border border-white/50 text-white flex items-center justify-center cursor-pointer shadow-lg"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+              {gameFullscreen ? (
+                <div className="shrink-0 w-full flex items-center gap-1.5 px-1.5 py-1 bg-slate-950/95 border-b border-white/15">
+                  {renderMatchupBar(false, true)}
+                  <button
+                    type="button"
+                    onClick={() => toggleGameFullscreen(false)}
+                    aria-label="Cerrar pantalla completa"
+                    className="vv-keep-size w-8 h-8 shrink-0 rounded-lg bg-white/10 hover:bg-rose-600/80 border border-white/30 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                renderMatchupBar(false)
               )}
 
-              {!gameFullscreen && renderMatchupBar(false)}
-
-              <div className={gameFullscreen ? 'w-full h-full flex flex-col justify-center overflow-auto' : ''}>
+              <div className={gameFullscreen ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden' : ''}>
                 {selectedGame === 'pong' && (
                   <PongSnesCanvas
                     mode="cpu"

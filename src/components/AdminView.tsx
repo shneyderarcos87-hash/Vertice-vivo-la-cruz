@@ -1654,12 +1654,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
       // ignore
     }
     const safeUpdaterId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
-    const { error } = await supabase.from('app_settings').upsert({
-      setting_key: 'gestor_security',
-      setting_value: digest,
-      updated_by: safeUpdaterId,
-      updated_at: new Date().toISOString(),
-    });
+    const { error } = await supabase.from('app_settings').upsert(
+      {
+        setting_key: 'gestor_security',
+        setting_value: digest,
+        updated_by: safeUpdaterId,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'setting_key' }
+    );
     if (error) {
       notify(`No se pudo actualizar la llave en Supabase: ${error.message}`, true);
       return;
@@ -2188,6 +2191,45 @@ DROP POLICY IF EXISTS "admin_full_settings" ON public.app_settings;
 CREATE POLICY "admin_full_settings" ON public.app_settings FOR ALL
   USING (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()))
   WITH CHECK (EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "public_read_settings" ON public.app_settings;
+CREATE POLICY "public_read_settings" ON public.app_settings FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "community_write_allowed_settings" ON public.app_settings;
+CREATE POLICY "community_write_allowed_settings" ON public.app_settings FOR INSERT
+  TO authenticated
+  WITH CHECK (setting_key IN (
+    'vv_community_surveys',
+    'live_event_streams_v1',
+    'human_audit_log_v1',
+    'municipal_overrides_v1',
+    'perm_deleted_messages_v1',
+    'perm_deleted_users_v1',
+    'store_lives'
+  ));
+
+DROP POLICY IF EXISTS "community_update_allowed_settings" ON public.app_settings;
+CREATE POLICY "community_update_allowed_settings" ON public.app_settings FOR UPDATE
+  TO authenticated
+  USING (setting_key IN (
+    'vv_community_surveys',
+    'live_event_streams_v1',
+    'human_audit_log_v1',
+    'municipal_overrides_v1',
+    'perm_deleted_messages_v1',
+    'perm_deleted_users_v1',
+    'store_lives'
+  ))
+  WITH CHECK (setting_key IN (
+    'vv_community_surveys',
+    'live_event_streams_v1',
+    'human_audit_log_v1',
+    'municipal_overrides_v1',
+    'perm_deleted_messages_v1',
+    'perm_deleted_users_v1',
+    'store_lives'
+  ));
 
 -- 3) Activar actualización en tiempo real (Supabase Realtime)
 DO $$
@@ -5584,10 +5626,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                         } catch {
                           // ignore
                         }
-                        await supabase.from('app_settings').upsert({
-                          setting_key: 'local_managers_registry',
-                          setting_value: { managers: next, blockedIps },
-                        });
+                        await supabase.from('app_settings').upsert(
+                          {
+                            setting_key: 'local_managers_registry',
+                            setting_value: { managers: next, blockedIps },
+                          },
+                          { onConflict: 'setting_key' }
+                        );
                         notify('Gestor municipal registrado correctamente.');
                       }}
                       className="min-h-[38px] px-4 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer"
@@ -5621,10 +5666,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                               } catch {
                                 // ignore
                               }
-                              await supabase.from('app_settings').upsert({
-                                setting_key: 'local_managers_registry',
-                                setting_value: { managers: next, blockedIps },
-                              });
+                              await supabase.from('app_settings').upsert(
+                                {
+                                  setting_key: 'local_managers_registry',
+                                  setting_value: { managers: next, blockedIps },
+                                },
+                                { onConflict: 'setting_key' }
+                              );
                             }}
                             className="text-rose-600 text-[11px] font-bold cursor-pointer"
                           >
@@ -5658,10 +5706,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                           } catch {
                             // ignore
                           }
-                          await supabase.from('app_settings').upsert({
-                            setting_key: 'local_managers_registry',
-                            setting_value: { managers: localManagers, blockedIps: next },
-                          });
+                          await supabase.from('app_settings').upsert(
+                            {
+                              setting_key: 'local_managers_registry',
+                              setting_value: { managers: localManagers, blockedIps: next },
+                            },
+                            { onConflict: 'setting_key' }
+                          );
                           notify(`"${v}" agregado a la lista de bloqueos.`);
                         }}
                         className="min-h-[38px] px-3.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
@@ -5687,10 +5738,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                                 } catch {
                                   // ignore
                                 }
-                                await supabase.from('app_settings').upsert({
-                                  setting_key: 'local_managers_registry',
-                                  setting_value: { managers: localManagers, blockedIps: next },
-                                });
+                                await supabase.from('app_settings').upsert(
+                                  {
+                                    setting_key: 'local_managers_registry',
+                                    setting_value: { managers: localManagers, blockedIps: next },
+                                  },
+                                  { onConflict: 'setting_key' }
+                                );
                               }}
                               className="font-bold hover:text-rose-900 cursor-pointer"
                             >

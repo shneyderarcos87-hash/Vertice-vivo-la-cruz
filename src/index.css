@@ -353,12 +353,15 @@ a[role="button"] {
   z-index: 90;
   width: 100vw;
   height: 100dvh;
+  max-height: 100dvh;
   background: #020617;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  margin: 0;
   touch-action: none;
 }
 

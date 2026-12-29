@@ -1452,18 +1452,18 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     <div
       className={
         fullscreen
-          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-[#170c24] via-[#0e0916] to-[#06040a] p-2 pb-[154px] text-white gap-2 overflow-hidden'
-          : 'rounded-3xl bg-gradient-to-b from-[#170c24] via-[#0e0916] to-[#06040a] border border-[#ffd62e]/30 p-3.5 sm:p-5 text-white space-y-3 shadow-xl'
+          ? 'w-full h-full flex flex-col bg-gradient-to-b from-[#170c24] via-[#0e0916] to-[#06040a] px-1 pt-1 pb-0 text-white gap-1 overflow-hidden'
+          : 'rounded-2xl bg-gradient-to-b from-[#170c24] via-[#0e0916] to-[#06040a] border border-[#ffd62e]/30 p-2 sm:p-3 text-white space-y-1.5 shadow-xl'
       }
     >
       {/* Fighter & Stage Selector */}
       {(status === 'ready' || status === 'done') && (
-        <div className={fullscreen ? 'space-y-1.5 max-h-36 overflow-y-auto pr-1' : 'space-y-2.5'}>
+        <div className={fullscreen ? 'shrink-0 space-y-1 max-h-24 sm:max-h-28 overflow-y-auto pr-1' : 'space-y-1.5'}>
           <div className="space-y-1">
-            <p className="text-[11px] font-black uppercase tracking-wider text-[#ffd62e]">
+            <p className="text-[10px] font-black uppercase tracking-wider text-[#ffd62e]">
               Elige tu luchador ({ROSTER.length} personajes · Estilo 16-Bit SNES)
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 max-h-36 overflow-y-auto pr-1">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 max-h-24 sm:max-h-28 overflow-y-auto pr-1">
               {ROSTER.map((f) => {
                 const selected = f.id === p1Id;
                 return (
@@ -1524,14 +1524,14 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
       )}
 
       {/* Classic Arcade Health Bars HUD with Portraits */}
-      <div className="grid grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-2 sm:gap-3">
-        <img src={p1.portrait} alt={p1.name} className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover object-top border-2 border-[#ffd62e] shadow-md shrink-0 bg-slate-900" />
+      <div className="shrink-0 grid grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-1.5 sm:gap-2.5 px-0.5">
+        <img src={p1.portrait} alt={p1.name} className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg object-cover object-top border-2 border-[#ffd62e] shadow-md shrink-0 bg-slate-900" />
         <div className="space-y-0.5 min-w-0">
-          <div className="flex justify-between text-[11px] font-black uppercase text-[#ffd62e]">
+          <div className="flex justify-between text-[10px] font-black uppercase text-[#ffd62e] leading-none">
             <span className="truncate">{p1.name}</span>
             <span className="tabular-nums">{pHp}%</span>
           </div>
-          <div className="h-4 rounded-sm bg-slate-950 border-2 border-[#ffd62e]/80 overflow-hidden shadow-inner">
+          <div className="h-3 rounded-sm bg-slate-950 border border-[#ffd62e]/80 overflow-hidden shadow-inner">
             <div
               className="h-full bg-gradient-to-b from-[#4ade80] via-[#16b84e] to-[#0f6b2f] transition-all duration-150"
               style={{ width: `${pHp}%` }}
@@ -1539,30 +1539,30 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           </div>
         </div>
 
-        <div className="w-12 h-11 sm:w-14 sm:h-12 rounded-xl bg-slate-950 border-2 border-[#ffd62e] flex flex-col items-center justify-center font-display font-black leading-none text-[#ffd62e] tabular-nums shadow-md">
-          <span className="text-base sm:text-lg">{timer}</span>
-          <span className="text-[8px] text-slate-400">SEG</span>
+        <div className="w-10 h-9 sm:w-12 sm:h-10 rounded-lg bg-slate-950 border-2 border-[#ffd62e] flex flex-col items-center justify-center font-display font-black leading-none text-[#ffd62e] tabular-nums shadow-md">
+          <span className="text-sm sm:text-base">{timer}</span>
+          <span className="text-[7px] text-slate-400">SEG</span>
         </div>
 
         <div className="space-y-0.5 min-w-0">
-          <div className="flex justify-between text-[11px] font-black uppercase text-amber-300">
+          <div className="flex justify-between text-[10px] font-black uppercase text-amber-300 leading-none">
             <span className="tabular-nums">{cHp}%</span>
             <span className="truncate">{cpu.name}</span>
           </div>
-          <div className="h-4 rounded-sm bg-slate-950 border-2 border-amber-400/80 overflow-hidden flex justify-end shadow-inner">
+          <div className="h-3 rounded-sm bg-slate-950 border border-amber-400/80 overflow-hidden flex justify-end shadow-inner">
             <div
               className="h-full bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#b45309] transition-all duration-150"
               style={{ width: `${cHp}%` }}
             />
           </div>
         </div>
-        <img src={cpu.portrait} alt={cpu.name} className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover object-top border-2 border-amber-400 shadow-md shrink-0 bg-slate-900" />
+        <img src={cpu.portrait} alt={cpu.name} className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg object-cover object-top border-2 border-amber-400 shadow-md shrink-0 bg-slate-900" />
       </div>
 
       {/* 16-Bit SNES Fighting Arena */}
       <div
-        className={`relative rounded-2xl overflow-hidden border-2 transition-transform duration-75 ${
-          fullscreen ? 'flex-1 w-full min-h-[260px]' : 'h-72 sm:h-80'
+        className={`relative rounded-xl overflow-hidden border-2 transition-transform duration-75 ${
+          fullscreen ? 'flex-1 w-full min-h-0' : 'h-[40vh] min-h-[210px] max-h-[300px]'
         } ${arenaShake ? 'translate-x-1 -translate-y-0.5 scale-[1.01]' : ''} ${
           status === 'finisher' ? 'ring-4 ring-[#ffd62e]' : ''
         }`}
@@ -1852,14 +1852,11 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
       </div>
 
       {/* Power Gauge */}
-      <div className="space-y-1">
-        <div className="flex justify-between text-[11px] font-bold">
-          <span className="text-[#ffd62e]">
-            Energía Especial ({p1.archetype === 'archer' ? 'Flecha' : 'Fuego'}: 25% · Especial: 50%)
-          </span>
-          <span className="tabular-nums">{specialCharge}%</span>
-        </div>
-        <div className="relative h-2.5 rounded-full bg-slate-800 overflow-hidden border border-white/10">
+      <div className="shrink-0 flex items-center gap-2 px-1">
+        <span className="text-[9px] font-black text-[#ffd62e] whitespace-nowrap">
+          PODER
+        </span>
+        <div className="relative flex-1 h-2 rounded-full bg-slate-800 overflow-hidden border border-white/10">
           <div
             className="h-full bg-gradient-to-r from-orange-500 via-[#ffd62e] to-white transition-all duration-150"
             style={{ width: `${specialCharge}%` }}
@@ -1867,11 +1864,13 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           <span aria-hidden="true" className="absolute top-0 bottom-0 left-1/4 w-px bg-white/60" />
           <span aria-hidden="true" className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-white/90" />
         </div>
+        <span className="text-[9px] font-black text-[#ffd62e] tabular-nums w-8 text-right">{specialCharge}%</span>
       </div>
 
       {/* Unified SNES Gamepad Controller */}
       <RetroGamepad
         fullscreen={fullscreen}
+        compact
         centerLabel={`PODER ${specialCharge}%`}
         dpadLabels={{
           up: 'Saltar',

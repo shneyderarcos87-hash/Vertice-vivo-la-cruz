@@ -1136,7 +1136,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
   };
 
   return (
-    <div className={fullscreen ? 'w-full h-full flex flex-col bg-slate-950 p-1.5 gap-1.5 overflow-hidden' : 'space-y-3'}>
+    <div className={fullscreen ? 'w-full h-full flex flex-col bg-slate-950 px-1 pt-1 pb-0 gap-1 overflow-hidden' : 'space-y-3'}>
       {/* Mode + Grid Size (hidden during active race in fullscreen for maximum track space) */}
       <div className={fullscreen && phase === 'racing' ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2'}>
         <div className="flex flex-wrap gap-1.5">

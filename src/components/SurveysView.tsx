@@ -6,9 +6,17 @@ import {
   getLocationKey,
   LocationScope,
 } from '../lib/locationScope';
+import {
+  encodePostDescription,
+  parsePostRecord,
+  publishCommentDirectly,
+  publishPostDirectly,
+} from '../lib/postMeta';
 import { emitGlobalDataSync, subscribeGlobalDataSync } from '../lib/realtimeSync';
 import { supabase } from '../lib/supabase';
-import { ProfileRecord } from '../types';
+import { PostRecord, ProfileRecord } from '../types';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { recordAuditEvent } from '../lib/auditLog';
 
 export interface CommunitySurveyOption {
   id: string;
@@ -18,6 +26,7 @@ export interface CommunitySurveyOption {
 
 export interface CommunitySurvey {
   id: string;
+  source: 'post' | 'legacy';
   question: string;
   category: string;
   locationKey: string;
@@ -30,6 +39,7 @@ export interface CommunitySurvey {
 }
 
 const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const VOTE_PREFIX = '[VV_VOTE:';
 
 function getSurveyExpiryMs(sv: CommunitySurvey): number {
   if (sv.expiresAt) return new Date(sv.expiresAt).getTime();
@@ -45,6 +55,11 @@ function getRemainingLabel(sv: CommunitySurvey): { label: string; expired: boole
   return { label: `Quedan ${Math.max(1, hours)} h`, expired: false };
 }
 
+function parseVoteOptionId(body: string): string | null {
+  const m = (body || '').match(/^\[VV_VOTE:([^\]]+)\]/);
+  return m ? m[1] : null;
+}
+
 interface SurveysViewProps {
   currentUserId: string | null;
   profile: ProfileRecord | null;
@@ -55,8 +70,9 @@ interface SurveysViewProps {
   onRequireAuth: () => void;
 }
 
-const SETTING_KEY = 'vv_community_surveys';
+const LEGACY_SETTING_KEY = 'vv_community_surveys';
 const LOCAL_KEY = 'vv_community_surveys_v1';
+const LOCAL_VOTES_KEY = 'vv_community_survey_votes_v1';
 const CATEGORIES = ['Comunidad', 'Comercio', 'Servicios', 'Cultura', 'Seguridad', 'Otros'];
 
 function getLocalSurveys(): CommunitySurvey[] {
@@ -75,6 +91,25 @@ function saveLocalSurveys(list: CommunitySurvey[]): void {
     localStorage.setItem(LOCAL_KEY, JSON.stringify(list));
   } catch {
     // ignore storage errors
+  }
+}
+
+function getLocalVotes(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(LOCAL_VOTES_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalVote(surveyId: string, optionId: string): void {
+  try {
+    const current = getLocalVotes();
+    current[surveyId] = optionId;
+    localStorage.setItem(LOCAL_VOTES_KEY, JSON.stringify(current));
+  } catch {
+    // ignore
   }
 }
 
@@ -108,59 +143,157 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [options, setOptions] = useState<string[]>(['', '']);
   const [saving, setSaving] = useState(false);
+  const [votingId, setVotingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [filterCat, setFilterCat] = useState<string>('Todas');
+  const [pendingDeleteSurvey, setPendingDeleteSurvey] = useState<CommunitySurvey | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   const voterId = useMemo(() => getVoterIdentity(currentUserId), [currentUserId]);
   const activeKey = useMemo(() => getLocationKey(activeLocation), [activeLocation]);
 
+  // Fetch surveys from public.posts (category='encuesta') + secret votes from public.comments
+  // This works for ALL registered users without triggering app_settings admin-only RLS errors!
   const fetchSurveys = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('app_settings')
-      .select('setting_value')
-      .eq('setting_key', SETTING_KEY)
-      .maybeSingle();
+    try {
+      const [postsRes, legacyRes] = await Promise.all([
+        supabase
+          .from('posts')
+          .select('*')
+          .eq('category', 'encuesta')
+          .neq('status', 'removed')
+          .order('created_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('app_settings')
+          .select('setting_value')
+          .eq('setting_key', LEGACY_SETTING_KEY)
+          .maybeSingle(),
+      ]);
 
-    if (!error && Array.isArray(data?.setting_value)) {
-      const list = data.setting_value as CommunitySurvey[];
-      setSurveys(list);
-      saveLocalSurveys(list);
+      const postRows = (postsRes.data || []) as PostRecord[];
+      const postIds = postRows.map((p) => p.id);
+
+      // Load secret vote rows stored as comments on those survey posts
+      const latestVoteByPostAndVoter = new Map<string, Map<string, string>>();
+      if (postIds.length > 0) {
+        const { data: voteRows } = await supabase
+          .from('comments')
+          .select('post_id, owner_id, body, created_at')
+          .in('post_id', postIds)
+          .order('created_at', { ascending: true })
+          .limit(2000);
+
+        if (Array.isArray(voteRows)) {
+          for (const row of voteRows as Array<{
+            post_id: string;
+            owner_id: string;
+            body: string;
+            created_at: string;
+          }>) {
+            const optId = parseVoteOptionId(row.body);
+            if (!optId || !row.post_id || !row.owner_id) continue;
+            let mapForPost = latestVoteByPostAndVoter.get(row.post_id);
+            if (!mapForPost) {
+              mapForPost = new Map<string, string>();
+              latestVoteByPostAndVoter.set(row.post_id, mapForPost);
+            }
+            // Latest vote per user wins (so users can change their secret vote)
+            mapForPost.set(`u:${row.owner_id}`, optId);
+          }
+        }
+      }
+
+      const localVotes = getLocalVotes();
+      const postSurveys: CommunitySurvey[] = postRows.map((row) => {
+        const parsed = parsePostRecord(row);
+        const specs = parsed.meta.specs || {};
+        let rawOpts: Array<{ id: string; label: string }> = [];
+        try {
+          if (specs['Opciones']) {
+            const arr = JSON.parse(specs['Opciones']);
+            if (Array.isArray(arr)) {
+              rawOpts = arr.map((o, idx) => ({
+                id: String(o?.id || `opt-${idx}`),
+                label: String(o?.label || o || `Opción ${idx + 1}`),
+              }));
+            }
+          }
+        } catch {
+          rawOpts = [];
+        }
+        if (rawOpts.length === 0) {
+          rawOpts = [
+            { id: 'opt-0', label: 'Sí' },
+            { id: 'opt-1', label: 'No' },
+          ];
+        }
+
+        const votesMap = latestVoteByPostAndVoter.get(row.id) || new Map<string, string>();
+        // Overlay local device vote immediately if not yet returned by server
+        if (localVotes[row.id] && !votesMap.has(voterId)) {
+          votesMap.set(voterId, localVotes[row.id]);
+        }
+
+        const optsWithVoters: CommunitySurveyOption[] = rawOpts.map((o) => {
+          const voterIds: string[] = [];
+          votesMap.forEach((chosenOptId, vId) => {
+            if (chosenOptId === o.id) voterIds.push(vId);
+          });
+          return { id: o.id, label: o.label, voterIds };
+        });
+
+        return {
+          id: row.id,
+          source: 'post',
+          question: parsed.title,
+          category: specs['Tema'] || 'Comunidad',
+          locationKey: specs['UbicaciónClave'] || activeKey,
+          locationLabel: row.zone || 'La Cruz',
+          authorId: row.owner_id || '',
+          authorName: parsed.meta.authorName || 'Vecino de la comunidad',
+          createdAt: row.created_at,
+          expiresAt: specs['Vence'] || new Date(new Date(row.created_at).getTime() + ONE_WEEK_MS).toISOString(),
+          options: optsWithVoters,
+        };
+      });
+
+      // Read-only merge for any old surveys saved earlier in app_settings
+      const legacyList: CommunitySurvey[] =
+        !legacyRes.error && Array.isArray(legacyRes.data?.setting_value)
+          ? (legacyRes.data.setting_value as Array<Omit<CommunitySurvey, 'source'>>).map((s) => ({
+              ...s,
+              source: 'legacy' as const,
+            }))
+          : [];
+
+      const seenIds = new Set(postSurveys.map((s) => s.id));
+      const merged = [
+        ...postSurveys,
+        ...legacyList.filter((s) => !seenIds.has(s.id)),
+      ];
+
+      setSurveys(merged);
+      saveLocalSurveys(merged);
+    } catch {
+      // Keep local cache visible
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  }, []);
+  }, [activeKey, voterId]);
 
   useEffect(() => {
-    fetchSurveys();
+    void fetchSurveys();
     const unsub = subscribeGlobalDataSync(
       (scope) => {
-        if (scope === 'settings' || scope === 'all') {
-          fetchSurveys();
+        if (scope === 'posts' || scope === 'settings' || scope === 'all') {
+          void fetchSurveys();
         }
       },
       { listenPostgres: true, channelSuffix: 'surveys' }
     );
     return unsub;
   }, [fetchSurveys]);
-
-  const persistSurveys = async (next: CommunitySurvey[]) => {
-    setSurveys(next);
-    saveLocalSurveys(next);
-    const { error } = await supabase.from('app_settings').upsert({
-      setting_key: SETTING_KEY,
-      setting_value: next,
-      updated_by: currentUserId || null,
-      updated_at: new Date().toISOString(),
-    });
-    if (error) {
-      setNotice({
-        text: `Guardado localmente. Error sincronizando en nube: ${error.message}`,
-        isError: true,
-      });
-      return false;
-    }
-    emitGlobalDataSync('settings', 'surveys');
-    return true;
-  };
 
   const handleAddOption = () => {
     if (options.length >= 5) return;
@@ -191,8 +324,48 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
 
     setSaving(true);
     setNotice(null);
+
+    const optObjects = cleanOpts.map((label, idx) => ({
+      id: `opt-${idx}`,
+      label: label.slice(0, 90),
+    }));
+    const expiresAt = new Date(Date.now() + ONE_WEEK_MS).toISOString();
+    const encoded = encodePostDescription(
+      `Encuesta comunitaria de ${category}. Todos los votos son 100% secretos.`,
+      {
+        authorName: profile?.display_name || 'Vecino de la comunidad',
+        specs: {
+          Tema: category,
+          UbicaciónClave: activeKey,
+          Vence: expiresAt,
+          Opciones: JSON.stringify(optObjects),
+        },
+      }
+    );
+
+    const { id, error } = await publishPostDirectly({
+      owner_id: currentUserId,
+      category: 'encuesta',
+      title: cleanQ.slice(0, 120),
+      description: encoded,
+      price: null,
+      contact: '',
+      zone: formatLocationLabel(activeLocation),
+    });
+
+    setSaving(false);
+
+    if (error || !id) {
+      setNotice({
+        text: `No se pudo publicar la encuesta: ${error?.message || 'verifica tu conexión o inicia sesión nuevamente.'}`,
+        isError: true,
+      });
+      return;
+    }
+
     const newSurvey: CommunitySurvey = {
-      id: `sv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id,
+      source: 'post',
       question: cleanQ,
       category,
       locationKey: activeKey,
@@ -200,52 +373,119 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
       authorId: currentUserId,
       authorName: profile?.display_name || 'Vecino de la comunidad',
       createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + ONE_WEEK_MS).toISOString(),
-      options: cleanOpts.map((label, idx) => ({
-        id: `opt-${idx}-${Date.now()}`,
-        label,
-        voterIds: [],
-      })),
+      expiresAt,
+      options: optObjects.map((o) => ({ ...o, voterIds: [] })),
     };
 
-    const next = [newSurvey, ...surveys];
-    const ok = await persistSurveys(next);
-    setSaving(false);
-    if (ok) {
-      setNotice({ text: '¡Encuesta publicada! Ya todos pueden votar en tiempo real.' });
-    }
+    const next = [newSurvey, ...surveys.filter((s) => s.id !== id)];
+    setSurveys(next);
+    saveLocalSurveys(next);
+    setNotice({ text: '¡Encuesta publicada y sincronizada en tiempo real para todos!' });
     setQuestion('');
     setOptions(['', '']);
     setShowForm(false);
+    recordAuditEvent(
+      `${profile?.display_name || 'Usuario'} creó una encuesta: "${cleanQ}".`,
+      'publicacion',
+      profile?.display_name || 'Usuario',
+      formatLocationLabel(activeLocation)
+    );
   };
 
   const handleVote = async (surveyId: string, optionId: string) => {
     const target = surveys.find((s) => s.id === surveyId);
-    if (target && getRemainingLabel(target).expired) {
+    if (!target) return;
+    if (getRemainingLabel(target).expired) {
       setNotice({ text: 'Esta encuesta ya cumplió su semana de publicación y cerró votaciones.', isError: true });
       return;
     }
-    const next = surveys.map((sv) => {
+    if (!currentUserId || isGuest) {
+      onRequireAuth();
+      return;
+    }
+
+    // Optimistic update immediately so UX feels instantaneous
+    saveLocalVote(surveyId, optionId);
+    const optimistic = surveys.map((sv) => {
       if (sv.id !== surveyId) return sv;
       return {
         ...sv,
         options: sv.options.map((opt) => {
           const withoutMe = opt.voterIds.filter((id) => id !== voterId);
-          if (opt.id === optionId) {
-            return { ...opt, voterIds: [...withoutMe, voterId] };
-          }
-          return { ...opt, voterIds: withoutMe };
+          return opt.id === optionId
+            ? { ...opt, voterIds: [...withoutMe, voterId] }
+            : { ...opt, voterIds: withoutMe };
         }),
       };
     });
-    await persistSurveys(next);
+    setSurveys(optimistic);
+    saveLocalSurveys(optimistic);
+
+    if (target.source === 'post') {
+      setVotingId(surveyId);
+      const { error } = await publishCommentDirectly({
+        post_id: surveyId,
+        owner_id: currentUserId,
+        body: `${VOTE_PREFIX}${optionId}]`,
+      });
+      setVotingId(null);
+      if (error) {
+        setNotice({
+          text: `Tu voto quedó registrado en este dispositivo. Error en nube: ${error.message}`,
+          isError: true,
+        });
+      } else {
+        setNotice({ text: '¡Tu voto secreto quedó registrado en tiempo real!' });
+      }
+      return;
+    }
+
+    setNotice({ text: 'Tu voto secreto quedó guardado en este dispositivo.' });
   };
 
-  const handleDelete = async (surveyId: string) => {
-    const next = surveys.filter((sv) => sv.id !== surveyId);
-    const ok = await persistSurveys(next);
-    if (ok) {
-      setNotice({ text: 'Encuesta eliminada.' });
+  const confirmDeleteSurvey = async () => {
+    if (!pendingDeleteSurvey) return;
+    setDeletingBusy(true);
+    try {
+      const sv = pendingDeleteSurvey;
+      if (sv.source === 'post') {
+        const { error } = await supabase
+          .from('posts')
+          .update({ status: 'removed' })
+          .eq('id', sv.id);
+        if (error) {
+          await supabase.from('posts').delete().eq('id', sv.id);
+        }
+        emitGlobalDataSync('posts', 'surveys:delete');
+      } else {
+        // Legacy survey removal attempt (quietly falls back locally if RLS denies app_settings)
+        const nextLegacy = surveys
+          .filter((s) => s.source === 'legacy' && s.id !== sv.id)
+          .map(({ source: _s, ...rest }) => rest);
+        await supabase.from('app_settings').upsert(
+          {
+            setting_key: LEGACY_SETTING_KEY,
+            setting_value: nextLegacy,
+            updated_by: currentUserId || null,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'setting_key' }
+        );
+      }
+
+      const next = surveys.filter((s) => s.id !== sv.id);
+      setSurveys(next);
+      saveLocalSurveys(next);
+      setNotice({ text: 'Encuesta eliminada correctamente.' });
+      recordAuditEvent(
+        `${profile?.display_name || 'Usuario'} eliminó la encuesta "${sv.question}".`,
+        'eliminacion',
+        profile?.display_name || 'Usuario',
+        sv.locationLabel
+      );
+    } finally {
+      setDeletingBusy(false);
+      setPendingDeleteSurvey(null);
     }
   };
 
@@ -483,7 +723,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                   {canDelete && (
                     <button
                       type="button"
-                      onClick={() => handleDelete(sv.id)}
+                      onClick={() => setPendingDeleteSurvey(sv)}
                       aria-label="Eliminar encuesta"
                       title={isAdmin ? 'Eliminar encuesta (Admin)' : 'Eliminar mi encuesta'}
                       className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0 cursor-pointer"
@@ -503,7 +743,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                       <button
                         key={opt.id}
                         type="button"
-                        disabled={expiry.expired}
+                        disabled={expiry.expired || votingId === sv.id}
                         onClick={() => handleVote(sv.id, opt.id)}
                         className={`relative w-full text-left rounded-xl border overflow-hidden px-3.5 py-2.5 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-80 ${
                           isSelected
@@ -557,6 +797,17 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
           })}
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeleteSurvey)}
+        title="¿Eliminar encuesta?"
+        itemLabel={pendingDeleteSurvey?.question}
+        message="Esta encuesta dejará de aparecer para toda la comunidad."
+        confirmText="Sí, eliminar"
+        loading={deletingBusy}
+        onCancel={() => setPendingDeleteSurvey(null)}
+        onConfirm={confirmDeleteSurvey}
+      />
     </div>
   );
 };

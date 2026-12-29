@@ -525,14 +525,14 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
   const winnerName = scores.s1 >= WIN_SCORE ? player1Name : player2Name;
 
   return (
-    <div className="space-y-4">
+    <div className={fullscreen ? 'w-full h-full flex flex-col gap-1.5 px-1.5 pt-1 pb-0 overflow-hidden bg-slate-950' : 'space-y-4'}>
       {/* Mode Switcher: Ping Pong Clásico vs Ping Pong de Hielo (Disco) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${fullscreen ? 'shrink-0' : ''}`}>
         <div className="inline-flex rounded-2xl bg-slate-200 dark:bg-slate-800 p-1 gap-1">
           <button
             type="button"
             onClick={() => setTableTheme('clasico')}
-            className={`min-h-[36px] px-3.5 py-1 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+            className={`${fullscreen ? 'min-h-[28px] px-2.5 text-[11px]' : 'min-h-[36px] px-3.5 text-xs'} py-1 rounded-xl font-extrabold cursor-pointer transition-colors ${
               tableTheme === 'clasico'
                 ? 'bg-[#16b84e] text-white shadow'
                 : 'text-slate-700 dark:text-slate-300'
@@ -543,7 +543,7 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
           <button
             type="button"
             onClick={() => setTableTheme('hielo')}
-            className={`min-h-[36px] px-3.5 py-1 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+            className={`${fullscreen ? 'min-h-[28px] px-2.5 text-[11px]' : 'min-h-[36px] px-3.5 text-xs'} py-1 rounded-xl font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors ${
               tableTheme === 'hielo'
                 ? 'bg-sky-500 text-white shadow'
                 : 'text-slate-700 dark:text-slate-300'
@@ -556,7 +556,7 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
       </div>
 
       {/* Prominent Retro Arcade LED Scoreboard */}
-      <div className="rounded-3xl bg-gradient-to-b from-[#0b1218] to-[#111c24] text-white p-3.5 sm:p-4 border-2 border-slate-700/80 shadow-[0_8px_24px_rgba(0,0,0,0.38)]">
+      <div className={`rounded-2xl bg-gradient-to-b from-[#0b1218] to-[#111c24] text-white ${fullscreen ? 'shrink-0 px-2.5 py-1' : 'p-3.5 sm:p-4'} border-2 border-slate-700/80 shadow-[0_8px_24px_rgba(0,0,0,0.38)]`}>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
           <div
             className={`rounded-2xl px-3 py-2 border transition-all ${
@@ -679,8 +679,8 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
       )}
 
       {/* 3D Framed Playfield */}
-      <div className="rounded-[24px] p-2 bg-gradient-to-b from-slate-600 via-slate-800 to-slate-950 shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
-        <div className="relative rounded-2xl overflow-hidden border-2 border-slate-900 bg-[#0c3b22]">
+      <div className={`rounded-[20px] p-1.5 bg-gradient-to-b from-slate-600 via-slate-800 to-slate-950 shadow-[0_18px_36px_rgba(0,0,0,0.55)] ${fullscreen ? 'flex-1 min-h-0 flex items-center justify-center' : ''}`}>
+        <div className={`relative rounded-xl overflow-hidden border-2 border-slate-900 bg-[#0c3b22] ${fullscreen ? 'w-full h-full flex items-center justify-center' : ''}`}>
           <canvas
             ref={canvasRef}
             width={W}
@@ -689,7 +689,7 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
             onTouchMove={(e) => {
               if (e.touches[0]) handlePointerMove(e.touches[0].clientY);
             }}
-            className="w-full h-auto block touch-none select-none cursor-ns-resize"
+            className={`${fullscreen ? 'w-full h-full object-contain' : 'w-full h-auto'} block touch-none select-none cursor-ns-resize`}
           />
 
           {phase === 'ready' && (

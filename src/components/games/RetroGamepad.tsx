@@ -93,10 +93,13 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
     btn.onHoldEnd?.();
   };
 
-  const dpadSize = compact ? 'w-[100px] h-[100px]' : 'w-[112px] h-[112px] sm:w-[128px] sm:h-[128px]';
+  const dpadSize =
+    fullscreen || compact
+      ? 'w-[74px] h-[74px] sm:w-[86px] sm:h-[86px]'
+      : 'w-[82px] h-[82px] sm:w-[94px] sm:h-[94px]';
   const armBase = fullscreen
-    ? 'bg-gradient-to-b from-slate-800/80 to-slate-950/90 backdrop-blur-xs border border-white/45 text-white shadow-[0_4px_0_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.28)]'
-    : 'bg-gradient-to-b from-slate-600 via-slate-700 to-slate-900 hover:from-slate-500 hover:to-slate-800 border border-slate-400/70 text-white shadow-[0_4px_0_#0f172a,inset_0_2px_0_rgba(255,255,255,0.25)]';
+    ? 'bg-gradient-to-b from-slate-700/90 to-slate-950/95 border border-white/40 text-white shadow-[0_3px_0_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.28)]'
+    : 'bg-gradient-to-b from-slate-600 via-slate-700 to-slate-900 hover:from-slate-500 hover:to-slate-800 border border-slate-400/70 text-white shadow-[0_3px_0_#0f172a,inset_0_1px_0_rgba(255,255,255,0.25)]';
 
   const armActive = 'translate-y-0.5 scale-95 brightness-125 ring-2 ring-[#ffd62e] shadow-[0_1px_0_#0f172a]';
 
@@ -110,17 +113,17 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
         aria-hidden="true"
         className={`absolute inset-1 rounded-full ${
           fullscreen
-            ? 'bg-black/30 border border-white/25'
-            : 'bg-gradient-to-b from-slate-950 to-slate-800 border border-slate-700 shadow-[inset_0_4px_8px_rgba(0,0,0,0.7)]'
+            ? 'bg-black/40 border border-white/20'
+            : 'bg-gradient-to-b from-slate-950 to-slate-800 border border-slate-700 shadow-[inset_0_3px_6px_rgba(0,0,0,0.7)]'
         }`}
       />
       <div
         aria-hidden="true"
         className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[34%] h-[34%] rounded-md ${
-          fullscreen ? 'bg-slate-950/60 border border-white/25' : 'bg-gradient-to-b from-slate-700 to-slate-900 border border-slate-600'
+          fullscreen ? 'bg-slate-950/75 border border-white/20' : 'bg-gradient-to-b from-slate-700 to-slate-900 border border-slate-600'
         } flex items-center justify-center`}
       >
-        <span className="w-3 h-3 rounded-full bg-black/50 border border-white/20 shadow-inner" />
+        <span className="w-2 h-2 rounded-full bg-black/55 border border-white/20" />
       </div>
 
       <button
@@ -131,11 +134,11 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
         onPointerUp={handleDirUp('up')}
         onPointerLeave={handleDirUp('up')}
         onPointerCancel={handleDirUp('up')}
-        className={`absolute top-0 left-1/2 -translate-x-1/2 w-[36%] h-[38%] rounded-t-xl flex items-center justify-center cursor-pointer transition-all ${armBase} ${
+        className={`absolute top-0 left-1/2 -translate-x-1/2 w-[36%] h-[38%] rounded-t-lg flex items-center justify-center cursor-pointer transition-all ${armBase} ${
           activeDir === 'up' ? armActive : ''
         }`}
       >
-        <ChevronUp className="w-5 h-5 drop-shadow" />
+        <ChevronUp className="w-4 h-4 drop-shadow" />
       </button>
 
       <button
@@ -146,11 +149,11 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
         onPointerUp={handleDirUp('down')}
         onPointerLeave={handleDirUp('down')}
         onPointerCancel={handleDirUp('down')}
-        className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-[36%] h-[38%] rounded-b-xl flex items-center justify-center cursor-pointer transition-all ${armBase} ${
+        className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-[36%] h-[38%] rounded-b-lg flex items-center justify-center cursor-pointer transition-all ${armBase} ${
           activeDir === 'down' ? armActive : ''
         }`}
       >
-        <ChevronDown className="w-5 h-5 drop-shadow" />
+        <ChevronDown className="w-4 h-4 drop-shadow" />
       </button>
 
       <button
@@ -161,11 +164,11 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
         onPointerUp={handleDirUp('left')}
         onPointerLeave={handleDirUp('left')}
         onPointerCancel={handleDirUp('left')}
-        className={`absolute left-0 top-1/2 -translate-y-1/2 w-[38%] h-[36%] rounded-l-xl flex items-center justify-center cursor-pointer transition-all ${armBase} ${
+        className={`absolute left-0 top-1/2 -translate-y-1/2 w-[38%] h-[36%] rounded-l-lg flex items-center justify-center cursor-pointer transition-all ${armBase} ${
           activeDir === 'left' ? armActive : ''
         }`}
       >
-        <ChevronLeft className="w-5 h-5 drop-shadow" />
+        <ChevronLeft className="w-4 h-4 drop-shadow" />
       </button>
 
       <button
@@ -176,16 +179,16 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
         onPointerUp={handleDirUp('right')}
         onPointerLeave={handleDirUp('right')}
         onPointerCancel={handleDirUp('right')}
-        className={`absolute right-0 top-1/2 -translate-y-1/2 w-[38%] h-[36%] rounded-r-xl flex items-center justify-center cursor-pointer transition-all ${armBase} ${
+        className={`absolute right-0 top-1/2 -translate-y-1/2 w-[38%] h-[36%] rounded-r-lg flex items-center justify-center cursor-pointer transition-all ${armBase} ${
           activeDir === 'right' ? armActive : ''
         }`}
       >
-        <ChevronRight className="w-5 h-5 drop-shadow" />
+        <ChevronRight className="w-4 h-4 drop-shadow" />
       </button>
     </div>
   );
 
-  // Render up to 5 round 3D arcade buttons with A, B, X, Y, C badges
+  // Render up to 5 compact round 3D arcade buttons with BIG centered A, B, X, Y, C letters
   const visibleActions = actions.slice(0, 5);
   const topRow = visibleActions.slice(0, 2);
   const bottomRow = visibleActions.slice(2, 5);
@@ -195,77 +198,68 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
     const colorCls = palette[idx % palette.length];
     const badge = btn.keyBadge || DEFAULT_KEY_BADGES[idx] || String(idx + 1);
     const isPressed = activeBtn === btn.id || btn.active;
+    const shortDesc = btn.sublabel ? `${btn.label} ${btn.sublabel}` : btn.label;
 
     return (
-      <div key={btn.id} className="relative flex flex-col items-center pt-2.5">
-        {/* Elevated 3D key letter badge above button */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-10 px-1.5 min-w-[18px] h-[16px] rounded-full bg-slate-950/90 border border-white/50 text-[9px] font-black text-[#ffd62e] flex items-center justify-center shadow-[0_2px_4px_rgba(0,0,0,0.5)] leading-none"
-        >
-          {badge}
-        </span>
+      <div key={btn.id} className="flex flex-col items-center gap-[2px]">
         <button
           type="button"
           disabled={btn.disabled}
-          aria-label={`${badge} - ${btn.label}`}
-          title={`${badge}: ${btn.label}`}
+          aria-label={`${badge} - ${shortDesc}`}
+          title={`${badge}: ${shortDesc}`}
           onPointerDown={handleBtnDown(btn)}
           onPointerUp={handleBtnUp(btn)}
           onPointerLeave={handleBtnUp(btn)}
           onPointerCancel={handleBtnUp(btn)}
           className={`relative select-none touch-none overflow-hidden ${
-            compact
-              ? 'w-[50px] h-[50px] text-[8.5px]'
-              : 'w-[52px] h-[52px] sm:w-[62px] sm:h-[62px] text-[9px] sm:text-[10px]'
-          } rounded-full border-2 font-display font-black uppercase leading-tight flex flex-col items-center justify-center gap-0.5 shadow-[0_5px_0_rgba(0,0,0,0.55),0_8px_16px_rgba(0,0,0,0.35),inset_0_3px_4px_rgba(255,255,255,0.45),inset_0_-4px_6px_rgba(0,0,0,0.3)] transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-            fullscreen ? 'backdrop-blur-xs' : ''
-          } ${colorCls} ${
+            fullscreen || compact
+              ? 'w-[38px] h-[38px] sm:w-[44px] sm:h-[44px]'
+              : 'w-[42px] h-[42px] sm:w-[48px] sm:h-[48px]'
+          } rounded-full border-2 font-display font-black uppercase leading-none flex items-center justify-center shadow-[0_3px_0_rgba(0,0,0,0.6),0_5px_10px_rgba(0,0,0,0.35),inset_0_2px_3px_rgba(255,255,255,0.45),inset_0_-3px_5px_rgba(0,0,0,0.3)] transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${colorCls} ${
             isPressed
-              ? 'translate-y-1 scale-95 ring-2 ring-white brightness-110 shadow-[0_1px_0_rgba(0,0,0,0.55),inset_0_2px_6px_rgba(0,0,0,0.35)]'
+              ? 'translate-y-0.5 scale-95 ring-2 ring-white brightness-115 shadow-[0_1px_0_rgba(0,0,0,0.55),inset_0_2px_5px_rgba(0,0,0,0.35)]'
               : ''
           }`}
         >
           {/* Specular 3D dome highlight */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-2 top-1 h-2.5 rounded-full bg-white/35 blur-[1px]"
+            className="pointer-events-none absolute inset-x-1.5 top-0.5 h-2 rounded-full bg-white/35 blur-[0.8px]"
           />
-          {btn.icon && <span className="relative shrink-0 leading-none drop-shadow">{btn.icon}</span>}
-          <span className="relative truncate max-w-[92%] tracking-tight drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
-            {btn.label}
+          <span className="relative text-[18px] sm:text-[21px] font-black leading-none tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+            {badge}
           </span>
-          {btn.sublabel && (
-            <span className="relative text-[7.5px] font-bold opacity-90 leading-none">{btn.sublabel}</span>
-          )}
         </button>
+        <span className="text-[7px] sm:text-[7.5px] font-bold leading-none text-slate-200/85 max-w-[44px] sm:max-w-[50px] truncate text-center">
+          {btn.label}
+        </span>
       </div>
     );
   };
 
   const renderStartPause = () => (
-    <div className="flex flex-col items-center justify-center gap-1.5 select-none">
+    <div className="flex flex-col items-center justify-center gap-1 select-none shrink-0">
       {centerLabel && (
-        <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-black/50 border border-white/15 text-[9px] font-bold text-emerald-300 tabular-nums">
+        <span className="inline-flex px-2 py-0.5 rounded-full bg-black/55 border border-white/15 text-[8.5px] sm:text-[9px] font-extrabold text-emerald-300 tabular-nums whitespace-nowrap">
           {centerLabel}
         </span>
       )}
-      <div className="flex items-center justify-center gap-2">
+      <div className="flex items-center justify-center gap-1.5">
         <button
           type="button"
           onClick={onStart}
           disabled={!onStart}
-          className="px-2.5 py-1.5 rounded-full bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 border border-emerald-200/80 text-white text-[9px] font-black uppercase tracking-wider shadow-[0_3px_0_#064e3b,inset_0_1px_0_rgba(255,255,255,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_#064e3b] flex items-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-default transition-all"
+          className="px-2 py-1 rounded-full bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 border border-emerald-200/80 text-white text-[8px] sm:text-[8.5px] font-black uppercase tracking-wide shadow-[0_2px_0_#064e3b] active:translate-y-0.5 flex items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-default transition-all"
           title="Start"
         >
           <Play className="w-2.5 h-2.5 fill-current" />
-          Start
+          <span>Start</span>
         </button>
         <button
           type="button"
           onClick={onPause}
           disabled={!onPause}
-          className={`px-2.5 py-1.5 rounded-full border text-[9px] font-black uppercase tracking-wider shadow-[0_3px_0_#1e293b,inset_0_1px_0_rgba(255,255,255,0.4)] active:translate-y-0.5 active:shadow-[0_1px_0_#1e293b] flex items-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-default transition-all ${
+          className={`px-2 py-1 rounded-full border text-[8px] sm:text-[8.5px] font-black uppercase tracking-wide shadow-[0_2px_0_#1e293b] active:translate-y-0.5 flex items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-default transition-all ${
             paused
               ? 'bg-gradient-to-b from-amber-300 to-amber-500 border-white text-slate-950 animate-pulse'
               : 'bg-gradient-to-b from-slate-500 to-slate-700 hover:from-slate-400 border-slate-300/80 text-white'
@@ -273,7 +267,7 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
           title="Pause"
         >
           <Pause className="w-2.5 h-2.5 fill-current" />
-          Pause
+          <span>Pause</span>
         </button>
       </div>
     </div>
@@ -286,12 +280,12 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
       aria-label="Botones de acción A B X Y C"
     >
       {topRow.length > 0 && (
-        <div className="flex items-center justify-end gap-1.5 sm:gap-2 pr-2 sm:pr-4">
+        <div className="flex items-center justify-end gap-1.5 pr-3 sm:pr-4">
           {topRow.map((btn, i) => renderActionBtn(btn, i))}
         </div>
       )}
       {bottomRow.length > 0 && (
-        <div className="flex items-center justify-end gap-1.5 sm:gap-2">
+        <div className="flex items-center justify-end gap-1.5">
           {bottomRow.map((btn, i) => renderActionBtn(btn, i + 2))}
         </div>
       )}
@@ -300,19 +294,20 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
 
   if (fullscreen) {
     return (
-      <div className="fixed inset-x-2 sm:inset-x-5 bottom-2 sm:bottom-3 z-[85] flex items-end justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto">{renderDpad()}</div>
-        {(onStart || onPause) && (
-          <div className="pointer-events-auto mb-2">{renderStartPause()}</div>
-        )}
-        <div className="pointer-events-auto">{renderButtonsCluster()}</div>
+      <div
+        className="shrink-0 w-full rounded-t-2xl bg-gradient-to-b from-[#1e2636]/95 to-[#0b0f18]/98 border-t border-white/20 px-2.5 py-1.5 sm:px-5 sm:py-2 flex items-center justify-between gap-2 shadow-[0_-6px_18px_rgba(0,0,0,0.45)]"
+        aria-label="Control retro 3D"
+      >
+        {renderDpad()}
+        {renderStartPause()}
+        {renderButtonsCluster()}
       </div>
     );
   }
 
   return (
     <div
-      className="w-full rounded-[2rem] bg-gradient-to-b from-[#343c4a] via-[#1f2632] to-[#11161f] border-2 border-slate-500/80 shadow-[0_12px_28px_rgba(0,0,0,0.5),inset_0_2px_0_rgba(255,255,255,0.2)] px-2.5 py-2.5 sm:px-5 sm:py-3.5 flex items-center justify-between gap-1.5 sm:gap-3"
+      className="shrink-0 w-full rounded-2xl bg-gradient-to-b from-[#343c4a] via-[#1f2632] to-[#11161f] border border-slate-500/80 shadow-[0_8px_20px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.2)] px-2.5 py-1.5 sm:px-4 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-3"
       aria-label="Control retro 3D"
     >
       {renderDpad()}

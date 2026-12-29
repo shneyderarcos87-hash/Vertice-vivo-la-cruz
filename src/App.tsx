@@ -2561,12 +2561,15 @@ export default function App() {
                   } catch {
                     // ignore
                   }
-                  await supabase.from('app_settings').upsert({
-                    setting_key: 'visual_config',
-                    setting_value: nextSettings,
-                    updated_by: currentUserId || null,
-                    updated_at: new Date().toISOString(),
-                  });
+                  await supabase.from('app_settings').upsert(
+                    {
+                      setting_key: 'visual_config',
+                      setting_value: nextSettings,
+                      updated_by: currentUserId || null,
+                      updated_at: new Date().toISOString(),
+                    },
+                    { onConflict: 'setting_key' }
+                  );
                 }}
               />
             )}
@@ -2912,12 +2915,15 @@ export default function App() {
               } catch {
                 // ignore
               }
-              await supabase.from('app_settings').upsert({
-                setting_key: 'visual_config',
-                setting_value: nextSettings,
-                updated_by: currentUserId || null,
-                updated_at: new Date().toISOString(),
-              });
+              await supabase.from('app_settings').upsert(
+                {
+                  setting_key: 'visual_config',
+                  setting_value: nextSettings,
+                  updated_by: currentUserId || null,
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: 'setting_key' }
+              );
             }}
             onBack={handleGoBack}
           />
@@ -3073,12 +3079,15 @@ export default function App() {
               } catch {
                 // ignore
               }
-              await supabase.from('app_settings').upsert({
-                setting_key: 'visual_config',
-                setting_value: nextSettings,
-                updated_by: currentUserId || null,
-                updated_at: new Date().toISOString(),
-              });
+              await supabase.from('app_settings').upsert(
+                {
+                  setting_key: 'visual_config',
+                  setting_value: nextSettings,
+                  updated_by: currentUserId || null,
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: 'setting_key' }
+              );
             }}
             onRequireAuth={() => setScreen('auth')}
             onBack={handleGoBack}
@@ -3719,12 +3728,15 @@ export default function App() {
                       appBgColor: undefined,
                       appBgImageUrl: undefined,
                     };
-                    await supabase.from('app_settings').upsert({
-                      setting_key: 'visual_config',
-                      setting_value: nextGlobal,
-                      updated_by: currentUserId,
-                      updated_at: new Date().toISOString(),
-                    });
+                    await supabase.from('app_settings').upsert(
+                      {
+                        setting_key: 'visual_config',
+                        setting_value: nextGlobal,
+                        updated_by: currentUserId,
+                        updated_at: new Date().toISOString(),
+                      },
+                      { onConflict: 'setting_key' }
+                    );
                     setVisualSettings(nextGlobal);
                   }
                   setThemeStatusMsg('Tema restablecido.');
@@ -3756,12 +3768,15 @@ export default function App() {
                       appBgColor: nextOverride.appBgColor || undefined,
                       appBgImageUrl: nextOverride.appBgImageUrl || undefined,
                     };
-                    await supabase.from('app_settings').upsert({
-                      setting_key: 'visual_config',
-                      setting_value: nextGlobal,
-                      updated_by: currentUserId,
-                      updated_at: new Date().toISOString(),
-                    });
+                    await supabase.from('app_settings').upsert(
+                      {
+                        setting_key: 'visual_config',
+                        setting_value: nextGlobal,
+                        updated_by: currentUserId,
+                        updated_at: new Date().toISOString(),
+                      },
+                      { onConflict: 'setting_key' }
+                    );
                     setVisualSettings(nextGlobal);
                   }
                   setThemeModalOpen(false);

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ASSETS } from '../constants/assets';
 
 interface BrandLogoProps {
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'splash' | 'lg';
   animated?: 'alive' | 'action';
 }
 
@@ -11,9 +11,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', animated = 'a
   const dim =
     size === 'lg'
       ? 'w-80 h-80 sm:w-[420px] sm:h-[420px]'
-      : size === 'sm'
-        ? 'w-20 h-20 sm:w-[96px] sm:h-[96px]'
-        : 'w-36 h-36 sm:w-44 sm:h-44';
+      : size === 'splash'
+        ? 'w-[232px] h-[232px] sm:w-[298px] sm:h-[298px]'
+        : size === 'sm'
+          ? 'w-20 h-20 sm:w-[96px] sm:h-[96px]'
+          : 'w-36 h-36 sm:w-44 sm:h-44';
   const animClass = animated === 'action' ? 'vv-logo-splash-action' : 'vv-logo-alive';
 
   return (

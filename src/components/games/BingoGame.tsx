@@ -741,10 +741,11 @@ export const BingoGame: React.FC<BingoGameProps> = ({
     <div
       className={
         fullscreen
-          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-[#17286e] via-[#1c225a] to-[#0b102d] p-2 pb-[154px] text-white gap-2 overflow-y-auto'
+          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-[#17286e] via-[#1c225a] to-[#0b102d] px-1.5 pt-1.5 pb-0 text-white gap-1.5 overflow-hidden'
           : 'rounded-3xl bg-gradient-to-b from-[#192f7d] via-[#1a245e] to-[#0d1438] border-2 border-[#ffe370]/60 p-3 sm:p-4 text-white space-y-3 shadow-[0_14px_38px_rgba(11,16,45,0.5)]'
       }
     >
+      <div className={fullscreen ? 'flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5 pb-1' : 'space-y-3'}>
       {/* Top Bar: Golden B Coin, Chips, Controls & Speed */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -1329,6 +1330,8 @@ export const BingoGame: React.FC<BingoGameProps> = ({
           </button>
         </div>
       )}
+
+      </div>
 
       {/* 100-Card Selector Modal */}
       {showCardPicker && (

@@ -71,7 +71,7 @@ export const SplashView: React.FC<SplashViewProps> = ({
 
       {/* Center focal identity */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-4 text-center max-w-xl mx-auto w-full">
-        <BrandLogo size="md" animated="action" />
+        <BrandLogo size="splash" animated="action" />
         <h1 className="mt-3 font-display text-4xl sm:text-6xl font-black tracking-tight text-balance">
           {!brandTitle ||
           brandTitle.trim().toLowerCase() === 'vértice vivo' ||

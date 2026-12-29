@@ -88,7 +88,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   const filteredPosts = useMemo(() => {
     return posts.filter((p) => {
       const cat = normalizeCategoryKey(p.category);
-      if (['bolsa_inbox', 'cinehoy', 'tocadisco', 'cinehoy_pedidos', 'mototaxi', 'carrera_completada', 'venta_registrada'].includes(cat) && category !== cat) {
+      if (['bolsa_inbox', 'cinehoy', 'tocadisco', 'cinehoy_pedidos', 'mototaxi', 'carrera_completada', 'venta_registrada', 'encuesta', 'envivo_evento'].includes(cat) && category !== cat) {
         return false;
       }
       if (category === 'compra') {

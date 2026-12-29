@@ -3,9 +3,15 @@ import { ExternalLink, MapPin, Plus, Radio, Save, Trash2, Tv, Video, X } from 'l
 import { buildFacebookEmbedSrc, normalizeFacebookLiveUrl } from '../lib/facebookLive';
 import { AppVisualSettings } from '../types';
 import { supabase } from '../lib/supabase';
+import {
+  encodePostDescription,
+  parsePostRecord,
+  publishPostDirectly,
+} from '../lib/postMeta';
 import { normalizeMunicipalityKey } from '../lib/municipalSettings';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { recordAuditEvent } from '../lib/auditLog';
+import type { PostRecord } from '../types';
 
 export interface LiveEventStream {
   id: string;
@@ -73,36 +79,60 @@ function readLocalStreams(): LiveEventStream[] {
 
 async function syncStreamsFromCloud(): Promise<LiveEventStream[]> {
   try {
-    const { data } = await supabase
-      .from('app_settings')
-      .select('setting_value')
-      .eq('setting_key', LIVE_SETTING_KEY)
-      .maybeSingle();
-    if (Array.isArray(data?.setting_value)) {
-      const cloud = data.setting_value as LiveEventStream[];
-      localStorage.setItem(LIVE_LOCAL_KEY, JSON.stringify(cloud));
-      return cloud;
-    }
+    const [postsRes, legacyRes] = await Promise.all([
+      supabase
+        .from('posts')
+        .select('*')
+        .eq('category', 'envivo_evento')
+        .neq('status', 'removed')
+        .order('created_at', { ascending: false })
+        .limit(40),
+      supabase
+        .from('app_settings')
+        .select('setting_value')
+        .eq('setting_key', LIVE_SETTING_KEY)
+        .maybeSingle(),
+    ]);
+
+    const fromPosts: LiveEventStream[] = ((postsRes.data || []) as PostRecord[])
+      .map((row) => {
+        const parsed = parsePostRecord(row);
+        const specs = parsed.meta.specs || {};
+        const url = specs['LiveURL'] || '';
+        if (!url) return null;
+        return {
+          id: row.id,
+          title: parsed.title,
+          description: parsed.cleanDescription || undefined,
+          municipality: row.zone || 'La Cruz',
+          url,
+          platform: specs['Plataforma'] === 'youtube' ? 'youtube' : 'facebook',
+          authorId: row.owner_id,
+          authorName: parsed.meta.authorName || 'Camarógrafo',
+          active: true,
+          createdAt: row.created_at,
+        } as LiveEventStream;
+      })
+      .filter((x): x is LiveEventStream => Boolean(x));
+
+    const legacy: LiveEventStream[] = Array.isArray(legacyRes.data?.setting_value)
+      ? (legacyRes.data!.setting_value as LiveEventStream[])
+      : [];
+
+    const seen = new Set(fromPosts.map((s) => s.id));
+    const merged = [...fromPosts, ...legacy.filter((s) => !seen.has(s.id))];
+    localStorage.setItem(LIVE_LOCAL_KEY, JSON.stringify(merged));
+    return merged;
   } catch {
-    // ignore
+    return readLocalStreams();
   }
-  return readLocalStreams();
 }
 
-async function persistStreams(list: LiveEventStream[]): Promise<void> {
+function saveLocalStreams(list: LiveEventStream[]): void {
   try {
     localStorage.setItem(LIVE_LOCAL_KEY, JSON.stringify(list));
   } catch {
     // ignore
-  }
-  try {
-    await supabase.from('app_settings').upsert({
-      setting_key: LIVE_SETTING_KEY,
-      setting_value: list,
-      updated_at: new Date().toISOString(),
-    });
-  } catch {
-    // local cache saved
   }
 }
 
@@ -225,28 +255,58 @@ export const FacebookLiveCard: React.FC<FacebookLiveCardProps> = ({
 
     setSaving(true);
     setFeedback(null);
+    const platform: 'youtube' | 'facebook' = ytId ? 'youtube' : 'facebook';
+    const finalUrl = ytId ? cleanUrl : fbNorm || cleanUrl;
+    const targetMuni = streamMuni || activeMunicipality || 'La Cruz';
+
+    let savedId = `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (currentUserId) {
+      const encoded = encodePostDescription(streamDesc.trim().slice(0, 180) || '', {
+        authorName: currentUserName || 'Camarógrafo',
+        specs: {
+          EnVivo: '1',
+          Plataforma: platform,
+          LiveURL: finalUrl,
+        },
+      });
+      const { id, error } = await publishPostDirectly({
+        owner_id: currentUserId,
+        category: 'envivo_evento',
+        title: cleanTitle.slice(0, 110),
+        description: encoded,
+        price: null,
+        contact: '',
+        zone: targetMuni,
+      });
+      if (id && !error) {
+        savedId = id;
+      }
+    }
+
     const item: LiveEventStream = {
-      id: `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: savedId,
       title: cleanTitle.slice(0, 110),
       description: streamDesc.trim().slice(0, 180) || undefined,
-      municipality: streamMuni || activeMunicipality || 'La Cruz',
-      url: ytId ? cleanUrl : fbNorm || cleanUrl,
-      platform: ytId ? 'youtube' : 'facebook',
+      municipality: targetMuni,
+      url: finalUrl,
+      platform,
       authorId: currentUserId,
       authorName: currentUserName || 'Camarógrafo',
       active: true,
       createdAt: new Date().toISOString(),
     };
-    const next = [item, ...streams].slice(0, 40);
+    const next = [item, ...streams.filter((s) => s.id !== savedId)].slice(0, 40);
     setStreams(next);
-    await persistStreams(next);
+    saveLocalStreams(next);
     setSaving(false);
     setStreamTitle('');
     setStreamDesc('');
     setStreamUrl('');
     setShowCommunityForm(false);
     setFeedback({
-      text: `¡En vivo publicado para ${item.municipality}! Ya se ve en la portada principal de ese municipio.`,
+      text: currentUserId
+        ? `¡En vivo publicado para ${item.municipality}! Ya se ve en la portada principal de ese municipio.`
+        : `Guardado localmente para ${item.municipality}. Inicia sesión para compartirlo con toda la comunidad.`,
     });
     recordAuditEvent(
       `${item.authorName} lanzó una transmisión en vivo ("${item.title}") para ${item.municipality}.`,
@@ -258,14 +318,34 @@ export const FacebookLiveCard: React.FC<FacebookLiveCardProps> = ({
 
   const confirmDeleteStream = async () => {
     if (!pendingDelete) return;
-    const next = streams.filter((s) => s.id !== pendingDelete.id);
+    const target = pendingDelete;
+    if (!target.id.startsWith('live-')) {
+      const { error } = await supabase
+        .from('posts')
+        .update({ status: 'removed' })
+        .eq('id', target.id);
+      if (error) {
+        await supabase.from('posts').delete().eq('id', target.id);
+      }
+    } else {
+      const legacyRemaining = streams.filter((s) => s.id !== target.id && s.id.startsWith('live-'));
+      await supabase.from('app_settings').upsert(
+        {
+          setting_key: LIVE_SETTING_KEY,
+          setting_value: legacyRemaining,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'setting_key' }
+      );
+    }
+    const next = streams.filter((s) => s.id !== target.id);
     setStreams(next);
-    await persistStreams(next);
+    saveLocalStreams(next);
     recordAuditEvent(
-      `${currentUserName || 'Usuario'} finalizó y eliminó el en vivo "${pendingDelete.title}" (${pendingDelete.municipality}).`,
+      `${currentUserName || 'Usuario'} finalizó y eliminó el en vivo "${target.title}" (${target.municipality}).`,
       'eliminacion',
       currentUserName || 'Usuario',
-      pendingDelete.municipality
+      target.municipality
     );
     setPendingDelete(null);
   };

@@ -517,8 +517,8 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
 
   return (
     <div
-      className={`relative rounded-3xl overflow-hidden border-[3px] border-[#facc15] shadow-[0_18px_50px_rgba(0,0,0,0.65)] text-white ${
-        fullscreen ? 'w-full max-w-5xl mx-auto' : 'w-full'
+      className={`relative rounded-3xl border-[3px] border-[#facc15] shadow-[0_18px_50px_rgba(0,0,0,0.65)] text-white ${
+        fullscreen ? 'w-full max-w-5xl mx-auto max-h-full overflow-y-auto' : 'w-full overflow-hidden'
       }`}
       style={{
         background: 'linear-gradient(180deg, #0ea5e9 0%, #1d4ed8 14%, #0b1c5c 52%, #06103a 88%, #0284c7 100%)',

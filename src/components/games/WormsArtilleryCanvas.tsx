@@ -1148,7 +1148,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     <div
       className={
         fullscreen
-          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-sky-900 via-sky-800 to-emerald-950 p-1.5 text-white gap-1 overflow-hidden'
+          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-sky-900 via-sky-800 to-emerald-950 px-1 pt-1 pb-0 text-white gap-1 overflow-hidden'
           : 'rounded-3xl bg-gradient-to-b from-sky-800 via-sky-700 to-emerald-950 border border-sky-400/50 p-1.5 sm:p-2.5 text-white space-y-1.5 shadow-xl'
       }
     >

@@ -81,12 +81,15 @@ export async function saveMunicipalOverride(
     // ignore
   }
   try {
-    await supabase.from('app_settings').upsert({
-      setting_key: SETTING_KEY,
-      setting_value: next,
-      updated_by: updatedByUserId || null,
-      updated_at: new Date().toISOString(),
-    });
+    await supabase.from('app_settings').upsert(
+      {
+        setting_key: SETTING_KEY,
+        setting_value: next,
+        updated_by: updatedByUserId || null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'setting_key' }
+    );
   } catch {
     // local cache already saved
   }
@@ -157,11 +160,14 @@ export async function addPermDeletedMessageIds(ids: string[]): Promise<void> {
   });
   writeIdSetLocal(DEL_MSGS_LOCAL, set);
   try {
-    await supabase.from('app_settings').upsert({
-      setting_key: DEL_MSGS_KEY,
-      setting_value: Array.from(set).slice(-800),
-      updated_at: new Date().toISOString(),
-    });
+    await supabase.from('app_settings').upsert(
+      {
+        setting_key: DEL_MSGS_KEY,
+        setting_value: Array.from(set).slice(-800),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'setting_key' }
+    );
   } catch {
     // local tombstone already saved
   }
@@ -195,11 +201,14 @@ export async function addPermDeletedUserId(userId: string): Promise<void> {
   set.add(String(userId));
   writeIdSetLocal(DEL_USERS_LOCAL, set);
   try {
-    await supabase.from('app_settings').upsert({
-      setting_key: DEL_USERS_KEY,
-      setting_value: Array.from(set).slice(-800),
-      updated_at: new Date().toISOString(),
-    });
+    await supabase.from('app_settings').upsert(
+      {
+        setting_key: DEL_USERS_KEY,
+        setting_value: Array.from(set).slice(-800),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'setting_key' }
+    );
   } catch {
     // local tombstone already saved
   }

@@ -88,11 +88,14 @@ export function recordAuditEvent(
   if (syncTimer) window.clearTimeout(syncTimer);
   syncTimer = window.setTimeout(async () => {
     try {
-      await supabase.from('app_settings').upsert({
-        setting_key: SETTING_KEY,
-        setting_value: next.slice(0, 120),
-        updated_at: new Date().toISOString(),
-      });
+      await supabase.from('app_settings').upsert(
+        {
+          setting_key: SETTING_KEY,
+          setting_value: next.slice(0, 120),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'setting_key' }
+      );
     } catch {
       // ignore RLS errors on anonymous sessions
     }
