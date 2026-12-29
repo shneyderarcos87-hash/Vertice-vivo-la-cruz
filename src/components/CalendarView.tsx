@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Bell,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import { syncAppUnreadBadge } from '../lib/appBadge';
 import { AppScreen, ParsedPost } from '../types';
 
 export interface CalendarNoteItem {
@@ -28,6 +30,7 @@ export interface CalendarNoteItem {
     | 'subasta'
     | 'empeno';
   notes?: string;
+  alarmEnabled?: boolean;
   createdAt: string;
 }
 
@@ -161,6 +164,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [noteTime, setNoteTime] = useState('');
   const [noteKind, setNoteKind] = useState<CalendarNoteItem['kind']>('personal');
   const [noteDetails, setNoteDetails] = useState('');
+  const [noteAlarm, setNoteAlarm] = useState(true);
   const [savingNote, setSavingNote] = useState(false);
 
   const eventPostsByDate = useMemo(() => {
@@ -328,19 +332,53 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     e.preventDefault();
     if (!noteTitle.trim()) return;
     setSavingNote(true);
-    await onAddNote({
+    const newItem: CalendarNoteItem = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       date: selectedKey,
       title: noteTitle.trim(),
       time: noteTime.trim() || undefined,
       kind: noteKind,
       notes: noteDetails.trim() || undefined,
+      alarmEnabled: noteAlarm,
       createdAt: new Date().toISOString(),
-    });
+    };
+    await onAddNote(newItem);
+    if (noteAlarm) {
+      // Update OS app icon badge with pending alarms/reminders count for today/upcoming
+      try {
+        const upcomingAlarms = [...notes, newItem].filter(
+          (n) => n.alarmEnabled !== false && n.date >= todayKey
+        ).length;
+        syncAppUnreadBadge(upcomingAlarms);
+        if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          void Notification.requestPermission().catch(() => {});
+        }
+        // Persist local inbox reminder so it appears in Mensajes / alarmas
+        const key = 'vv_calendar_alarms_inbox_v1';
+        const existing = JSON.parse(localStorage.getItem(key) || '[]');
+        localStorage.setItem(
+          key,
+          JSON.stringify([
+            {
+              id: newItem.id,
+              title: `Alarma: ${newItem.title}`,
+              body: `Programada para el ${newItem.date}${newItem.time ? ` a las ${newItem.time}` : ''}. ${newItem.notes || ''}`,
+              date: newItem.date,
+              time: newItem.time || '08:00',
+              createdAt: newItem.createdAt,
+            },
+            ...(Array.isArray(existing) ? existing : []).slice(0, 29),
+          ])
+        );
+      } catch {
+        // ignore notification errors
+      }
+    }
     setSavingNote(false);
     setNoteTitle('');
     setNoteTime('');
     setNoteDetails('');
+    setNoteAlarm(true);
     setShowAddForm(false);
   };
 
@@ -603,6 +641,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   />
                 </div>
 
+                <label className="flex items-center gap-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-xs font-bold text-slate-800 dark:text-amber-100 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={noteAlarm}
+                    onChange={(e) => setNoteAlarm(e.target.checked)}
+                    className="w-4 h-4 accent-[#16b84e]"
+                  />
+                  <Bell className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span>Activar alarma y enviar recordatorio a mensajes + ícono de la app</span>
+                </label>
+
                 <button
                   type="submit"
                   disabled={savingNote}
@@ -687,6 +736,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           <Clock className="w-3 h-3 inline" />
                           <span className="tabular-nums">{n.time}</span>
                         </>
+                      )}
+                      {n.alarmEnabled !== false && (
+                        <Bell className="w-3 h-3 text-amber-500 shrink-0" />
                       )}
                     </p>
                     <p className="font-display font-bold text-sm text-slate-900 dark:text-white mt-0.5">

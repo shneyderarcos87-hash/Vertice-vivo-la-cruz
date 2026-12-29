@@ -127,6 +127,14 @@ export const ForumView: React.FC<ForumViewProps> = ({
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [customStickers, setCustomStickers] = useState<Array<{ id: string; dataUrl: string; name: string }>>(() => {
+    try {
+      const raw = localStorage.getItem('vv_custom_stickers_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const [selectedUser, setSelectedUser] = useState<{
     id: string;
     name: string;
@@ -899,39 +907,139 @@ export const ForumView: React.FC<ForumViewProps> = ({
               </button>
             </div>
             {pickerTab === 'stickers' ? (
-              <div className="p-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-44 overflow-y-auto">
-                {STICKER_LIST.map((st) => (
-                  <button
-                    key={st.label}
-                    type="button"
-                    onClick={() => {
-                      const stickerText = `${st.emoji}  ${st.label}`;
-                      const msg: LatinChatMessage = {
-                        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                        senderId: mySenderId,
-                        senderName: mySenderName,
-                        senderAvatar: profile?.avatar_url || null,
-                        zone: myZone,
-                        text: stickerText,
-                        sticker: { emoji: st.emoji, label: st.label },
-                        createdAt: new Date().toISOString(),
-                      };
-                      setMessages((prev) => filterTodayForumMessages([...prev, msg]).slice(-120));
-                      channelRef.current?.send({
-                        type: 'broadcast',
-                        event: 'latinchat:msg',
-                        payload: msg,
-                      });
-                      setShowEmojiPicker(false);
-                    }}
-                    className="p-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-700 text-center cursor-pointer flex flex-col items-center gap-0.5"
-                  >
-                    <span className="text-2xl leading-none">{st.emoji}</span>
-                    <span className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200 leading-tight">
-                      {st.label}
-                    </span>
-                  </button>
-                ))}
+              <div className="p-2 space-y-2 max-h-56 overflow-y-auto">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                  <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">
+                    Stickers locales y de tu galería / carpeta de WhatsApp
+                  </span>
+                  <label className="min-h-[28px] px-2.5 py-1 rounded-lg bg-[#16b84e] text-white text-[10.5px] font-bold cursor-pointer inline-flex items-center gap-1 shrink-0">
+                    <ImagePlus className="w-3 h-3" />
+                    <span>Importar stickers</span>
+                    <input
+                      type="file"
+                      accept="image/webp,image/png,image/gif"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files || []).slice(0, 12);
+                        e.target.value = '';
+                        files.forEach((file) => {
+                          if (file.size > 380 * 1024) {
+                            setChatNotice(`"${file.name}" pesa mucho (>380 KB). Usa stickers ligeros.`);
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result !== 'string') return;
+                            const nextItem = {
+                              id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                              dataUrl: reader.result,
+                              name: file.name.replace(/\.[^.]+$/, ''),
+                            };
+                            setCustomStickers((prev) => {
+                              const next = [nextItem, ...prev].slice(0, 30);
+                              try {
+                                localStorage.setItem('vv_custom_stickers_v1', JSON.stringify(next));
+                              } catch {
+                                setChatNotice('Espacio local de stickers lleno.');
+                              }
+                              return next;
+                            });
+                          };
+                          reader.readAsDataURL(file);
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {customStickers.length > 0 && (
+                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                    {customStickers.map((cs) => (
+                      <div key={cs.id} className="relative group">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const msg: LatinChatMessage = {
+                              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                              senderId: mySenderId,
+                              senderName: mySenderName,
+                              senderAvatar: profile?.avatar_url || null,
+                              zone: myZone,
+                              text: '',
+                              imageUrl: cs.dataUrl,
+                              createdAt: new Date().toISOString(),
+                            };
+                            setMessages((prev) => filterTodayForumMessages([...prev, msg]).slice(-120));
+                            channelRef.current?.send({
+                              type: 'broadcast',
+                              event: 'latinchat:msg',
+                              payload: msg,
+                            });
+                            setShowEmojiPicker(false);
+                          }}
+                          className="w-full aspect-square p-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-[#16b84e] cursor-pointer flex items-center justify-center"
+                          title={cs.name}
+                        >
+                          <img src={cs.dataUrl} alt={cs.name} className="w-full h-full object-contain" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Quitar sticker"
+                          onClick={() => {
+                            setCustomStickers((prev) => {
+                              const next = prev.filter((x) => x.id !== cs.id);
+                              try {
+                                localStorage.setItem('vv_custom_stickers_v1', JSON.stringify(next));
+                              } catch {
+                                // ignore
+                              }
+                              return next;
+                            });
+                          }}
+                          className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {STICKER_LIST.map((st) => (
+                    <button
+                      key={st.label}
+                      type="button"
+                      onClick={() => {
+                        const stickerText = `${st.emoji}  ${st.label}`;
+                        const msg: LatinChatMessage = {
+                          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                          senderId: mySenderId,
+                          senderName: mySenderName,
+                          senderAvatar: profile?.avatar_url || null,
+                          zone: myZone,
+                          text: stickerText,
+                          sticker: { emoji: st.emoji, label: st.label },
+                          createdAt: new Date().toISOString(),
+                        };
+                        setMessages((prev) => filterTodayForumMessages([...prev, msg]).slice(-120));
+                        channelRef.current?.send({
+                          type: 'broadcast',
+                          event: 'latinchat:msg',
+                          payload: msg,
+                        });
+                        setShowEmojiPicker(false);
+                      }}
+                      className="p-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-700 text-center cursor-pointer flex flex-col items-center gap-0.5"
+                    >
+                      <span className="text-2xl leading-none">{st.emoji}</span>
+                      <span className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200 leading-tight">
+                        {st.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="p-2.5 grid grid-cols-7 sm:grid-cols-14 gap-1.5 max-h-44 overflow-y-auto">

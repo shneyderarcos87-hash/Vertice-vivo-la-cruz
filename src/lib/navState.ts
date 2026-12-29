@@ -45,6 +45,7 @@ const VALID_SCREENS = new Set<AppScreen>([
   'perdidos',
   'gps',
   'farmacias_turno',
+  'encuestas',
   'vertice_box',
   'emisoras',
   'favoritos',

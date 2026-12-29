@@ -137,7 +137,7 @@ export const TokenBankModal: React.FC<TokenBankModalProps> = ({ open, onClose })
             onClick={onClose}
             className="w-full min-h-[44px] rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-sm font-extrabold cursor-pointer"
           >
-            Entendido, volver
+            Entendido, regresar
           </button>
         </div>
       </div>

@@ -134,7 +134,7 @@ export const LocationSelectorModal: React.FC<LocationSelectorModalProps> = ({
                   }}
                   className="text-[11px] font-bold text-[#16b84e] hover:underline whitespace-nowrap cursor-pointer"
                 >
-                  volver a mi ciudad
+                  regresar a mi ciudad
                 </button>
               )}
             </div>

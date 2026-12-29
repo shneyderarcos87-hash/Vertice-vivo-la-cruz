@@ -49,6 +49,9 @@ interface AuthSuccessOptions {
 
 interface AuthViewProps {
   darkMode: boolean;
+  locationSelectorEnabled?: boolean;
+  activeLocation?: LocationScope;
+  onSelectLocation?: (loc: LocationScope) => void;
   onToggleDark: () => void;
   onBack: () => void;
   onGuest: () => void;
@@ -57,6 +60,9 @@ interface AuthViewProps {
 
 export const AuthView: React.FC<AuthViewProps> = ({
   darkMode,
+  locationSelectorEnabled = false,
+  activeLocation = DEFAULT_LOCATION,
+  onSelectLocation,
   onToggleDark,
   onBack,
   onGuest,
@@ -65,6 +71,26 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loginDepartment, setLoginDepartment] = useState<string>(activeLocation.department);
+  const [loginMunicipality, setLoginMunicipality] = useState<string>(activeLocation.municipality);
+  const [loginGpsLoading, setLoginGpsLoading] = useState(false);
+  const [loginGpsMsg, setLoginGpsMsg] = useState<string | null>(null);
+
+  // Email OTP Verification state (sent on signup / unconfirmed login)
+  const [pendingOtp, setPendingOtp] = useState<{
+    email: string;
+    password: string;
+    displayName: string;
+    phone: string;
+    cedula: string;
+    address: string;
+    age: number;
+    gender: string;
+    formattedZone: string;
+    regLocation: LocationScope;
+  } | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [resendingOtp, setResendingOtp] = useState(false);
 
   // Registration fields aligned with public.profiles
   const [displayName, setDisplayName] = useState('');
@@ -82,8 +108,30 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
 
   const availableMunicipalities = getMunicipalitiesByDepartment(regDepartment);
+  const loginMunicipalities = getMunicipalitiesByDepartment(loginDepartment);
   const isLaCruzSelected =
     regDepartment === DEFAULT_LOCATION.department && regMunicipality === DEFAULT_LOCATION.municipality;
+
+  const handleSelectLoginLocation = (department: string, municipality: string) => {
+    setLoginDepartment(department);
+    setLoginMunicipality(municipality);
+    const next: LocationScope = { country: 'Colombia', department, municipality };
+    saveActiveLocation(next);
+    onSelectLocation?.(next);
+  };
+
+  const handleDetectLoginGps = async () => {
+    setLoginGpsLoading(true);
+    setLoginGpsMsg(null);
+    const res = await detectColombiaLocationByGps();
+    setLoginGpsLoading(false);
+    if (res.location) {
+      handleSelectLoginLocation(res.location.department, res.location.municipality);
+      setLoginGpsMsg(`Ubicado en: ${formatLocationLabel(res.location)}`);
+    } else {
+      setLoginGpsMsg(res.error || 'No pudimos detectar tu ubicación por GPS.');
+    }
+  };
 
   const handleDetectRegistrationGps = async () => {
     setGpsDetecting(true);
@@ -248,8 +296,25 @@ export const AuthView: React.FC<AuthViewProps> = ({
           const msgLower = error.message.toLowerCase();
           if (msgLower.includes('email not confirmed')) {
             setErrorMsg(
-              'Tu correo aún no está confirmado en Supabase. Confírmalo en Supabase Auth (Auto Confirm), desactiva "Confirm email" o entra con "Continuar con Google / Gmail".'
+              'Tu correo aún no ha sido verificado con código. Te enviaremos un código para activarlo.'
             );
+            setPendingOtp({
+              email: cleanEmail,
+              password,
+              displayName: '',
+              phone: '',
+              cedula: '',
+              address: '',
+              age: 18,
+              gender: '',
+              formattedZone: `${loginMunicipality}, ${loginDepartment}`,
+              regLocation: {
+                country: 'Colombia',
+                department: loginDepartment,
+                municipality: loginMunicipality,
+              },
+            });
+            supabase.auth.resend({ type: 'signup', email: cleanEmail }).catch(() => {});
           } else if (msgLower.includes('invalid login credentials')) {
             setErrorMsg(
               'Correo o contraseña incorrectos. Si es tu primera vez o usabas Google, crea tu cuenta primero o usa "¿Olvidaste tu contraseña?".'
@@ -258,6 +323,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
             setErrorMsg(error.message);
           }
           return;
+        }
+
+        if (locationSelectorEnabled) {
+          const chosenLoc: LocationScope = {
+            country: 'Colombia',
+            department: loginDepartment,
+            municipality: loginMunicipality,
+          };
+          saveActiveLocation(chosenLoc);
+          onSelectLocation?.(chosenLoc);
         }
 
         if (data.user) {
@@ -351,6 +426,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
           saveRegisteredLocation(regLocation);
           saveActiveLocation(regLocation);
+          onSelectLocation?.(regLocation);
 
           const verifiedEmail = (data.user.email || email.trim()).toLowerCase();
           recordCreatedAccountEmail(verifiedEmail);
@@ -366,11 +442,24 @@ export const AuthView: React.FC<AuthViewProps> = ({
             isNewRegistration: true,
           });
         } else if (data.user) {
-          recordCreatedAccountEmail((data.user.email || email.trim()).toLowerCase());
+          const cleanEmail = (data.user.email || email.trim()).toLowerCase();
+          recordCreatedAccountEmail(cleanEmail);
+          setPendingOtp({
+            email: cleanEmail,
+            password,
+            displayName: displayName.trim(),
+            phone: phone.trim(),
+            cedula: cedula.trim(),
+            address: address.trim(),
+            age: parsedAge,
+            gender,
+            formattedZone,
+            regLocation,
+          });
+          setOtpCode('');
           setInfoMsg(
-            'Cuenta creada. Revisa tu correo electrónico para confirmar tu cuenta e iniciar sesión.'
+            `¡Cuenta creada! Revisa tu correo ${cleanEmail} e ingresa el código de verificación para activar tu perfil.`
           );
-          setMode('login');
         }
       }
     } catch {
@@ -378,6 +467,86 @@ export const AuthView: React.FC<AuthViewProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingOtp) return;
+    const token = otpCode.replace(/\s+/g, '').trim();
+    if (token.length < 4) {
+      setErrorMsg('Escribe el código de verificación que llegó a tu correo.');
+      return;
+    }
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: pendingOtp.email,
+        token,
+        type: 'signup',
+      });
+      if (error || !data.user) {
+        setErrorMsg(
+          error?.message || 'El código ingresado no es válido o venció. Solicita uno nuevo.'
+        );
+        return;
+      }
+
+      let uploadedAvatarUrl: string | null = null;
+      if (avatarFile) {
+        const { url } = await uploadMediaFile(avatarFile, 'avatars', data.user.id);
+        if (url) uploadedAvatarUrl = url;
+      }
+
+      if (pendingOtp.displayName) {
+        await supabase.from('profiles').upsert({
+          id: data.user.id,
+          display_name: pendingOtp.displayName,
+          phone: pendingOtp.phone || null,
+          zone: pendingOtp.formattedZone,
+          cedula: pendingOtp.cedula || null,
+          address: pendingOtp.address || null,
+          age: pendingOtp.age || 18,
+          gender: pendingOtp.gender || null,
+          avatar_url: uploadedAvatarUrl,
+        });
+      }
+
+      saveRegisteredLocation(pendingOtp.regLocation);
+      saveActiveLocation(pendingOtp.regLocation);
+      onSelectLocation?.(pendingOtp.regLocation);
+
+      const verifiedEmail = (data.user.email || pendingOtp.email).toLowerCase();
+      setPendingOtp(null);
+      onAuthSuccess({
+        userId: data.user.id,
+        email: verifiedEmail,
+        gestorEligible: false,
+        isNewRegistration: Boolean(pendingOtp.displayName),
+      });
+    } catch {
+      setErrorMsg('No se pudo verificar el código. Intenta nuevamente.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!pendingOtp) return;
+    setResendingOtp(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: pendingOtp.email,
+    });
+    setResendingOtp(false);
+    if (error) {
+      setErrorMsg(`No se pudo reenviar el código: ${error.message}`);
+      return;
+    }
+    setInfoMsg(`Código reenviado a ${pendingOtp.email}. Revisa bandeja principal y spam.`);
   };
 
   const handlePasswordRecovery = async () => {
@@ -423,7 +592,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           className="min-h-[44px] px-4 py-2 rounded-xl bg-black/45 hover:bg-black/65 backdrop-blur-md text-white border border-white/20 text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Volver</span>
+          <span>Regresar</span>
         </button>
 
         <button
@@ -440,27 +609,101 @@ export const AuthView: React.FC<AuthViewProps> = ({
       <div className="relative z-10 flex-1 flex items-center justify-center px-4 pb-10 pt-2">
         <div className="w-full max-w-lg rounded-3xl bg-white/95 dark:bg-[#131b22]/95 backdrop-blur-xl shadow-2xl border border-white/30 dark:border-slate-700/70 p-6 sm:p-8 text-slate-900 dark:text-slate-100">
           <div className="flex items-center gap-3 mb-5">
-            <BrandLogo size="md" />
+            <BrandLogo size="sm" />
             <div>
-              <h1 className="font-display text-2xl font-extrabold tracking-tight">
+              <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight">
                 ¡Bienvenido a Vértice Vivo!
               </h1>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                La Cruz, Nariño · Conecta con nuestra gente
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                {locationSelectorEnabled
+                  ? formatLocationLabel({ department: loginDepartment, municipality: loginMunicipality })
+                  : 'La Cruz, Nariño'}{' '}
+                · Conecta con nuestra gente
               </p>
             </div>
           </div>
 
-          <>
-              {/* Segmented Tabs (Iniciar sesión & Crear cuenta) + Invitado */}
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 mb-4">
+          {pendingOtp ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-4 space-y-1.5 text-center">
+                <ShieldCheck className="w-8 h-8 text-[#16b84e] mx-auto" />
+                <h2 className="font-display font-extrabold text-base text-slate-900 dark:text-white">
+                  Verifica tu correo electrónico
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Ingresa el código de verificación que enviamos a <b>{pendingOtp.email}</b> para activar tu perfil.
+                </p>
+              </div>
+
+              {errorMsg && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs">
+                  {errorMsg}
+                </div>
+              )}
+              {infoMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs">
+                  {infoMsg}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 text-center">
+                  Código de verificación
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={10}
+                  required
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/[^\d]/g, ''))}
+                  placeholder="000000"
+                  className="w-full min-h-[52px] px-4 py-2 rounded-xl border-2 border-[#16b84e] bg-white dark:bg-slate-900 text-center text-2xl font-black tracking-[0.35em] tabular-nums"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full min-h-[48px] rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-display font-bold text-sm cursor-pointer disabled:opacity-60"
+              >
+                {loading ? 'Verificando...' : 'Verificar código y activar cuenta'}
+              </button>
+
+              <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                <button
+                  type="button"
+                  disabled={resendingOtp}
+                  onClick={handleResendOtp}
+                  className="font-bold text-[#16b84e] hover:underline cursor-pointer disabled:opacity-50"
+                >
+                  {resendingOtp ? 'Reenviando...' : 'Reenviar código'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingOtp(null);
+                    setErrorMsg(null);
+                    setInfoMsg(null);
+                  }}
+                  className="font-semibold text-slate-500 hover:underline cursor-pointer"
+                >
+                  Cambiar correo / regresar
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              {/* Clean 2-tab switch (Invitado moved below card for clarity) */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 mb-4">
                 <button
                   type="button"
                   onClick={() => {
                     setMode('login');
                     setErrorMsg(null);
                   }}
-                  className={`min-h-[44px] px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] px-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     mode === 'login'
                       ? 'bg-white dark:bg-[#1c2833] text-[#16b84e] shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -474,21 +717,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     setMode('register');
                     setErrorMsg(null);
                   }}
-                  className={`min-h-[44px] px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] px-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     mode === 'register'
                       ? 'bg-white dark:bg-[#1c2833] text-[#16b84e] shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   crear cuenta
-                </button>
-                <button
-                  type="button"
-                  onClick={onGuest}
-                  className="min-h-[44px] px-2 rounded-lg text-xs sm:text-sm font-semibold text-[#d97706] dark:text-[#ffd62e] hover:bg-white/80 dark:hover:bg-[#1c2833]/80 inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
-                >
-                  <Eye className="w-3.5 h-3.5 shrink-0" />
-                  <span>invitado</span>
                 </button>
               </div>
 
@@ -569,6 +804,62 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Gestor-gated Colombia Location Selector between Email and Password on login */}
+                {mode === 'login' && locationSelectorEnabled && (
+                  <div className="rounded-2xl bg-emerald-50/75 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold text-[#0d3b20] dark:text-emerald-300 inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-[#16b84e]" />
+                        <span>Tu ubicación (Colombia)</span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={loginGpsLoading}
+                        onClick={handleDetectLoginGps}
+                        className="min-h-[28px] px-2.5 rounded-lg bg-[#16b84e] hover:bg-[#13a043] text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                      >
+                        <LocateFixed className="w-3 h-3" />
+                        <span>{loginGpsLoading ? 'GPS...' : 'Detectar GPS'}</span>
+                      </button>
+                    </div>
+                    {loginGpsMsg && (
+                      <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        {loginGpsMsg}
+                      </p>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        aria-label="Departamento"
+                        value={loginDepartment}
+                        onChange={(e) => {
+                          const nextDept = e.target.value;
+                          const munis = getMunicipalitiesByDepartment(nextDept);
+                          handleSelectLoginLocation(nextDept, munis[0] || nextDept);
+                        }}
+                        className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      >
+                        {COLOMBIA_DEPARTMENTS.map((d) => (
+                          <option key={d.departamento} value={d.departamento}>
+                            {d.departamento}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Ciudad o Municipio"
+                        value={loginMunicipality}
+                        onChange={(e) => handleSelectLoginLocation(loginDepartment, e.target.value)}
+                        className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      >
+                        {loginMunicipalities.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -869,7 +1160,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   </span>
                 </button>
               </form>
+
+              <div className="mt-4 pt-3 border-t border-slate-200/80 dark:border-slate-800 flex justify-center">
+                <button
+                  type="button"
+                  onClick={onGuest}
+                  className="min-h-[40px] px-5 py-2 rounded-xl border border-amber-300/80 dark:border-[#ffd62e]/40 bg-amber-50/70 dark:bg-amber-950/25 hover:bg-amber-100/80 text-[#b45309] dark:text-[#ffd62e] text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Eye className="w-4 h-4 shrink-0" />
+                  <span>Explorar como invitado</span>
+                </button>
+              </div>
             </>
+          )}
         </div>
       </div>
     </div>

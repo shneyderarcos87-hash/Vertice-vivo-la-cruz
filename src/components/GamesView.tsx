@@ -9,6 +9,9 @@ import {
   Cpu,
   Crosshair,
   Crown,
+  Dices,
+  Eye,
+  EyeOff,
   Flame,
   Gamepad2,
   Grid3X3,
@@ -29,6 +32,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { useBackInterceptor } from '../lib/backInterceptor';
 import { OnlinePlatformUser, PlatformGameInvite } from '../lib/globalPresence';
 import { arcadeSfx } from '../lib/arcadeAudio';
 import { supabase } from '../lib/supabase';
@@ -45,8 +49,9 @@ import { WormsArtilleryCanvas } from './games/WormsArtilleryCanvas';
 import { BingoGame } from './games/BingoGame';
 import { SlotsGame } from './games/SlotsGame';
 import { BilliardsGameCanvas } from './games/BilliardsGameCanvas';
+import { ParchisGame } from './games/ParchisGame';
 
-export type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo' | 'slots' | 'billiards';
+export type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo' | 'slots' | 'billiards' | 'parchis';
 
 export interface PendingAutoRoom {
   roomCode: string;
@@ -193,8 +198,14 @@ const GAME_CATALOG: Array<{
   {
     id: 'billiards',
     title: 'Billar Online',
-    subtitle: '8 Bolas (mesa verde) y 3 Bandas (mesa morada) · vs CPU y 1v1',
+    subtitle: '8 Bolas y 3 Bandas en mesa 2D personalizable · vs CPU y 1v1',
     icon: <Crosshair className="w-5 h-5" />,
+  },
+  {
+    id: 'parchis',
+    title: 'Parchís 2D SNES',
+    subtitle: '1 a 9 jugadores, colores, dado clásico y chat positivo',
+    icon: <Dices className="w-5 h-5" />,
   },
 ];
 
@@ -263,7 +274,41 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const [reviewText, setReviewText] = useState('');
   const [showPlayersModal, setShowPlayersModal] = useState(false);
   const [gameFullscreen, setGameFullscreen] = useState(false);
+  const [hideOptions, setHideOptions] = useState(false);
   const fullscreenStageRef = useRef<HTMLDivElement | null>(null);
+
+  // Regresar steps back strictly ONE action/layer inside Juegos instead of jumping to Inicio
+  useBackInterceptor(
+    showPlayersModal || gameFullscreen || openPanel !== 'none' || playMode === 'online' || !showCatalog,
+    () => {
+      if (showPlayersModal) {
+        setShowPlayersModal(false);
+        return;
+      }
+      if (gameFullscreen) {
+        setGameFullscreen(false);
+        try {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (openPanel !== 'none') {
+        setOpenPanel('none');
+        return;
+      }
+      if (playMode === 'online') {
+        setPlayMode('cpu');
+        return;
+      }
+      if (!showCatalog) {
+        setShowCatalog(true);
+      }
+    }
+  );
 
   const toggleGameFullscreen = useCallback((nextVal?: boolean) => {
     setGameFullscreen((prev) => {
@@ -905,7 +950,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   }, [rankingFilter, rankings]);
 
   const gameRatingsSummary = useMemo(() => {
-    const keys: GameKind[] = ['pong', 'chess', 'triqui', 'racing', 'blackjack', 'mk3', 'worms', 'poker', 'bingo', 'slots', 'billiards'];
+    const keys: GameKind[] = ['pong', 'chess', 'triqui', 'racing', 'blackjack', 'mk3', 'worms', 'poker', 'bingo', 'slots', 'billiards', 'parchis'];
     const out: Record<GameKind, { avg: number; count: number }> = {
       pong: { avg: 0, count: 0 },
       chess: { avg: 0, count: 0 },
@@ -918,6 +963,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
       bingo: { avg: 0, count: 0 },
       slots: { avg: 0, count: 0 },
       billiards: { avg: 0, count: 0 },
+      parchis: { avg: 0, count: 0 },
     };
     keys.forEach((g) => {
       const items = reviews.filter((r) => r.game === g);
@@ -1043,36 +1089,38 @@ export const GamesView: React.FC<GamesViewProps> = ({
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      {/* Compact Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Gamepad2 className="w-6 h-6 text-[#16b84e] shrink-0" />
-          <h1 className="font-display text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white truncate">
-            {showCatalog ? 'Juegos' : selectedGameMeta.title}
-          </h1>
-        </div>
+      {/* Compact Header (hidden in 'solo ventana' mode) */}
+      {!(hideOptions && playMode === 'cpu' && !showCatalog && !activeRoom) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Gamepad2 className="w-6 h-6 text-[#16b84e] shrink-0" />
+            <h1 className="font-display text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white truncate">
+              {showCatalog ? 'Juegos' : selectedGameMeta.title}
+            </h1>
+          </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowPlayersModal(true)}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-xs inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
-          >
-            <Radio className={`w-3.5 h-3.5 ${lobbyConnected || platformUsers.length > 0 ? 'animate-pulse' : ''}`} />
-            <span className="tabular-nums">{totalConnectedCount}</span>
-            <span className="hidden sm:inline">activos</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowPlayersModal(true)}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-xs inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+            >
+              <Radio className={`w-3.5 h-3.5 ${lobbyConnected || platformUsers.length > 0 ? 'animate-pulse' : ''}`} />
+              <span className="tabular-nums">{totalConnectedCount}</span>
+              <span className="hidden sm:inline">activos</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setMuted((m) => !m)}
-            aria-label={muted ? 'Activar sonido' : 'Silenciar juegos'}
-            className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-[#16b84e]" />}
-          </button>
+            <button
+              type="button"
+              onClick={() => setMuted((m) => !m)}
+              aria-label={muted ? 'Activar sonido' : 'Silenciar juegos'}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-[#16b84e]" />}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Incoming Challenge Alert */}
       {incomingChallenge && (
@@ -1249,6 +1297,20 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   }
                 />
               )}
+              {activeRoom.game === 'parchis' && (
+                <ParchisGame
+                  mode="online"
+                  role={activeRoom.role}
+                  roomChannel={roomChannelReady}
+                  player1Name={player1Display}
+                  player2Name={player2Display}
+                  muted={effectiveMuted}
+                  fullscreen={gameFullscreen}
+                  onMatchFinished={(w, score) =>
+                    saveOnlineMatchResult(w, `Parchís ${score} pts`, score)
+                  }
+                />
+              )}
             </div>
           )}
         </div>
@@ -1292,125 +1354,162 @@ export const GamesView: React.FC<GamesViewProps> = ({
             </div>
           )}
 
-          {/* Compact Action Bar: Play vs CPU (default), Switch Game, Fullscreen, Multiplayer, & Collapsible Info Buttons */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-2">
-            {!showCatalog && (
+          {/* Compact Action Bar: collapses cleanly in 'solo ventana' mode */}
+          {hideOptions && playMode === 'cpu' && !showCatalog ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-900/80 border border-white/20 px-2.5 py-1.5 text-white">
+              <span className="text-xs font-extrabold truncate">{selectedGameMeta.title}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setHideOptions(false)}
+                  className="min-h-[32px] px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>mostrar opciones</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleGameFullscreen(true)}
+                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-2">
+              {!showCatalog && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCatalog(true);
+                    setOpenPanel('none');
+                    setHideOptions(false);
+                  }}
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>juegos</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
-                  setShowCatalog(true);
+                  setPlayMode('cpu');
                   setOpenPanel('none');
                 }}
-                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  playMode === 'cpu'
+                    ? 'bg-[#16b84e] text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>juegos</span>
+                <Cpu className="w-3.5 h-3.5" />
+                <span>vs cpu</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setPlayMode('cpu');
-                setOpenPanel('none');
-              }}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                playMode === 'cpu'
-                  ? 'bg-[#16b84e] text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Cpu className="w-3.5 h-3.5" />
-              <span>vs cpu</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedGame === 'bingo') {
-                  setNotice('Bingo La Cruz se juega en modo local vs CPU.');
-                  return;
-                }
-                if (selectedGame === 'slots') {
-                  setNotice('Tragamonedas Clásico se juega de forma individual.');
-                  return;
-                }
-                setPlayMode('online');
-                toggleInfoPanel('multiplayer');
-              }}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                openPanel === 'multiplayer' || playMode === 'online'
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>multijugador</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleInfoPanel('ranking')}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                openPanel === 'ranking'
-                  ? 'bg-[#ffd62e] text-slate-950'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Trophy className="w-3.5 h-3.5" />
-              <span>ranking</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleInfoPanel('stats')}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                openPanel === 'stats'
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>estadísticas</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleInfoPanel('reviews')}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                openPanel === 'reviews'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Star className="w-3.5 h-3.5" />
-              <span>valorar</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleInfoPanel('info')}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                openPanel === 'info'
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Info className="w-3.5 h-3.5" />
-              <span>info</span>
-            </button>
-
-            {playMode === 'cpu' && !showCatalog && (
               <button
                 type="button"
-                onClick={() => toggleGameFullscreen(true)}
-                className="ml-auto min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                onClick={() => {
+                  if (selectedGame === 'bingo') {
+                    setNotice('Bingo La Cruz se juega en modo local vs CPU.');
+                    return;
+                  }
+                  if (selectedGame === 'slots') {
+                    setNotice('Tragamonedas Clásico se juega de forma individual.');
+                    return;
+                  }
+                  setPlayMode('online');
+                  toggleInfoPanel('multiplayer');
+                }}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  openPanel === 'multiplayer' || playMode === 'online'
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
               >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">pantalla completa</span>
+                <Users className="w-3.5 h-3.5" />
+                <span>multijugador</span>
               </button>
-            )}
-          </div>
+
+              <button
+                type="button"
+                onClick={() => toggleInfoPanel('ranking')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  openPanel === 'ranking'
+                    ? 'bg-[#ffd62e] text-slate-950'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>ranking</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleInfoPanel('stats')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  openPanel === 'stats'
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>estadísticas</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleInfoPanel('reviews')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  openPanel === 'reviews'
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Star className="w-3.5 h-3.5" />
+                <span>valorar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleInfoPanel('info')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  openPanel === 'info'
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Info className="w-3.5 h-3.5" />
+                <span>info</span>
+              </button>
+
+              {playMode === 'cpu' && !showCatalog && (
+                <div className="ml-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenPanel('none');
+                      setHideOptions(true);
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>solo ventana</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleGameFullscreen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">pantalla completa</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Collapsible Panel: Info / Description */}
           {openPanel === 'info' && (
@@ -1458,7 +1557,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
-                  <span>volver vs cpu</span>
+                  <span>regresar vs cpu</span>
                 </button>
               </div>
 
@@ -1578,6 +1677,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   { id: 'bingo' as const, label: 'bingo' },
                   { id: 'slots' as const, label: 'tragamonedas' },
                   { id: 'billiards' as const, label: 'billar' },
+                  { id: 'parchis' as const, label: 'parchís' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -1840,6 +1940,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 )}
                 {selectedGame === 'worms' && (
                   <WormsArtilleryCanvas
+                    muted={effectiveMuted}
                     fullscreen={gameFullscreen}
                     onMatchFinish={(res, score) => recordRankingPoints('worms', res === 'win', score)}
                   />
@@ -1853,6 +1954,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 )}
                 {selectedGame === 'bingo' && (
                   <BingoGame
+                    playerName={myName}
                     muted={effectiveMuted}
                     fullscreen={gameFullscreen}
                     onMatchFinish={(res, score) => recordRankingPoints('bingo', res === 'win', score)}
@@ -1878,6 +1980,18 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     muted={effectiveMuted}
                     fullscreen={gameFullscreen}
                     onMatchFinished={(w, score) => recordRankingPoints('billiards', w === 'p1', score)}
+                  />
+                )}
+                {selectedGame === 'parchis' && (
+                  <ParchisGame
+                    mode="cpu"
+                    role="host"
+                    roomChannel={null}
+                    player1Name={myName}
+                    player2Name="CPU La Cruz"
+                    muted={effectiveMuted}
+                    fullscreen={gameFullscreen}
+                    onMatchFinished={(w, score) => recordRankingPoints('parchis', w === 'p1', score)}
                   />
                 )}
               </div>

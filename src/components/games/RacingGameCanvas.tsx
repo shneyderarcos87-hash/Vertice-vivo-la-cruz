@@ -14,10 +14,10 @@ const MODE_CONFIG: Record<
   RaceMode,
   { label: string; finishDist: number; cruiseSpeed: number; boostSpeed: number; topKmh: number }
 > = {
-  carros: { label: 'Carros', finishDist: 11200, cruiseSpeed: 290, boostSpeed: 455, topKmh: 455 },
-  motos: { label: 'Motos', finishDist: 9600, cruiseSpeed: 262, boostSpeed: 405, topKmh: 405 },
-  bicicleta: { label: 'Bicicleta', finishDist: 6400, cruiseSpeed: 162, boostSpeed: 248, topKmh: 145 },
-  atletismo: { label: 'Atletismo', finishDist: 4800, cruiseSpeed: 132, boostSpeed: 202, topKmh: 62 },
+  carros: { label: 'Carros', finishDist: 48600, cruiseSpeed: 295, boostSpeed: 465, topKmh: 465 },
+  motos: { label: 'Motos', finishDist: 41400, cruiseSpeed: 268, boostSpeed: 415, topKmh: 415 },
+  bicicleta: { label: 'Bicicleta', finishDist: 27600, cruiseSpeed: 166, boostSpeed: 256, topKmh: 150 },
+  atletismo: { label: 'Atletismo', finishDist: 20400, cruiseSpeed: 136, boostSpeed: 208, topKmh: 65 },
 };
 
 const GEAR_FACTORS = [0.56, 0.82, 1.12, 1.44, 1.78];
@@ -58,13 +58,27 @@ interface RacerState {
   speed: number;
   gear: number; // 1..5
   nitro: number;
+  turbosLeft: number;
+  hits: number; // 0..5 (at 5 explodes, auto-repairs, and resumes)
+  damagedOut: boolean;
+  explodeTimer: number; // countdown ms while exploding & auto-repairing
+  powersLeft: number;
   boostTimer: number;
   crashTimer: number;
+  hitCooldown: number;
   blockedByPost: boolean;
   isHuman: boolean;
   aiTargetLane: number;
   aiBaseFactor: number;
   steerDir: number; // -1 left, 0 straight, 1 right
+}
+
+interface PowerBolt {
+  lane: number;
+  dist: number;
+  speed: number;
+  ownerId: number;
+  life: number;
 }
 
 interface StandingsRow {
@@ -76,11 +90,11 @@ interface StandingsRow {
 }
 
 function getTrackCurve(z: number): number {
-  return (
-    Math.sin(z * 0.0022) * 0.82 +
-    Math.cos(z * 0.0052) * 0.36 +
-    Math.sin(z * 0.00095) * 0.3
-  );
+  // Longer abstract sweeping curves with sharp S-bends and tight hairpins
+  const macro = Math.sin(z * 0.00042) * 0.85;
+  const wave = Math.sin(z * 0.0024) * 1.48 + Math.cos(z * 0.0051) * 0.72;
+  const hairpin = Math.pow(Math.sin(z * 0.0011), 3) * 1.15;
+  return Math.max(-2.2, Math.min(2.2, macro + wave * 0.65 + hairpin));
 }
 
 function getMinimapPoint(pct: number): { x: number; y: number } {
@@ -105,7 +119,18 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
   const [phase, setPhase] = useState<'menu' | 'racing' | 'finished'>('menu');
   const [elapsedMs, setElapsedMs] = useState(0);
   const [standings, setStandings] = useState<StandingsRow[]>([]);
-  const [p1Hud, setP1Hud] = useState({ pos: 1, kmh: 0, nitro: 100, gear: 1, pct: 0, offRoad: 0 });
+  const [p1Hud, setP1Hud] = useState({
+    pos: 1,
+    kmh: 0,
+    nitro: 100,
+    turbosLeft: 3,
+    hits: 0,
+    damagedOut: false,
+    powersLeft: 4,
+    gear: 1,
+    pct: 0,
+    offRoad: 0,
+  });
   const [winnerInfo, setWinnerInfo] = useState<{ name: string; color: string; isP1: boolean } | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const effectiveSoundOn = soundOn && !muted;
@@ -119,6 +144,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
   const lastHudSyncRef = useRef(0);
 
   const racersRef = useRef<RacerState[]>([]);
+  const powerBoltsRef = useRef<PowerBolt[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
   const startTimeRef = useRef(0);
   const finishedRef = useRef(false);
@@ -143,8 +169,14 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         speed: cfg.cruiseSpeed * 0.45,
         gear: isP1 ? 1 : 3,
         nitro: 100,
+        turbosLeft: 3,
+        hits: 0,
+        damagedOut: false,
+        explodeTimer: 0,
+        powersLeft: 4,
         boostTimer: 0,
         crashTimer: 0,
+        hitCooldown: 0,
         blockedByPost: false,
         isHuman: isP1,
         aiTargetLane: (Math.random() - 0.5) * 1.1,
@@ -153,6 +185,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       });
     }
     racersRef.current = list;
+    powerBoltsRef.current = [];
     cameraLaneRef.current = list[0]?.lane || 0;
     cameraCurveRef.current = getTrackCurve(list[0]?.dist || 0);
   };
@@ -265,10 +298,36 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
   const triggerTurbo = () => {
     const r = racersRef.current[0];
-    if (!r || phase !== 'racing' || r.nitro < 25 || r.boostTimer > 0) return;
-    r.nitro = Math.max(0, r.nitro - 26);
-    r.boostTimer = 2100;
-    r.speed = Math.min(cfg.boostSpeed * 1.12, r.speed + 82);
+    if (!r || phase !== 'racing' || r.damagedOut || r.turbosLeft <= 0 || r.boostTimer > 0) return;
+    r.turbosLeft -= 1;
+    r.nitro = Math.round((r.turbosLeft / 3) * 100);
+    r.boostTimer = 2300;
+    r.speed = Math.min(cfg.boostSpeed * 1.14, r.speed + 92);
+  };
+
+  const repairVehicle = () => {
+    const r = racersRef.current[0];
+    if (!r) return;
+    r.hits = 0;
+    r.damagedOut = false;
+    r.crashTimer = 0;
+    r.hitCooldown = 1400;
+    r.lane = 0;
+    r.gear = 1;
+    r.speed = cfg.cruiseSpeed * 0.45;
+  };
+
+  const firePower = () => {
+    const r = racersRef.current[0];
+    if (!r || phase !== 'racing' || r.damagedOut || r.powersLeft <= 0) return;
+    r.powersLeft -= 1;
+    powerBoltsRef.current.push({
+      lane: r.lane,
+      dist: r.dist + 8,
+      speed: Math.max(r.speed * 2.1, cfg.boostSpeed * 1.45),
+      ownerId: r.id,
+      life: 1.8,
+    });
   };
 
   useEffect(() => {
@@ -282,6 +341,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         if (k === 'w' || k === ' ' || k === 'arrowup') {
           triggerTurbo();
         }
+        if (k === 'f' || k === 'x') firePower();
         if (k === 'e' || k === 'shift') cycleGear();
         if (k === 'q') setGear((racersRef.current[0]?.gear || 1) - 1);
         if (['1', '2', '3', '4', '5'].includes(k)) {
@@ -710,33 +770,88 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.restore();
     }
 
-    // Collision flash badge
-    if (viewer.crashTimer > 0) {
+    // Render active power rockets flying ahead
+    powerBoltsRef.current.forEach((bolt) => {
+      const dz = bolt.dist - viewer.dist;
+      if (dz <= 1 || dz >= 195) return;
+      const p = 1 - dz / 195;
+      const y = horizonY + Math.pow(p, 1.82) * roadH;
+      const centerOffset = smoothCurve * Math.pow(1 - p, 1.65) * (w * 0.42) - smoothLane * p * (w * 0.34);
+      const halfRoad = (0.055 + p * 0.4) * w;
+      const sx = w / 2 + centerOffset + bolt.lane * halfRoad * 0.85;
+      const rad = Math.max(4, 5 + p * 14);
+      ctx.save();
+      const grad = ctx.createRadialGradient(sx, y - rad, 1, sx, y - rad, rad * 1.5);
+      grad.addColorStop(0, '#fef08a');
+      grad.addColorStop(0.5, '#f97316');
+      grad.addColorStop(1, 'rgba(239,68,68,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, y - rad, rad * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Collision / Explosion & Auto-repair flash badge
+    if (viewer.explodeTimer > 0) {
+      const pulse = Math.sin(nowMs * 0.03) * 0.2 + 0.9;
+      ctx.save();
+      const expR = 95 * pulse;
+      const expGrad = ctx.createRadialGradient(w / 2, h - 75, 10, w / 2, h - 75, expR);
+      expGrad.addColorStop(0, '#fef08a');
+      expGrad.addColorStop(0.45, '#f97316');
+      expGrad.addColorStop(1, 'rgba(220,38,38,0)');
+      ctx.fillStyle = expGrad;
+      ctx.beginPath();
+      ctx.arc(w / 2, h - 75, expR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(127, 29, 29, 0.92)';
+      ctx.fillRect(w / 2 - 150, h * 0.42 - 24, 300, 48);
+      ctx.strokeStyle = '#ffd62e';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(w / 2 - 150, h * 0.42 - 24, 300, 48);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('💥 ¡ESTALLÓ! AUTO-REPARANDO...', w / 2, h * 0.42 + 6);
+      ctx.restore();
+    } else if (viewer.crashTimer > 0) {
       ctx.save();
       ctx.fillStyle = 'rgba(220, 38, 38, 0.9)';
-      ctx.font = 'bold 18px monospace';
+      ctx.font = 'bold 16px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('¡CHOQUE!', w / 2, h * 0.56);
+      ctx.fillText(`¡CHOQUE! (${viewer.hits}/5) · Turbo apagado`, w / 2, h * 0.56);
       ctx.restore();
     }
 
     // Crisp single-screen HUD badges
     ctx.fillStyle = 'rgba(0,0,0,0.68)';
-    ctx.fillRect(14, 14, 126, 36);
-    ctx.strokeStyle = '#ffd62e';
+    ctx.fillRect(14, 14, 142, 54);
+    ctx.strokeStyle = viewer.hits >= 4 ? '#ef4444' : '#ffd62e';
     ctx.lineWidth = 2;
-    ctx.strokeRect(14, 14, 126, 36);
+    ctx.strokeRect(14, 14, 142, 54);
     ctx.fillStyle = '#ffd62e';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText(`POS ${position}°/${allRacers.length}`, 24, 38);
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(`POS ${position}°/${allRacers.length}`, 24, 34);
+    // Damage pips (5 hits max)
+    ctx.font = 'bold 10px monospace';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('DAÑO', 24, 54);
+    for (let p = 0; p < 5; p += 1) {
+      ctx.fillStyle = p < viewer.hits ? '#ef4444' : '#16b84e';
+      ctx.fillRect(58 + p * 16, 44, 12, 11);
+    }
 
     ctx.fillStyle = 'rgba(0,0,0,0.68)';
-    ctx.fillRect(w - 196, 14, 182, 36);
+    ctx.fillRect(w - 208, 14, 194, 54);
     ctx.strokeStyle = viewer.boostTimer > 0 ? '#ffd62e' : '#38bdf8';
-    ctx.strokeRect(w - 196, 14, 182, 36);
+    ctx.strokeRect(w - 208, 14, 194, 54);
     ctx.fillStyle = viewer.boostTimer > 0 ? '#ffd62e' : '#38bdf8';
     ctx.font = 'bold 15px monospace';
-    ctx.fillText(`${Math.round(viewer.speed)} km/h · ${viewer.gear}ª`, w - 184, 38);
+    ctx.fillText(`${Math.round(viewer.speed)} km/h · ${viewer.gear}ª`, w - 196, 35);
+    ctx.fillStyle = viewer.turbosLeft > 0 ? '#fb923c' : '#64748b';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(`TURBOS: ${viewer.turbosLeft}/3`, w - 196, 56);
   };
 
   // Paint initial preview frame on menu/finished so canvas is never blank
@@ -780,7 +895,18 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       list.forEach((r, idx) => {
         if (r.boostTimer > 0) r.boostTimer = Math.max(0, r.boostTimer - dt * 1000);
         if (r.crashTimer > 0) r.crashTimer = Math.max(0, r.crashTimer - dt * 1000);
-        r.nitro = Math.min(100, r.nitro + dt * 10);
+        if (r.hitCooldown > 0) r.hitCooldown = Math.max(0, r.hitCooldown - dt * 1000);
+        if (r.explodeTimer > 0) {
+          r.explodeTimer = Math.max(0, r.explodeTimer - dt * 1000);
+          if (r.explodeTimer === 0 && r.damagedOut) {
+            // Auto-repair complete: reset damage and resume racing automatically!
+            r.hits = 0;
+            r.damagedOut = false;
+            r.hitCooldown = 1400;
+            r.lane = 0;
+            r.speed = Math.max(r.speed, cfg.cruiseSpeed * 0.85);
+          }
+        }
         r.blockedByPost = false;
 
         const gearMult = GEAR_FACTORS[Math.max(0, Math.min(4, r.gear - 1))];
@@ -790,29 +916,43 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         const targetTop = r.boostTimer > 0 ? Math.max(cfg.boostSpeed, baseTarget * 1.28) : baseTarget;
 
         if (r.isHuman) {
-          const leftPressed = keysRef.current['a'] || keysRef.current['arrowleft'] || holdSteerRef.current === -1;
-          const rightPressed = keysRef.current['d'] || keysRef.current['arrowright'] || holdSteerRef.current === 1;
-          const brakePressed = keysRef.current['s'] || keysRef.current['arrowdown'] || holdBrakeRef.current;
+          if (r.damagedOut) {
+            r.speed = Math.max(cfg.cruiseSpeed * 0.25, r.speed - dt * 180);
+            r.steerVel = 0;
+            r.steerDir = 0;
+          } else {
+            const leftPressed = keysRef.current['a'] || keysRef.current['arrowleft'] || holdSteerRef.current === -1;
+            const rightPressed = keysRef.current['d'] || keysRef.current['arrowright'] || holdSteerRef.current === 1;
+            const brakePressed = keysRef.current['s'] || keysRef.current['arrowdown'] || holdBrakeRef.current;
 
-          const desiredVel = leftPressed && !rightPressed ? -2.25 : rightPressed && !leftPressed ? 2.25 : 0;
-          r.steerVel += (desiredVel - r.steerVel) * Math.min(1, dt * 12);
-          r.steerDir = r.steerVel < -0.25 ? -1 : r.steerVel > 0.25 ? 1 : 0;
+            const desiredVel = leftPressed && !rightPressed ? -2.35 : rightPressed && !leftPressed ? 2.35 : 0;
+            r.steerVel += (desiredVel - r.steerVel) * Math.min(1, dt * 13);
+            r.steerDir = r.steerVel < -0.25 ? -1 : r.steerVel > 0.25 ? 1 : 0;
 
-          const curvePull = getTrackCurve(r.dist) * 0.14;
-          r.lane = Math.max(-1.55, Math.min(1.55, r.lane + (r.steerVel - curvePull) * dt));
+            const curvePull = getTrackCurve(r.dist) * 0.16;
+            r.lane = Math.max(-1.55, Math.min(1.55, r.lane + (r.steerVel - curvePull) * dt));
 
-          const absLane = Math.abs(r.lane);
-          let surfaceMult = brakePressed ? 0.35 : 1;
-          if (absLane > 0.96) {
-            surfaceMult = Math.min(surfaceMult, 0.48);
+            const absLane = Math.abs(r.lane);
+            let surfaceMult = brakePressed ? 0.35 : 1;
+            if (absLane > 0.96) {
+              surfaceMult = Math.min(surfaceMult, 0.46);
+            }
+            if (absLane > 1.18) {
+              r.blockedByPost = true;
+              surfaceMult = 0.16;
+              r.speed = Math.min(r.speed, cfg.cruiseSpeed * 0.22);
+              if (r.hitCooldown <= 0) {
+                r.hits = Math.min(5, r.hits + 1);
+                r.gear = Math.max(1, r.gear - 1);
+                r.crashTimer = 420;
+                r.hitCooldown = 1100;
+                if (r.hits >= 5) r.damagedOut = true;
+              }
+            }
+
+            const damagePenalty = Math.max(0.58, 1 - r.hits * 0.08);
+            r.speed += (targetTop * surfaceMult * damagePenalty - r.speed) * Math.min(1, dt * (brakePressed ? 7 : 5));
           }
-          if (absLane > 1.18) {
-            r.blockedByPost = true;
-            surfaceMult = 0.18;
-            r.speed = Math.min(r.speed, cfg.cruiseSpeed * 0.24);
-          }
-
-          r.speed += (targetTop * surfaceMult - r.speed) * Math.min(1, dt * (brakePressed ? 7 : 5));
         } else {
           if (Math.random() < dt * 0.6) {
             r.aiTargetLane = (Math.random() - 0.5) * 1.15;
@@ -824,7 +964,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
           r.speed += (targetTop + rubberBand - r.speed) * Math.min(1, dt * 3.3);
         }
 
-        const effectiveSpeed = r.crashTimer > 0 ? r.speed * 0.6 : r.speed;
+        const effectiveSpeed = r.crashTimer > 0 ? r.speed * 0.58 : r.speed;
         r.dist += effectiveSpeed * dt * 1.15;
       });
 
@@ -846,21 +986,62 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         }
       }
 
-      // Vehicle-to-vehicle collisions
+      // Update throwable powers hitting rivals ahead
+      powerBoltsRef.current = powerBoltsRef.current.filter((bolt) => {
+        bolt.dist += bolt.speed * dt * 1.15;
+        bolt.life -= dt;
+        let hitSomething = false;
+        list.forEach((target) => {
+          if (hitSomething || target.id === bolt.ownerId) return;
+          if (Math.abs(target.dist - bolt.dist) < 16 && Math.abs(target.lane - bolt.lane) < 0.42) {
+            hitSomething = true;
+            target.crashTimer = 1400;
+            target.explodeTimer = 950;
+            target.boostTimer = 0;
+            target.lane = target.lane >= 0 ? Math.min(1.42, target.lane + 0.55) : Math.max(-1.42, target.lane - 0.55);
+            target.speed *= 0.35;
+          }
+        });
+        return bolt.life > 0 && !hitSomething;
+      });
+
+      // Blocking vehicle-to-vehicle collisions: cannot pass through! Speed stays steady; turbo shuts off & drains
       for (let i = 0; i < list.length; i += 1) {
         for (let j = i + 1; j < list.length; j += 1) {
           const a = list[i];
           const b = list[j];
-          const dz = Math.abs(a.dist - b.dist);
+          const dz = a.dist - b.dist;
           const dl = Math.abs(a.lane - b.lane);
-          if (dz < 11 && dl < 0.24) {
-            const push = a.lane <= b.lane ? -0.14 : 0.14;
-            a.lane = Math.max(-1.45, Math.min(1.45, a.lane + push));
-            b.lane = Math.max(-1.45, Math.min(1.45, b.lane - push));
-            a.speed *= 0.74;
-            b.speed *= 0.74;
-            a.crashTimer = 380;
-            b.crashTimer = 380;
+          if (Math.abs(dz) < 13 && dl < 0.28) {
+            // Physically block overtaking when lined up — push the trailing car right behind the leader
+            if (dz < 0) {
+              a.dist = b.dist - 13.2;
+              a.speed = Math.min(a.speed, b.speed);
+            } else {
+              b.dist = a.dist - 13.2;
+              b.speed = Math.min(b.speed, a.speed);
+            }
+            // Also keep solid lateral separation (cannot overlap lanes)
+            const sideSign = a.lane <= b.lane ? -1 : 1;
+            const sep = (0.29 - dl) * 0.52;
+            a.lane = Math.max(-1.45, Math.min(1.45, a.lane + sideSign * sep));
+            b.lane = Math.max(-1.45, Math.min(1.45, b.lane - sideSign * sep));
+
+            // Turn off turbo & drain charge on collision (base speed preserved!)
+            [a, b].forEach((car) => {
+              if (car.boostTimer > 0) car.boostTimer = 0;
+              car.crashTimer = 380;
+              if (car.isHuman && car.hitCooldown <= 0 && !car.damagedOut) {
+                car.hits = Math.min(5, car.hits + 1);
+                car.turbosLeft = Math.max(0, car.turbosLeft - 1);
+                car.nitro = Math.round((car.turbosLeft / 3) * 100);
+                car.hitCooldown = 900;
+                if (car.hits >= 5) {
+                  car.damagedOut = true;
+                  car.explodeTimer = 1350; // explodes visually, then auto-repairs & resumes!
+                }
+              }
+            });
           }
         }
       }
@@ -895,6 +1076,10 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
             pos: getPos(0),
             kmh: Math.round(p1.speed),
             nitro: Math.round(p1.nitro),
+            turbosLeft: p1.turbosLeft,
+            hits: p1.hits,
+            damagedOut: p1.damagedOut,
+            powersLeft: p1.powersLeft,
             gear: p1.gear,
             pct: Math.min(100, (p1.dist / cfg.finishDist) * 100),
             offRoad: p1.lane < -0.96 ? -1 : p1.lane > 0.96 ? 1 : 0,
@@ -1086,8 +1271,21 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
               <button
                 type="button"
+                onClick={firePower}
+                disabled={phase !== 'racing' || p1Hud.damagedOut || p1Hud.powersLeft <= 0}
+                className={`min-h-[44px] px-3.5 rounded-xl font-black text-xs inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 tabular-nums ${
+                  fullscreen
+                    ? 'bg-rose-600/80 hover:bg-rose-500 backdrop-blur-xs border border-white/50 text-white'
+                    : 'bg-rose-600 hover:bg-rose-500 text-white'
+                }`}
+              >
+                <span>💥 PODER ({p1Hud.powersLeft})</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={triggerTurbo}
-                disabled={phase !== 'racing' || p1Hud.nitro < 25}
+                disabled={phase !== 'racing' || p1Hud.damagedOut || p1Hud.turbosLeft <= 0}
                 className={`min-h-[44px] px-4 rounded-xl font-black text-xs inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 tabular-nums ${
                   fullscreen
                     ? 'bg-orange-500/80 hover:bg-orange-500 backdrop-blur-xs border border-white/50 text-white'
@@ -1095,10 +1293,35 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
                 }`}
               >
                 <Zap className="w-3.5 h-3.5" />
-                <span>TURBO {p1Hud.nitro}%</span>
+                <span>TURBO ({p1Hud.turbosLeft}/3)</span>
               </button>
             </div>
           </div>
+
+          {/* Repair / Restart banner when vehicle reaches 5/5 hits */}
+          {phase === 'racing' && p1Hud.damagedOut && (
+            <div className="mt-2 rounded-xl bg-red-950/90 border-2 border-[#ffd62e] p-2.5 flex flex-wrap items-center justify-between gap-2 text-white">
+              <span className="text-xs font-extrabold">
+                Vehículo detenido por daño total (5/5 golpes).
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={repairVehicle}
+                  className="min-h-[36px] px-3.5 rounded-lg bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-black cursor-pointer"
+                >
+                  Reparar y seguir
+                </button>
+                <button
+                  type="button"
+                  onClick={startRace}
+                  className="min-h-[36px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Reiniciar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Curved Circuit Map */}
@@ -1245,9 +1468,9 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
           {
             id: 'turbo',
             label: 'Turbo',
-            sublabel: `${p1Hud.nitro}%`,
+            sublabel: `${p1Hud.turbosLeft}/3`,
             icon: <Zap className="w-3.5 h-3.5" />,
-            disabled: phase !== 'racing' || p1Hud.nitro < 25,
+            disabled: phase !== 'racing' || p1Hud.damagedOut || p1Hud.turbosLeft <= 0,
             colorClass: fullscreen
               ? 'bg-orange-600/60 hover:bg-orange-500/85 border-orange-200/80 text-white'
               : 'bg-orange-500 hover:bg-orange-400 border-orange-200 text-white',

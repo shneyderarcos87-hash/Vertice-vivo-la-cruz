@@ -89,7 +89,7 @@ export const GestorTotalGate: React.FC<GestorTotalGateProps> = ({
           onClick={onCancel}
           className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-bold cursor-pointer"
         >
-          Volver al inicio
+          Regresar
         </button>
       </div>
     );

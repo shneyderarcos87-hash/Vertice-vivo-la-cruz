@@ -796,7 +796,7 @@ export const StoreLiveRoomModal: React.FC<StoreLiveRoomModalProps> = ({
                       onClick={onReturnHomeLocation}
                       className="px-2 py-1 rounded-lg bg-[#16b84e] text-white font-bold cursor-pointer shrink-0"
                     >
-                      Volver
+                      Regresar
                     </button>
                   )}
                 </div>

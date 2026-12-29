@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   Bike,
   Briefcase,
   Building2,
@@ -10,6 +11,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CloudSun,
   Coins,
   Compass,
   Disc3,
@@ -29,6 +31,7 @@ import {
   PawPrint,
   Pill,
   Play,
+  QrCode,
   Radio,
   Search,
   ShoppingCart,
@@ -45,7 +48,9 @@ import { playSoftClick } from '../lib/appSounds';
 import { getCelebrationOfToday } from '../lib/supabase';
 import { AppScreen, AppVisualSettings, ParsedPost, RadioStationItem } from '../types';
 import { FacebookLiveCard } from './FacebookLiveCard';
+import { MunicipalThemeOverride } from '../lib/municipalSettings';
 import { HelpTip } from './HelpTip';
+import { ShareQrModal } from './ShareQrModal';
 import { StarRatingDisplay } from './StarRating';
 import { StationEmblem } from './StationEmblem';
 
@@ -72,6 +77,7 @@ const MODULE_HELP_TEXT: Partial<Record<AppScreen, string>> = {
   perdidos: 'Reporta o reclama objetos extraviados.',
   gps: 'Mapa interactivo en vivo con rutas y georreferencia.',
   farmacias_turno: 'Droguerías abiertas 24h con WhatsApp y llamada.',
+  encuestas: 'Crea encuestas y vota en tiempo real con tu comunidad.',
   emisoras: 'Escucha emisoras locales y en vivo.',
   favoritos: 'Tus anuncios, tiendas y perfiles guardados con foto.',
   info: 'Información oficial y canales de contacto de la comunidad.',
@@ -84,6 +90,11 @@ interface HomeViewProps {
   postRatings?: Record<string, { avg: number; count: number }>;
   isGuest: boolean;
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
+  currentUserId?: string | null;
+  currentUserName?: string;
+  activeMunicipality?: string;
+  municipalOverride?: MunicipalThemeOverride | null;
   unreadMessagesCount?: number;
   forumTodayCount?: number;
   moduleCounts?: Partial<Record<AppScreen, number>>;
@@ -109,6 +120,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   postRatings = {},
   isGuest,
   isAdmin = false,
+  isSuperAdmin = false,
+  currentUserId = null,
+  currentUserName = 'Camarógrafo',
+  activeMunicipality = 'La Cruz',
+  municipalOverride = null,
   unreadMessagesCount = 0,
   forumTodayCount = 0,
   moduleCounts = {},
@@ -128,9 +144,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const {
     homeKicker = 'Hoy en nuestra tierra',
-    dailySlogan,
-    whatsappOfficial,
-    contactEmail,
+    dailySlogan: baseDailySlogan,
+    whatsappOfficial: baseWhatsappOfficial,
+    contactEmail: baseContactEmail,
     socialFacebook = 'https://www.facebook.com',
     socialInstagram = 'https://www.instagram.com',
     socialTiktok = 'https://www.tiktok.com',
@@ -139,21 +155,96 @@ export const HomeView: React.FC<HomeViewProps> = ({
     socialThreads,
     ctaBuyLabel = 'compro',
     ctaSellLabel = 'vendo',
-    locationLabel = 'La Cruz, Nariño · 18°C',
+    locationLabel: baseLocationLabel = 'La Cruz, Nariño · 18°C',
     footerTagline = 'Su tierra, su fuerza, su gente · Más que una app, nuestra comunidad conectada.',
-    heroBgUrl,
-    adminNoticeBanner,
+    heroBgUrl: baseHeroBgUrl,
+    adminNoticeBanner: baseAdminNoticeBanner,
     disabledModules = [],
     moduleOrder = [],
   } = visualSettings;
+
+  const dailySlogan = municipalOverride?.slogan || baseDailySlogan;
+  const heroBgUrl = municipalOverride?.bannerUrl || baseHeroBgUrl;
+  const subBannerUrl = municipalOverride?.subBannerUrl || '';
+  const locationLabel =
+    municipalOverride?.weatherLabel ||
+    (activeMunicipality && activeMunicipality !== 'La Cruz'
+      ? `${activeMunicipality}`
+      : baseLocationLabel);
+  const adminNoticeBanner = municipalOverride?.bannerPhrase || baseAdminNoticeBanner;
+  const whatsappOfficial = municipalOverride?.contactWhatsapp || baseWhatsappOfficial;
+  const contactEmail = municipalOverride?.contactEmail || baseContactEmail;
   const [searchInput, setSearchInput] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [radioOpen, setRadioOpen] = useState(false);
   const [verticeBoxOpen, setVerticeBoxOpen] = useState(false);
   const [bannerIndex, setBannerIndex] = useState(0);
   const [bannerPaused, setBannerPaused] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [weatherInfo, setWeatherInfo] = useState<{
+    nowTemp?: number;
+    tomorrowMin?: number;
+    tomorrowMax?: number;
+    tomorrowLabel?: string;
+  } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const celebration = getCelebrationOfToday();
+
+  // Live geoclimatic forecast (Open-Meteo, La Cruz default coordinates)
+  useEffect(() => {
+    let alive = true;
+    const wmoLabel = (code: number): string => {
+      if (code === 0) return 'Soleado';
+      if (code <= 2) return 'Parcialmente nublado';
+      if (code === 3) return 'Nublado';
+      if (code <= 48) return 'Neblina';
+      if (code <= 67) return 'Día lluvioso';
+      if (code <= 82) return 'Lluvias y chubascos';
+      return 'Tormenta / vientos fuertes';
+    };
+    const fetchWeather = async () => {
+      try {
+        const res = await fetch(
+          'https://api.open-meteo.com/v1/forecast?latitude=1.602&longitude=-76.971&current=temperature_2m,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max&timezone=America/Bogota&forecast_days=2'
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          current?: { temperature_2m?: number };
+          daily?: {
+            weather_code?: number[];
+            temperature_2m_max?: number[];
+            temperature_2m_min?: number[];
+            wind_speed_10m_max?: number[];
+          };
+        };
+        if (!alive) return;
+        const code = data.daily?.weather_code?.[1] ?? data.daily?.weather_code?.[0] ?? 2;
+        const maxWind = data.daily?.wind_speed_10m_max?.[1] ?? 0;
+        setWeatherInfo({
+          nowTemp:
+            typeof data.current?.temperature_2m === 'number'
+              ? Math.round(data.current.temperature_2m)
+              : undefined,
+          tomorrowMin:
+            typeof data.daily?.temperature_2m_min?.[1] === 'number'
+              ? Math.round(data.daily.temperature_2m_min[1])
+              : undefined,
+          tomorrowMax:
+            typeof data.daily?.temperature_2m_max?.[1] === 'number'
+              ? Math.round(data.daily.temperature_2m_max[1])
+              : undefined,
+          tomorrowLabel:
+            maxWind >= 28 ? 'Fuertes vientos' : wmoLabel(code),
+        });
+      } catch {
+        // silent fallback to locationLabel
+      }
+    };
+    void fetchWeather();
+    return () => {
+      alive = false;
+    };
+  }, [locationLabel]);
 
   const handleOpenSearch = () => {
     setSearchOpen(true);
@@ -299,6 +390,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       accentClass: 'bg-amber-500/15 dark:bg-amber-500/20',
       icon: <Pill className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />,
     },
+    {
+      screen: 'encuestas',
+      label: 'encuestas',
+      accentClass: 'bg-emerald-500/15 dark:bg-emerald-500/20',
+      icon: <BarChart3 className="w-6 h-6 text-[#16b84e]" />,
+    },
     { screen: 'emisoras', label: 'emisoras', icon: <Radio className="w-6 h-6 text-[#16b84e]" />, accentClass: 'bg-emerald-500/15 dark:bg-emerald-500/20' },
     { screen: 'favoritos', label: 'favoritos', icon: <Heart className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />, accentClass: 'bg-amber-500/15 dark:bg-amber-500/20' },
     { screen: 'info', label: 'info local', icon: <Compass className="w-6 h-6 text-teal-600 dark:text-teal-400" />, accentClass: 'bg-teal-500/15 dark:bg-teal-500/20' },
@@ -403,7 +500,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const activeSlide = bannerSlides[bannerIndex % bannerSlides.length] || bannerSlides[0];
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6 rounded-3xl"
+      style={
+        municipalOverride?.generalBgColor || municipalOverride?.generalBgImageUrl
+          ? {
+              backgroundColor: municipalOverride.generalBgColor || undefined,
+              backgroundImage: municipalOverride.generalBgImageUrl
+                ? `url("${municipalOverride.generalBgImageUrl}")`
+                : undefined,
+              backgroundSize: municipalOverride.generalBgImageUrl ? 'cover' : undefined,
+              backgroundPosition: municipalOverride.generalBgImageUrl ? 'center' : undefined,
+              padding: '0.5rem',
+            }
+          : undefined
+      }
+    >
       {/* Top Portada con la Iglesia de La Cruz — edge-to-edge full photo, zero sidebars */}
       <section className="relative rounded-3xl overflow-hidden shadow-xl border border-white/40 dark:border-slate-700/60 text-white">
         <div className="relative w-full overflow-hidden">
@@ -435,13 +547,43 @@ export const HomeView: React.FC<HomeViewProps> = ({
             aria-hidden="true"
           />
 
-          {/* Top Location & Weather Strip */}
-          <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between gap-4 px-4 sm:px-6 pt-3 sm:pt-4 text-[11px] sm:text-sm font-semibold text-white/95">
-            <div className="flex items-center gap-1.5 drop-shadow">
-              <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#ffd62e] shrink-0" />
-              <span>{locationLabel}</span>
+          {/* Top Location & Weather Strip (with tomorrow forecast) */}
+          <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between gap-2 px-3 sm:px-6 pt-3 sm:pt-4 text-[11px] sm:text-sm font-semibold text-white/95">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 drop-shadow min-w-0">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#ffd62e] shrink-0" />
+                <span>
+                  {weatherInfo?.nowTemp !== undefined
+                    ? `${locationLabel.replace(/\d+°C/i, '').replace(/·\s*$/, '').trim()} · ${weatherInfo.nowTemp}°C`
+                    : locationLabel}
+                </span>
+              </span>
+              {weatherInfo?.tomorrowLabel && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/35 backdrop-blur-xs text-[10px] sm:text-[11px] text-[#ffd62e] font-bold">
+                  <CloudSun className="w-3 h-3 shrink-0" />
+                  <span>
+                    Mañana: {weatherInfo.tomorrowLabel}
+                    {weatherInfo.tomorrowMin !== undefined && weatherInfo.tomorrowMax !== undefined
+                      ? ` (${weatherInfo.tomorrowMin}°/${weatherInfo.tomorrowMax}°)`
+                      : ''}
+                  </span>
+                </span>
+              )}
             </div>
-            <span className="text-right text-emerald-100 drop-shadow truncate">{celebration}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden md:inline text-right text-emerald-100 drop-shadow truncate max-w-[200px]">
+                {celebration}
+              </span>
+              <button
+                type="button"
+                onClick={() => setQrOpen(true)}
+                aria-label="Compartir Vértice Vivo con QR"
+                title="Compartir con código QR"
+                className="w-8 h-8 rounded-full bg-black/40 hover:bg-[#16b84e] border border-white/35 text-white flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
+              >
+                <QrCode className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -835,10 +977,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      {/* Facebook Live window configured from Eventos by Gestor Total */}
+      {/* Transmisiones y Eventos en Vivo (Facebook Live / YouTube Live) filtrados por municipio */}
+      {subBannerUrl && (
+        <div className="rounded-3xl overflow-hidden border border-white/25 shadow-md">
+          <img
+            src={subBannerUrl}
+            alt={`Banner secundario · ${activeMunicipality}`}
+            referrerPolicy="no-referrer"
+            className="w-full max-h-44 object-cover"
+          />
+        </div>
+      )}
       <FacebookLiveCard
         visualSettings={visualSettings}
         isAdmin={isAdmin}
+        isSuperAdmin={isSuperAdmin}
+        currentUserId={currentUserId}
+        currentUserName={currentUserName}
+        activeMunicipality={activeMunicipality}
         mode="home"
         onGoToEvents={() => onNavigate('eventos', 'eventos')}
       />
@@ -1241,22 +1397,40 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </section>
 
-      {/* Territorial Banner */}
+      {/* Territorial Banner + Share QR */}
       <section className="rounded-3xl bg-gradient-to-r from-[#0e3a21] to-[#16b84e] text-white p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-extrabold">La Cruz, Nariño</h2>
+          <h2 className="font-display text-2xl font-extrabold">
+            {locationLabel.split('·')[0].trim() || 'La Cruz, Nariño'}
+          </h2>
           <p className="text-emerald-50 text-sm mt-1">
             {footerTagline}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('info')}
-          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-[#0e3a21] font-bold text-sm hover:bg-emerald-50 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-        >
-          Guía local y emergencias
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setQrOpen(true)}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#ffd62e] hover:bg-[#f59e0b] text-slate-950 font-extrabold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+          >
+            <QrCode className="w-4 h-4" />
+            <span>Compartir QR</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('info')}
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-[#0e3a21] font-bold text-sm hover:bg-emerald-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Guía local y emergencias
+          </button>
+        </div>
       </section>
+
+      <ShareQrModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        locationLabel={locationLabel.split('·')[0].trim() || 'La Cruz, Nariño'}
+      />
 
       {/* Transparent Contact & Social Links at Bottom — hidden in guest mode (no external links allowed) */}
       {!isGuest && (() => {

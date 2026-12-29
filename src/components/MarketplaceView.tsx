@@ -33,13 +33,29 @@ const FILTER_TABS = [
   { id: 'compra', label: 'Busco / Compro' },
   { id: 'venta', label: 'Vendo' },
   { id: 'compra_venta', label: 'Compra y Venta' },
+  { id: 'anuncios', label: 'Anuncios' },
   { id: 'vehiculos', label: 'Vehículos' },
   { id: 'inmuebles', label: 'Inmuebles' },
   { id: 'campo', label: 'Campo' },
   { id: 'empleo', label: 'Empleo' },
   { id: 'servicios', label: 'Servicios' },
   { id: 'eventos', label: 'Eventos' },
+  { id: 'lugares', label: 'Lugares' },
+  { id: 'mascotas', label: 'Mascotas' },
+  { id: 'perdidos', label: 'Perdidos' },
+  { id: 'mall', label: 'Centro Comercial' },
+  { id: 'farmacias_turno', label: 'Farmacias' },
+  { id: 'directorio', label: 'Directorio' },
+  { id: 'bolsa', label: 'Bolsa' },
 ];
+
+function normalizeCategoryKey(raw: string): string {
+  const clean = (raw || '').toLowerCase().trim();
+  if (clean === 'compra / venta' || clean === 'compra/venta' || clean === 'compra y venta') {
+    return 'compra_venta';
+  }
+  return clean;
+}
 
 export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   title,
@@ -71,7 +87,8 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 
   const filteredPosts = useMemo(() => {
     return posts.filter((p) => {
-      if (['bolsa_inbox', 'cinehoy', 'tocadisco', 'cinehoy_pedidos'].includes(p.category) && category !== p.category) {
+      const cat = normalizeCategoryKey(p.category);
+      if (['bolsa_inbox', 'cinehoy', 'tocadisco', 'cinehoy_pedidos', 'mototaxi', 'carrera_completada', 'venta_registrada'].includes(cat) && category !== cat) {
         return false;
       }
       if (category === 'compra') {
@@ -79,7 +96,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
       } else if (category === 'venta') {
         if (p.meta.intent === 'compra') return false;
       } else if (category !== 'all') {
-        if (p.category !== category) return false;
+        if (cat !== normalizeCategoryKey(category)) return false;
       }
 
       if (zoneFilter !== 'all' && p.zone !== zoneFilter) return false;

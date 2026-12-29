@@ -65,12 +65,22 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { RadioView } from './components/RadioView';
 import { RulesAgreementModal } from './components/RulesAgreementModal';
 import { SplashView } from './components/SplashView';
+import { SurveysView } from './components/SurveysView';
 import { FacebookLiveCard } from './components/FacebookLiveCard';
 import { TokenBankModal } from './components/TokenBankModal';
 import { VerticeBoxTab, VerticeBoxView } from './components/VerticeBoxView';
 import { VerticeChatbot } from './components/VerticeChatbot';
 import { CATEGORY_LABELS, DEFAULT_RADIO_STATIONS } from './constants/assets';
-import { subscribeGlobalDataSync } from './lib/realtimeSync';
+import { emitGlobalDataSync, subscribeGlobalDataSync } from './lib/realtimeSync';
+import {
+  getMunicipalOverride,
+  getPermDeletedMessageIds,
+  loadMunicipalOverridesFromCloud,
+  MunicipalOverridesMap,
+  readMunicipalOverrides,
+  syncPermDeletedMessagesFromCloud,
+} from './lib/municipalSettings';
+import { recordAuditEvent } from './lib/auditLog';
 import {
   clearGestorSessionFlag,
   isExclusiveGestorEmail,
@@ -116,6 +126,8 @@ import {
   saveNavState,
   screenToHash,
 } from './lib/navState';
+import { runTopBackInterceptor } from './lib/backInterceptor';
+import { VoiceCommandControl } from './components/VoiceCommandControl';
 import { getFontCss, resolveTypography } from './lib/typography';
 import {
   computeModuleCounts,
@@ -203,6 +215,7 @@ export default function App() {
     [screen, marketFilter, marketQuery, publishCategory, publishIntent, verticeBoxTab]
   );
   const currentNavEntryRef = useRef<NavEntry>(currentNavEntry);
+  const pushNavEntryRef = useRef<((nextEntry: NavEntry, shouldScroll?: boolean) => void) | null>(null);
   useEffect(() => {
     currentNavEntryRef.current = currentNavEntry;
     saveNavState(currentNavEntry, navStackRef.current);
@@ -439,6 +452,18 @@ export default function App() {
   const seenUnreadIdsRef = useRef<Set<string>>(new Set());
   const hasLoadedMsgsOnceRef = useRef<boolean>(false);
   const [visualSettings, setVisualSettings] = useState<AppVisualSettings>(DEFAULT_SETTINGS);
+  const [municipalOverrides, setMunicipalOverrides] = useState<MunicipalOverridesMap>(() =>
+    readMunicipalOverrides()
+  );
+  useEffect(() => {
+    let alive = true;
+    void loadMunicipalOverridesFromCloud().then((ov) => {
+      if (alive) setMunicipalOverrides(ov);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [localThemeOverride, setLocalThemeOverride] = useState<{
     primaryColor?: string;
     appBgColor?: string;
@@ -954,11 +979,13 @@ export default function App() {
         .select('*')
         .eq('status', 'published')
         .order('created_at', { ascending: false })
-        .limit(120),
+        .limit(300),
       commentsQuery,
     ]);
 
-    if (postsRes.data) {
+    if (postsRes.error) {
+      console.warn('Error cargando publicaciones:', postsRes.error.message);
+    } else if (postsRes.data) {
       setPosts((postsRes.data as PostRecord[]).map(parsePostRecord));
     }
 
@@ -967,14 +994,16 @@ export default function App() {
     }
 
     if (uid) {
-      const { data: ownData } = await supabase
+      const { data: ownData, error: ownErr } = await supabase
         .from('posts')
         .select('*')
         .eq('owner_id', uid)
         .order('created_at', { ascending: false })
-        .limit(60);
+        .limit(150);
 
-      if (ownData) {
+      if (ownErr) {
+        console.warn('Error cargando mis publicaciones:', ownErr.message);
+      } else if (ownData) {
         setMyPosts((ownData as PostRecord[]).map(parsePostRecord));
       }
     } else {
@@ -1022,16 +1051,23 @@ export default function App() {
       setIncomingMsgToast(null);
       return;
     }
-    const { data } = await supabase
-      .from('deals')
-      .select('*')
-      .eq('category', 'mensaje')
-      .or(`buyer_id.eq.${uid},seller_id.eq.${uid}`)
-      .order('created_at', { ascending: true })
-      .limit(200);
+    const [res, deletedIds] = await Promise.all([
+      supabase
+        .from('deals')
+        .select('*')
+        .eq('category', 'mensaje')
+        .or(`buyer_id.eq.${uid},seller_id.eq.${uid}`)
+        .order('created_at', { ascending: true })
+        .limit(200),
+      syncPermDeletedMessagesFromCloud(),
+    ]);
+    const data = res.data;
 
     if (data) {
-      const parsed = (data as DealRecord[]).map(parseDirectMessage);
+      const tombstones = deletedIds || getPermDeletedMessageIds();
+      const parsed = (data as DealRecord[])
+        .filter((row) => !tombstones.has(String(row.id)))
+        .map(parseDirectMessage);
       setDirectMessages(parsed);
       const unreadList = parsed.filter((m) => m.isUnreadFor(uid));
       if (!hasLoadedMsgsOnceRef.current) {
@@ -1049,7 +1085,7 @@ export default function App() {
             tag: `vv-msg-${latest.id}`,
             onClick: () => {
               setInitialMessageThread(null);
-              setScreen('mensajes');
+              pushNavEntryRef.current?.({ ...currentNavEntryRef.current, screen: 'mensajes' }, true);
             },
           });
         }
@@ -1364,9 +1400,7 @@ export default function App() {
         setPlatformNotice(`${data.fromName || 'Tu rival'} aceptó el reto. ¡Entrando a la sala!`);
         window.setTimeout(() => setPlatformNotice(null), 3500);
         if (currentNavEntryRef.current.screen !== 'juegos') {
-          const nextEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'juegos' };
-          setScreen('juegos');
-          currentNavEntryRef.current = nextEntry;
+          pushNavEntryRef.current?.({ ...currentNavEntryRef.current, screen: 'juegos' }, true);
         }
       })
       .on('broadcast', { event: 'platform:game_decline' }, ({ payload }) => {
@@ -1444,9 +1478,7 @@ export default function App() {
       opponentId: inv.fromUserId,
       opponentName: inv.fromName,
     });
-    const nextEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'juegos' };
-    setScreen('juegos');
-    currentNavEntryRef.current = nextEntry;
+    pushNavEntryRef.current?.({ ...currentNavEntryRef.current, screen: 'juegos' }, true);
   }, [incomingPlatformInvite, currentUserId, profile?.display_name]);
 
   const handleDeclinePlatformInvite = useCallback(async () => {
@@ -1616,6 +1648,7 @@ export default function App() {
     },
     [applyNavEntry]
   );
+  pushNavEntryRef.current = pushNavEntry;
 
   const handleGoBack = useCallback(() => {
     // Step 1: Close the topmost open overlay/modal first (one action back)
@@ -1641,6 +1674,11 @@ export default function App() {
     }
     if (recoveryOpenRef.current) {
       setRecoveryOpen(false);
+      return;
+    }
+    // Step 2: Undo strictly one internal action/panel/sub-view registered by active child views
+    if (runTopBackInterceptor()) {
+      playSoftClick();
       return;
     }
 
@@ -1768,6 +1806,18 @@ export default function App() {
         }
         return;
       }
+      if (runTopBackInterceptor()) {
+        try {
+          window.history.pushState(
+            { vvNav: currentNavEntryRef.current, vvIdx: navStackRef.current.length },
+            '',
+            screenToHash(currentNavEntryRef.current)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
 
       const loggedIn = Boolean(currentUserIdRef.current) && !isGuestRef.current;
       const rawNav = event.state?.vvNav as Partial<NavEntry> | undefined;
@@ -1832,6 +1882,33 @@ export default function App() {
     };
     pushNavEntry(nextEntry, true);
     trackAppEvent('screen_view', 'screen', next, filterCategory ? { category: filterCategory } : {});
+    if (next !== 'home' && next !== 'splash') {
+      const screenLabel: Record<string, string> = {
+        marketplace: 'Mercado',
+        subastas: 'Subastas',
+        empenos: 'Empeños',
+        eventos: 'Eventos',
+        juegos: 'Juegos',
+        vertice_box: filterCategory === 'tocadisco' ? 'TocadiscosHoy' : 'CineHoy',
+        emisoras: 'Emisoras',
+        foro: 'Foro y Chat',
+        bolsa: 'Bolsa de Valores',
+        admin: 'Panel de Gestión',
+        profile: 'Perfil',
+        mensajes: 'Mensajes',
+        publish: 'Publicar',
+        mototaxi: 'Mototaxi / Domicilios',
+      };
+      const friendly = screenLabel[next];
+      if (friendly) {
+        recordAuditEvent(
+          `${profile?.display_name || (isGuest ? 'Visitante' : 'Usuario')} ingresó a ${friendly}.`,
+          'modulo',
+          profile?.display_name || 'Visitante',
+          effectiveActiveLocation.municipality
+        );
+      }
+    }
   };
 
   const handleSelectPost = (post: ParsedPost) => {
@@ -1910,63 +1987,82 @@ export default function App() {
 
   if (screen === 'splash') {
     return (
-      <SplashView
-        brandTitle={visualSettings.brandTitle || 'Vértice Vivo'}
-        subtitle={visualSettings.splashSubtitle}
-        startLabel={visualSettings.ctaStartLabel}
-        backgroundUrl={visualSettings.splashBgUrl}
-        darkMode={darkMode}
-        onToggleDark={toggleDark}
-        onStart={() => pushNavEntry({ ...currentNavEntryRef.current, screen: 'auth' }, true)}
-      />
+      <>
+        <SplashView
+          brandTitle={visualSettings.brandTitle || 'Vértice Vivo'}
+          subtitle={visualSettings.splashSubtitle}
+          startLabel={visualSettings.ctaStartLabel}
+          backgroundUrl={visualSettings.splashBgUrl}
+          darkMode={darkMode}
+          onToggleDark={toggleDark}
+          onStart={() => pushNavEntry({ ...currentNavEntryRef.current, screen: 'auth' }, true)}
+        />
+        <VoiceCommandControl
+          currentScreen={screen}
+          onNavigate={handleNavigate}
+          onGoBack={handleGoBack}
+          onToggleDark={toggleDark}
+        />
+      </>
     );
   }
 
   if (screen === 'auth') {
     return (
-      <AuthView
-        darkMode={darkMode}
-        onToggleDark={toggleDark}
-        onBack={handleGoBack}
-        onGuest={() => {
-          setIsAdmin(false);
-          setGestorUnlocked(false);
-          setIsGuest(true);
-          navStackRef.current = [];
-          const homeEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'home' };
-          try {
-            window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
-          } catch {
-            // ignore
-          }
-          applyNavEntry(homeEntry, true);
-        }}
-        onAuthSuccess={(opts) => {
-          const resolvedUid = opts?.userId || null;
-          const resolvedEmail = opts?.email || null;
-          if (opts?.userId) {
-            setCurrentUserId(opts.userId);
-          }
-          if (opts?.email) {
-            setUserEmail(opts.email);
-            const allowed = isExclusiveGestorEmail(opts.email);
-            setIsAdmin(allowed && opts.gestorEligible !== false);
-          }
-          setIsGuest(false);
-          setGestorUnlocked(false);
-          if (opts?.isNewRegistration || !hasAcceptedRules(resolvedUid, resolvedEmail)) {
-            setRulesModalOpen(true);
-          }
-          navStackRef.current = [];
-          const homeEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'home' };
-          try {
-            window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
-          } catch {
-            // ignore
-          }
-          applyNavEntry(homeEntry, true);
-        }}
-      />
+      <>
+        <AuthView
+          darkMode={darkMode}
+          locationSelectorEnabled={isLocationSelectorActive}
+          activeLocation={effectiveActiveLocation}
+          onSelectLocation={handleSelectActiveLocation}
+          onToggleDark={toggleDark}
+          onBack={handleGoBack}
+          onGuest={() => {
+            setIsAdmin(false);
+            setGestorUnlocked(false);
+            setIsGuest(true);
+            navStackRef.current = [];
+            const homeEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'home' };
+            try {
+              window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
+            } catch {
+              // ignore
+            }
+            applyNavEntry(homeEntry, true);
+          }}
+          onAuthSuccess={(opts) => {
+            const resolvedUid = opts?.userId || null;
+            const resolvedEmail = opts?.email || null;
+            if (opts?.userId) {
+              setCurrentUserId(opts.userId);
+            }
+            if (opts?.email) {
+              setUserEmail(opts.email);
+              const allowed = isExclusiveGestorEmail(opts.email);
+              setIsAdmin(allowed && opts.gestorEligible !== false);
+            }
+            setIsGuest(false);
+            setGestorUnlocked(false);
+            if (opts?.isNewRegistration || !hasAcceptedRules(resolvedUid, resolvedEmail)) {
+              setRulesModalOpen(true);
+            }
+            navStackRef.current = [];
+            const homeEntry: NavEntry = { ...currentNavEntryRef.current, screen: 'home' };
+            try {
+              window.history.replaceState({ vvNav: homeEntry, vvIdx: 0 }, '', screenToHash(homeEntry));
+            } catch {
+              // ignore
+            }
+            applyNavEntry(homeEntry, true);
+          }}
+        />
+        <VoiceCommandControl
+          currentScreen={screen}
+          onNavigate={handleNavigate}
+          onGoBack={handleGoBack}
+          onToggleDark={toggleDark}
+        />
+      </>
     );
   }
 
@@ -2320,10 +2416,11 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleGoBack}
+                aria-label="Regresar una acción o ventana atrás"
                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/95 dark:bg-[#161f27]/95 border border-slate-200 dark:border-slate-800 hover:border-[#16b84e]/50 text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4 text-[#16b84e]" />
-                <span>Volver</span>
+                <span>Regresar</span>
               </button>
               {screen === 'admin' ? (
                 <span className="min-h-[34px] px-3 py-1 rounded-full bg-[#16b84e]/15 border border-[#16b84e]/40 text-[#0f8f3b] dark:text-[#4ade80] text-xs font-extrabold inline-flex items-center gap-1.5 tabular-nums">
@@ -2390,6 +2487,14 @@ export default function App() {
             postRatings={postRatings}
             isGuest={isGuest}
             isAdmin={isAdmin}
+            isSuperAdmin={isExclusiveGestorEmail(userEmail)}
+            currentUserId={currentUserId}
+            currentUserName={profile?.display_name || (isGuest ? 'Visitante' : 'Camarógrafo')}
+            activeMunicipality={effectiveActiveLocation.municipality}
+            municipalOverride={getMunicipalOverride(
+              municipalOverrides,
+              effectiveActiveLocation.municipality
+            )}
             unreadMessagesCount={unreadMessagesCount}
             forumTodayCount={forumTodayCount}
             moduleCounts={moduleCountsData.byScreen}
@@ -2443,6 +2548,10 @@ export default function App() {
               <FacebookLiveCard
                 visualSettings={visualSettings}
                 isAdmin={isAdmin}
+                isSuperAdmin={isExclusiveGestorEmail(userEmail)}
+                currentUserId={currentUserId}
+                currentUserName={profile?.display_name || 'Camarógrafo'}
+                activeMunicipality={effectiveActiveLocation.municipality}
                 mode="eventos"
                 onUpdateSettings={async (patch) => {
                   const nextSettings = { ...visualSettings, ...patch };
@@ -2657,7 +2766,18 @@ export default function App() {
             activeLocation={effectiveActiveLocation}
             registeredLocation={isLocationSelectorActive ? registeredLocation : null}
             onReturnHomeLocation={handleReturnHomeLocation}
-            onPublished={() => fetchPosts(currentUserId)}
+            onPublished={(created) => {
+              if (created) {
+                const parsed = parsePostRecord(created);
+                if (created.status === 'published') {
+                  setPosts((prev) => [parsed, ...prev.filter((p) => p.id !== parsed.id)]);
+                }
+                setMyPosts((prev) => [parsed, ...prev.filter((p) => p.id !== parsed.id)]);
+              }
+              emitGlobalDataSync('posts', 'publishView');
+              fetchPosts(currentUserId);
+            }}
+            onNavigate={handleNavigate}
             onRequireAuth={() => setScreen('auth')}
           />
         )}
@@ -2812,6 +2932,8 @@ export default function App() {
             activeLocation={effectiveActiveLocation}
             registeredLocation={isLocationSelectorActive ? registeredLocation : null}
             storeLivesEnabled={effectiveVisualSettings.storeLivesEnabled !== false}
+            favorites={favorites}
+            onToggleFavorite={toggleFavorite}
             onReturnHomeLocation={handleReturnHomeLocation}
             onRequireAuth={() => setScreen('auth')}
             onSelectPost={handleSelectPost}
@@ -2902,6 +3024,7 @@ export default function App() {
             isGuest={isGuest}
             onRefreshPosts={() => fetchPosts(currentUserId)}
             onRequireAuth={() => setScreen('auth')}
+            onOpenPost={(p) => setSelectedPost(p)}
             onOpenPrivateMessage={(target) => {
               setInitialMessageThread({
                 otherUserId: target.userId,
@@ -2915,6 +3038,18 @@ export default function App() {
           />
         )}
 
+        {screen === 'encuestas' && (
+          <SurveysView
+            currentUserId={currentUserId}
+            profile={profile}
+            isGuest={isGuest}
+            isAdmin={isAdmin}
+            activeLocation={effectiveActiveLocation}
+            locationSelectorEnabled={isLocationSelectorActive}
+            onRequireAuth={() => setScreen('auth')}
+          />
+        )}
+
         {screen === 'vertice_box' && (
           <VerticeBoxView
             initialTab={verticeBoxTab}
@@ -2924,6 +3059,7 @@ export default function App() {
             profile={profile}
             isGuest={isGuest}
             isAdmin={isAdmin}
+            isSuperAdmin={isExclusiveGestorEmail(userEmail)}
             globalMuted={globalMuted}
             activeMediaOwner={activeMediaOwner}
             onMediaOwnerChange={setActiveMediaOwner}
@@ -3094,6 +3230,10 @@ export default function App() {
               currentUserId={currentUserId}
               userEmail={userEmail}
               hasDbAdminRole={hasDbAdminRole}
+              isSuperAdmin={isExclusiveGestorEmail(userEmail)}
+              activeMunicipality={effectiveActiveLocation.municipality}
+              municipalOverrides={municipalOverrides}
+              onMunicipalOverridesUpdated={setMunicipalOverrides}
               visualSettings={visualSettings}
               moduleBreakdown={moduleCountsData.breakdown}
               totalAllModuleRecords={moduleCountsData.totalRecords}
@@ -3938,6 +4078,13 @@ export default function App() {
           />
         </>
       )}
+      <VoiceCommandControl
+        currentScreen={screen}
+        onNavigate={handleNavigate}
+        onGoBack={handleGoBack}
+        onToggleDark={toggleDark}
+        hasBottomMiniBar={Boolean(activeRadio)}
+      />
       <OfflineIndicator />
     </div>
   );

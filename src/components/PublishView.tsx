@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Briefcase, CheckCircle2, ImagePlus, Landmark, LocateFixed, Lock, MapPin, Smartphone, Sparkles, Trash2, User } from 'lucide-react';
 import { LA_CRUZ_ZONES } from '../constants/assets';
 import {
@@ -10,7 +10,7 @@ import {
 } from '../lib/locationScope';
 import { uploadMediaFile } from '../lib/media';
 import { encodePostDescription, formatCOP, publishPostDirectly } from '../lib/postMeta';
-import { PaymentMethodsMeta, ProfileRecord } from '../types';
+import { AppScreen, PaymentMethodsMeta, PostRecord, ProfileRecord } from '../types';
 import {
   EMPTY_PHOTO_SLOTS,
   packPhotoSlots,
@@ -27,20 +27,28 @@ interface PublishViewProps {
   activeLocation?: LocationScope;
   registeredLocation?: LocationScope | null;
   onReturnHomeLocation?: () => void;
-  onPublished: () => void;
+  onPublished: (created?: PostRecord | null, category?: string) => void;
+  onNavigate?: (screen: AppScreen, filterCategory?: string) => void;
   onRequireAuth: () => void;
 }
 
 const PUBLISH_CATEGORIES = [
-  { id: 'compra_venta', label: 'Productos / Objetos (Compra y Venta)' },
-  { id: 'vehiculos', label: 'Automóviles, Motos y Carros' },
-  { id: 'inmuebles', label: 'Predios, Casas y Propiedades' },
-  { id: 'servicios', label: 'Servicios' },
-  { id: 'empleo', label: 'Empleo' },
-  { id: 'campo', label: 'Productos del Campo' },
-  { id: 'anuncios', label: 'Anuncio del Día' },
-  { id: 'eventos', label: 'Eventos y Turismo' },
-  { id: 'directorio', label: 'Directorio Comercial' },
+  { id: 'compra_venta', label: 'Productos / Objetos (Compra y Venta)', screen: 'marketplace' as AppScreen },
+  { id: 'anuncios', label: 'Anuncios de Hoy', screen: 'marketplace' as AppScreen },
+  { id: 'empleo', label: 'Empleo', screen: 'empleo' as AppScreen },
+  { id: 'inmuebles', label: 'Inmuebles (Predios, Casas y Propiedades)', screen: 'inmuebles' as AppScreen },
+  { id: 'vehiculos', label: 'Vehículos (Automóviles, Motos y Carros)', screen: 'vehiculos' as AppScreen },
+  { id: 'campo', label: 'Productos del Campo', screen: 'campo' as AppScreen },
+  { id: 'eventos', label: 'Eventos y Turismo', screen: 'eventos' as AppScreen },
+  { id: 'calendario', label: 'Calendario (Fechas y Agenda)', screen: 'calendario' as AppScreen },
+  { id: 'lugares', label: 'Lugares y Fotos', screen: 'lugares' as AppScreen },
+  { id: 'mall', label: 'Centro Comercial Virtual', screen: 'mall' as AppScreen },
+  { id: 'farmacias_turno', label: 'Farmacias de Turno', screen: 'farmacias_turno' as AppScreen },
+  { id: 'bolsa', label: 'Bolsa de Valores', screen: 'bolsa' as AppScreen },
+  { id: 'mascotas', label: 'Adopta Mascotas', screen: 'mascotas' as AppScreen },
+  { id: 'perdidos', label: 'Objetos Perdidos', screen: 'perdidos' as AppScreen },
+  { id: 'servicios', label: 'Servicios', screen: 'marketplace' as AppScreen },
+  { id: 'directorio', label: 'Directorio Comercial', screen: 'directorio' as AppScreen },
 ];
 
 const WORK_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -55,18 +63,48 @@ export const PublishView: React.FC<PublishViewProps> = ({
   registeredLocation = null,
   onReturnHomeLocation,
   onPublished,
+  onNavigate,
   onRequireAuth,
 }) => {
   const isLockedOutOfLocation = Boolean(
     registeredLocation && !isSameLocation(registeredLocation, activeLocation)
   );
-  const [category, setCategory] = useState(initialCategory);
+  const [category, setCategory] = useState(
+    PUBLISH_CATEGORIES.some((c) => c.id === initialCategory) ? initialCategory : 'compra_venta'
+  );
   const [intent, setIntent] = useState<'compra' | 'venta' | 'servicio'>(initialIntent);
+
+  useEffect(() => {
+    if (initialCategory && PUBLISH_CATEGORIES.some((c) => c.id === initialCategory)) {
+      setCategory(initialCategory);
+    }
+  }, [initialCategory]);
+
+  useEffect(() => {
+    if (initialIntent) setIntent(initialIntent);
+  }, [initialIntent]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [contact, setContact] = useState('');
   const [zone, setZone] = useState(profile?.zone || LA_CRUZ_ZONES[0]);
+  const [lastPublishedCategory, setLastPublishedCategory] = useState<string | null>(null);
+
+  // Specialized quick metadata for Mascotas, Perdidos, Lugares, Mall, Farmacias
+  const [petAnimal, setPetAnimal] = useState<'Perro' | 'Gato' | 'Otro'>('Perro');
+  const [petName, setPetName] = useState('');
+  const [petBreed, setPetBreed] = useState('');
+  const [petColor, setPetColor] = useState('');
+  const [petAge, setPetAge] = useState('');
+  const [petVaccinated, setPetVaccinated] = useState(true);
+  const [lostItemType, setLostItemType] = useState('Llaves');
+  const [lostColor, setLostColor] = useState('');
+  const [lostPlace, setLostPlace] = useState('');
+  const [lostDate, setLostDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [placeCategory, setPlaceCategory] = useState('Lugares turísticos');
+  const [pharmacyAddress, setPharmacyAddress] = useState('');
+  const [pharmacy24h, setPharmacy24h] = useState(true);
+  const [mallStoreType, setMallStoreType] = useState<'virtual' | 'fisica'>('virtual');
 
   // Object & General specs (hidden for eventos and empleo)
   const [brandModel, setBrandModel] = useState('');
@@ -170,6 +208,13 @@ export const PublishView: React.FC<PublishViewProps> = ({
 
   const isEvento = category === 'eventos';
   const isEmpleo = category === 'empleo';
+  const isCalendario = category === 'calendario';
+  const isMascota = category === 'mascotas';
+  const isPerdido = category === 'perdidos';
+  const isLugar = category === 'lugares';
+  const isFarmacia = category === 'farmacias_turno';
+  const isMall = category === 'mall';
+  const isContactOptional = isEvento || isCalendario || isLugar || category === 'bolsa';
 
   const toggleJobDay = (day: string) => {
     setJobDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
@@ -291,13 +336,54 @@ export const PublishView: React.FC<PublishViewProps> = ({
       }
     }
 
-    const allowSixPhotos = ['compra_venta', 'vehiculos', 'inmuebles', 'campo', 'directorio'].includes(
-      category
-    );
+    const allowSixPhotos = [
+      'compra_venta',
+      'vehiculos',
+      'inmuebles',
+      'campo',
+      'directorio',
+      'mascotas',
+      'perdidos',
+      'lugares',
+      'mall',
+      'anuncios',
+      'servicios',
+      'farmacias_turno',
+      'bolsa',
+    ].includes(category);
     if (allowSixPhotos) {
       const packed = packPhotoSlots(photoSlots);
       images = packed.images;
       imageLabels = packed.imageLabels;
+    }
+
+    if (isCalendario) {
+      if (eventDate.trim()) specs['Fecha del evento'] = eventDate.trim();
+      if (eventTime.trim()) specs['Hora'] = eventTime.trim();
+    }
+    if (isLugar) {
+      specs['Categoría'] = placeCategory;
+    }
+    if (isMascota) {
+      specs['Especie'] = petAnimal;
+      if (petName.trim()) specs['Nombre mascota'] = petName.trim();
+      if (petBreed.trim()) specs['Raza'] = petBreed.trim();
+      if (petColor.trim()) specs['Color'] = petColor.trim();
+      if (petAge.trim()) specs['Edad'] = petAge.trim();
+      specs['Vacunado'] = petVaccinated ? 'Sí' : 'No';
+    }
+    if (isPerdido) {
+      specs['Tipo de objeto'] = lostItemType;
+      if (lostColor.trim()) specs['Color'] = lostColor.trim();
+      if (lostPlace.trim()) specs['Lugar'] = lostPlace.trim();
+      if (lostDate.trim()) specs['Fecha'] = lostDate.trim();
+    }
+    if (isFarmacia) {
+      specs['Turno'] = pharmacy24h ? '24 Horas' : 'Turno especial';
+      specs['Dirección'] = pharmacyAddress.trim() || zone;
+    }
+    if (isMall) {
+      specs['Modalidad tienda'] = mallStoreType === 'virtual' ? 'Virtual' : 'Física';
     }
 
     const paymentMethods: PaymentMethodsMeta | undefined =
@@ -321,8 +407,10 @@ export const PublishView: React.FC<PublishViewProps> = ({
       authorName: profile?.display_name || 'Vecino de La Cruz',
       authorAvatar: profile?.avatar_url || undefined,
       propertyMode: category === 'inmuebles' ? propMode : undefined,
-      storeLat: ['inmuebles', 'directorio', 'servicios'].includes(category) ? postCoords?.lat : undefined,
-      storeLng: ['inmuebles', 'directorio', 'servicios'].includes(category) ? postCoords?.lng : undefined,
+      storeType: isMall ? mallStoreType : undefined,
+      storeLat: ['inmuebles', 'directorio', 'servicios', 'farmacias_turno', 'mall'].includes(category) ? postCoords?.lat : undefined,
+      storeLng: ['inmuebles', 'directorio', 'servicios', 'farmacias_turno', 'mall'].includes(category) ? postCoords?.lng : undefined,
+      storeAddress: isFarmacia ? pharmacyAddress.trim() || zone : undefined,
       paymentMethods,
       jobInfo: isEmpleo
         ? {
@@ -333,29 +421,63 @@ export const PublishView: React.FC<PublishViewProps> = ({
             workDays: jobDays,
           }
         : undefined,
+      petInfo: isMascota
+        ? {
+            animal: petAnimal,
+            petName: petName.trim() || title.trim(),
+            breed: petBreed.trim() || 'Por confirmar',
+            color: petColor.trim() || 'Por confirmar',
+            ageYears: petAge.trim() || 'Por confirmar',
+            vaccinated: petVaccinated,
+          }
+        : undefined,
+      lostItemInfo: isPerdido
+        ? {
+            itemType: lostItemType,
+            color: lostColor.trim() || 'Por confirmar',
+            dimensions: objWidth.trim() || 'Estándar',
+            foundDate: lostDate || new Date().toISOString().slice(0, 10),
+            foundPlace: lostPlace.trim() || zone,
+            finderPhone: contact.trim() || profile?.phone || '',
+          }
+        : undefined,
+      pharmacyInfo: isFarmacia
+        ? {
+            is24h: pharmacy24h,
+            scheduleText: pharmacy24h ? '24 horas' : 'Turno especial',
+            dutyDate: new Date().toISOString().slice(0, 10),
+            address: pharmacyAddress.trim() || zone,
+            phoneCall: contact.trim() || profile?.phone || '',
+            whatsapp: contact.trim() || profile?.phone || '',
+            deliveryAvailable: true,
+          }
+        : undefined,
     });
 
     setSubmitting(true);
-    const { error } = await publishPostDirectly({
+    const { error, record } = await publishPostDirectly({
       owner_id: currentUserId,
       category,
       title: title.trim().slice(0, 120),
       description: encodedDescription,
-      price: isEvento ? null : isEmpleo ? jobRate.trim() || null : price.trim() || null,
-      contact: isEvento ? null : contact.trim() || null,
+      price: isEvento || isCalendario || isLugar ? null : isEmpleo ? jobRate.trim() || null : isMascota ? 'Adopción responsable' : isPerdido ? 'Encontrado / Perdido' : price.trim() || null,
+      contact: isEvento ? null : contact.trim() || profile?.phone || null,
       zone,
     });
     setSubmitting(false);
 
     if (error) {
       setErrorMsg(
-        `No se pudo guardar en Supabase: ${error.message}. Verifica que tu cuenta no esté suspendida y todos los campos sean válidos.`
+        `No se pudo guardar la publicación: ${error.message}. Verifica tu conexión o inicia sesión de nuevo.`
       );
       return;
     }
 
+    const savedCat = category;
+    setLastPublishedCategory(savedCat);
+    const savedCatLabel = PUBLISH_CATEGORIES.find((c) => c.id === savedCat)?.label || savedCat;
     setSuccessMsg(
-      '¡Anuncio publicado! Ya está visible al público y aparece en tu lista de Mis Anuncios.'
+      `¡Publicado en "${savedCatLabel}"! Ya aparece en vivo para toda la comunidad y en otros celulares.`
     );
     setTitle('');
     setDescription('');
@@ -367,8 +489,15 @@ export const PublishView: React.FC<PublishViewProps> = ({
     setJobActivities('');
     setJobRate('');
     setJobPhotoUrl('');
+    setPetName('');
+    setPetBreed('');
+    setPetColor('');
+    setPetAge('');
+    setLostColor('');
+    setLostPlace('');
+    setPharmacyAddress('');
     setPhotoSlots(EMPTY_PHOTO_SLOTS);
-    onPublished();
+    onPublished(record, savedCat);
   };
 
   return (
@@ -398,7 +527,7 @@ export const PublishView: React.FC<PublishViewProps> = ({
               onClick={onReturnHomeLocation}
               className="min-h-[40px] px-4 py-2 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
             >
-              Volver a {formatLocationLabel(registeredLocation)}
+              Regresar a {formatLocationLabel(registeredLocation)}
             </button>
           )}
         </div>
@@ -411,9 +540,24 @@ export const PublishView: React.FC<PublishViewProps> = ({
       )}
 
       {successMsg && (
-        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5">
-          <CheckCircle2 className="w-5 h-5 text-[#16b84e] shrink-0 mt-0.5" />
-          <span>{successMsg}</span>
+        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-800 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-[#16b84e] shrink-0 mt-0.5" />
+            <span>{successMsg}</span>
+          </div>
+          {onNavigate && lastPublishedCategory && (() => {
+            const catMeta = PUBLISH_CATEGORIES.find((c) => c.id === lastPublishedCategory);
+            if (!catMeta) return null;
+            return (
+              <button
+                type="button"
+                onClick={() => onNavigate(catMeta.screen, catMeta.screen === 'marketplace' ? lastPublishedCategory : undefined)}
+                className="min-h-[36px] px-3.5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
+              >
+                Ver en {catMeta.label.split(' (')[0]}
+              </button>
+            );
+          })()}
         </div>
       )}
 
@@ -1000,11 +1144,206 @@ export const PublishView: React.FC<PublishViewProps> = ({
           </div>
         )}
 
-        {/* Generic Object Measures (excluded for vehiculos, inmuebles, eventos, empleo) */}
+        {isCalendario && (
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#16b84e]">
+              Fecha y hora en el Calendario
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="date"
+                required
+                value={eventDate}
+                onChange={(e) => setEventDate(e.target.value)}
+                className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums"
+              />
+              <input
+                type="time"
+                value={eventTime}
+                onChange={(e) => setEventTime(e.target.value)}
+                className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums"
+              />
+            </div>
+          </div>
+        )}
+
+        {isMascota && (
+          <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/70 p-4 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#16b84e]">
+              Datos de la mascota en adopción
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <select
+                value={petAnimal}
+                onChange={(e) => setPetAnimal(e.target.value as 'Perro' | 'Gato' | 'Otro')}
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              >
+                <option value="Perro">Perro</option>
+                <option value="Gato">Gato</option>
+                <option value="Otro">Otro animal</option>
+              </select>
+              <input
+                type="text"
+                value={petName}
+                onChange={(e) => setPetName(e.target.value)}
+                placeholder="Nombre de la mascota"
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <input
+                type="text"
+                value={petBreed}
+                onChange={(e) => setPetBreed(e.target.value)}
+                placeholder="Raza"
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <input
+                type="text"
+                value={petColor}
+                onChange={(e) => setPetColor(e.target.value)}
+                placeholder="Color"
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <input
+                type="text"
+                value={petAge}
+                onChange={(e) => setPetAge(e.target.value)}
+                placeholder="Edad (ej. 6 meses)"
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setPetVaccinated((v) => !v)}
+                className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                  petVaccinated
+                    ? 'bg-[#16b84e] border-[#16b84e] text-white'
+                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                {petVaccinated ? 'Vacunado: Sí' : 'Vacunado: No / pendiente'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isPerdido && (
+          <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/70 p-4 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-[#ffd62e]">
+              Detalles del objeto perdido o encontrado
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <select
+                value={lostItemType}
+                onChange={(e) => setLostItemType(e.target.value)}
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              >
+                <option value="Llaves">Llaves</option>
+                <option value="Celular">Celular</option>
+                <option value="Billetera">Billetera</option>
+                <option value="Documentos / Cédula">Documentos / Cédula</option>
+                <option value="Bolso / Mochila">Bolso / Mochila</option>
+                <option value="Ropa / Accesorios">Ropa / Accesorios</option>
+                <option value="Otro objeto">Otro objeto</option>
+              </select>
+              <input
+                type="text"
+                value={lostColor}
+                onChange={(e) => setLostColor(e.target.value)}
+                placeholder="Color del objeto"
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <input
+                type="text"
+                value={lostPlace}
+                onChange={(e) => setLostPlace(e.target.value)}
+                placeholder="Lugar donde se perdió o encontró"
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <input
+                type="date"
+                value={lostDate}
+                onChange={(e) => setLostDate(e.target.value)}
+                className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums"
+              />
+            </div>
+          </div>
+        )}
+
+        {isLugar && (
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#16b84e]">
+              Categoría del lugar o fotografía
+            </label>
+            <select
+              value={placeCategory}
+              onChange={(e) => setPlaceCategory(e.target.value)}
+              className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+            >
+              <option value="Lugares turísticos">Lugares turísticos</option>
+              <option value="Paisajes">Paisajes</option>
+              <option value="Ocasos">Ocasos</option>
+              <option value="Montañas">Montañas</option>
+            </select>
+          </div>
+        )}
+
+        {isFarmacia && (
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input
+              type="text"
+              value={pharmacyAddress}
+              onChange={(e) => setPharmacyAddress(e.target.value)}
+              placeholder="Dirección exacta de la farmacia"
+              className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setPharmacy24h((v) => !v)}
+              className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                pharmacy24h
+                  ? 'bg-[#16b84e] border-[#16b84e] text-white'
+                  : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              {pharmacy24h ? 'Atención: 24 horas' : 'Atención: Horario de turno'}
+            </button>
+          </div>
+        )}
+
+        {isMall && (
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#16b84e]">Tipo de tienda</p>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                { id: 'virtual' as const, label: 'Tienda virtual' },
+                { id: 'fisica' as const, label: 'Local físico' },
+              ]).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setMallStoreType(opt.id)}
+                  className={`min-h-[40px] rounded-xl border text-xs font-bold cursor-pointer ${
+                    mallStoreType === opt.id
+                      ? 'bg-[#16b84e] border-[#16b84e] text-white'
+                      : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Generic Object Measures (excluded for specialized modules) */}
         {category !== 'vehiculos' &&
           category !== 'inmuebles' &&
           !isEvento &&
-          !isEmpleo && (
+          !isEmpleo &&
+          !isCalendario &&
+          !isMascota &&
+          !isLugar &&
+          !isFarmacia &&
+          !isMall && (
             <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
               <p className="text-xs font-bold uppercase tracking-wider text-[#16b84e]">
                 Medidas y características del objeto o artículo
@@ -1056,10 +1395,10 @@ export const PublishView: React.FC<PublishViewProps> = ({
             </div>
           )}
 
-        {/* Valor COP & Celular (hidden on Eventos; Valor COP hidden on Empleo) */}
+        {/* Valor COP & Celular (hidden on Eventos/Calendario/Lugares; Valor COP hidden on Empleo/Mascotas/Perdidos) */}
         {!isEvento && (
-          <div className={`grid grid-cols-1 ${isEmpleo ? '' : 'sm:grid-cols-2'} gap-3`}>
-            {!isEmpleo && (
+          <div className={`grid grid-cols-1 ${isEmpleo || isCalendario || isLugar || isMascota || isPerdido ? '' : 'sm:grid-cols-2'} gap-3`}>
+            {!isEmpleo && !isCalendario && !isLugar && !isMascota && !isPerdido && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Valor en COP (opcional)
@@ -1075,11 +1414,11 @@ export const PublishView: React.FC<PublishViewProps> = ({
             )}
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Celular / WhatsApp de contacto *
+                Celular / WhatsApp de contacto {isContactOptional ? '(opcional)' : '*'}
               </label>
               <input
                 type="tel"
-                required
+                required={!isContactOptional}
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
                 placeholder="Número de WhatsApp (10 dígitos)"
@@ -1229,8 +1568,22 @@ export const PublishView: React.FC<PublishViewProps> = ({
           </div>
         )}
 
-        {/* 6 Angle Photos (solo en productos, vehículos, inmuebles, campo y tiendas) */}
-        {['compra_venta', 'vehiculos', 'inmuebles', 'campo', 'directorio'].includes(category) && (
+        {/* 6 Angle Photos for all visual categories */}
+        {[
+          'compra_venta',
+          'vehiculos',
+          'inmuebles',
+          'campo',
+          'directorio',
+          'mascotas',
+          'perdidos',
+          'lugares',
+          'mall',
+          'anuncios',
+          'servicios',
+          'farmacias_turno',
+          'bolsa',
+        ].includes(category) && (
           <SixPhotoUploader
             userId={currentUserId}
             slots={photoSlots}

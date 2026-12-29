@@ -7,6 +7,8 @@ import {
   Clapperboard,
   Disc3,
   ExternalLink,
+  Eye,
+  EyeOff,
   Film,
   Lock,
   MessageSquare,
@@ -20,13 +22,10 @@ import {
   SkipBack,
   SkipForward,
   Trash2,
-  Upload,
-  Video,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import { uploadMediaFile } from '../lib/media';
 import {
   loadLocalPersonalRocola,
   PersonalRocolaTrack,
@@ -38,6 +37,8 @@ import { encodePostDescription, publishPostDirectly } from '../lib/postMeta';
 import { supabase } from '../lib/supabase';
 import { AppVisualSettings, ParsedPost, ProfileRecord } from '../types';
 import { HelpTip } from './HelpTip';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { recordAuditEvent } from '../lib/auditLog';
 
 export type VerticeBoxTab = 'cinehoy' | 'tocadisco';
 
@@ -49,6 +50,7 @@ interface VerticeBoxViewProps {
   profile: ProfileRecord | null;
   isGuest: boolean;
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   globalMuted?: boolean;
   activeMediaOwner?: 'radio' | 'cinehoy' | 'tocadisco' | null;
   onMediaOwnerChange?: (owner: 'radio' | 'cinehoy' | 'tocadisco' | null) => void;
@@ -103,6 +105,25 @@ function getRankOf(post: ParsedPost, fallbackIdx: number): number {
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : fallbackIdx + 1;
 }
 
+const CINE_GENRES = [
+  'Acción',
+  'Comedia',
+  'Drama',
+  'Terror',
+  'Zombies',
+  'Thrillers psicológicos',
+  'Mentes',
+  'Gore',
+  'Ciencia ficción',
+  'Animación',
+  'Romance',
+  'Documental',
+  'Suspenso',
+  'Aventura',
+  'Familia',
+  'Clásicos',
+] as const;
+
 export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   initialTab = 'cinehoy',
   visualSettings,
@@ -111,6 +132,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   profile,
   isGuest,
   isAdmin = false,
+  isSuperAdmin = false,
   globalMuted = false,
   activeMediaOwner = null,
   onMediaOwnerChange,
@@ -122,7 +144,11 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
 }) => {
   const [tab, setTab] = useState<VerticeBoxTab>(initialTab);
   const [cineSubTab, setCineSubTab] = useState<'peliculas' | 'trailers'>('peliculas');
-  const [musicSubTab, setMusicSubTab] = useState<'mp3' | 'videos' | 'personal'>('mp3');
+  const [selectedGenre, setSelectedGenre] = useState<string>('Todos');
+  const [movieGenre, setMovieGenre] = useState<string>(CINE_GENRES[0]);
+  const [musicSubTab, setMusicSubTab] = useState<'mp3' | 'personal'>('mp3');
+  const [audioOnlyRocola, setAudioOnlyRocola] = useState(false);
+  const [audioOnlyPersonal, setAudioOnlyPersonal] = useState(false);
   const [activeCineId, setActiveCineId] = useState<string | null>(null);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [activePersonalId, setActivePersonalId] = useState<string | null>(null);
@@ -188,13 +214,23 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   const [coverUrl, setCoverUrl] = useState('');
   const [duration, setDuration] = useState('');
   const [synopsis, setSynopsis] = useState('');
-  const [uploadingFile, setUploadingFile] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
 
   // User movie suggestion comment
   const [requestText, setRequestText] = useState('');
   const [sendingRequest, setSendingRequest] = useState(false);
+
+  // In-app delete confirmation modal
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'post'; item: ParsedPost; label: string }
+    | { kind: 'personal'; id: string; label: string }
+    | null
+  >(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+
+  const canDeleteItem = (item: ParsedPost): boolean =>
+    Boolean(isSuperAdmin || (currentUserId && item.owner_id === currentUserId));
 
   useEffect(() => {
     setTab(initialTab);
@@ -266,13 +302,16 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   }, [onMediaOwnerChange]);
 
   const movieItems = useMemo(() => {
-    return posts
+    const allMovies = posts
       .filter((p) => p.category === 'cinehoy' && p.status !== 'removed' && p.meta.specs?.['Tipo'] !== 'Tráiler')
       .map((p, i) => ({ post: p, rank: getRankOf(p, i) }))
       .sort((a, b) => a.rank - b.rank || new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime())
-      .map((x) => x.post)
+      .map((x) => x.post);
+    if (selectedGenre === 'Todos') return allMovies;
+    return allMovies
+      .filter((p) => (p.meta.specs?.['Género'] || 'Acción') === selectedGenre)
       .slice(0, 10);
-  }, [posts]);
+  }, [posts, selectedGenre]);
 
   const trailerItems = useMemo(() => {
     return posts
@@ -280,30 +319,21 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       .map((p, i) => ({ post: p, rank: getRankOf(p, i) }))
       .sort((a, b) => a.rank - b.rank || new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime())
       .map((x) => x.post)
-      .slice(0, 5);
+      .slice(0, 10);
   }, [posts]);
 
   const cineItems = cineSubTab === 'trailers' ? trailerItems : movieItems;
 
   const mp3MusicItems = useMemo(() => {
     return posts
-      .filter((p) => p.category === 'tocadisco' && p.status !== 'removed' && p.meta.specs?.['Formato'] !== 'Video')
+      .filter((p) => p.category === 'tocadisco' && p.status !== 'removed')
       .map((p, i) => ({ post: p, rank: getRankOf(p, i) }))
       .sort((a, b) => a.rank - b.rank || new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime())
       .map((x) => x.post)
       .slice(0, 100);
   }, [posts]);
 
-  const videoMusicItems = useMemo(() => {
-    return posts
-      .filter((p) => p.category === 'tocadisco' && p.status !== 'removed' && p.meta.specs?.['Formato'] === 'Video')
-      .map((p, i) => ({ post: p, rank: getRankOf(p, i) }))
-      .sort((a, b) => a.rank - b.rank || new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime())
-      .map((x) => x.post)
-      .slice(0, 100);
-  }, [posts]);
-
-  const musicItems = musicSubTab === 'videos' ? videoMusicItems : mp3MusicItems;
+  const musicItems = mp3MusicItems;
 
   const movieRequests = useMemo(() => {
     return posts
@@ -330,13 +360,13 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     setDuration('');
     setSynopsis('');
     setMediaKind(cineSubTab === 'trailers' ? 'Tráiler' : 'Película');
-    setMusicFormat(musicSubTab === 'videos' ? 'Video' : 'MP3');
+    setMusicFormat('MP3');
     setScheduleDay('');
     setScheduleTime('');
     setRankNum(
       tab === 'cinehoy'
         ? cineSubTab === 'trailers'
-          ? Math.min(5, trailerItems.length + 1)
+          ? Math.min(10, trailerItems.length + 1)
           : Math.min(10, movieItems.length + 1)
         : Math.min(100, musicItems.length + 1)
     );
@@ -348,7 +378,8 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     setArtist(item.meta.specs?.['Artista'] || '');
     setRankNum(getRankOf(item, fallbackRank - 1));
     setMediaKind(item.meta.specs?.['Tipo'] === 'Tráiler' ? 'Tráiler' : 'Película');
-    setMusicFormat(item.meta.specs?.['Formato'] === 'Video' ? 'Video' : 'MP3');
+    setMovieGenre(item.meta.specs?.['Género'] || CINE_GENRES[0]);
+    setMusicFormat('MP3');
     setScheduleDay(item.meta.specs?.['Día'] || '');
     setScheduleTime(item.meta.specs?.['Horario'] || '');
     setMediaUrl(item.meta.specs?.['URL'] || '');
@@ -357,27 +388,6 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     setSynopsis(item.cleanDescription || '');
     setShowForm(true);
     setFeedback(null);
-  };
-
-  const handleUploadMediaFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !currentUserId) return;
-    setUploadingFile(true);
-    setFeedback(null);
-    const { url, error } = await uploadMediaFile(file, 'posts', currentUserId, {
-      allowVideo: tab === 'cinehoy',
-      allowAudio: tab === 'tocadisco',
-    });
-    setUploadingFile(false);
-    if (error || !url) {
-      setFeedback({ text: error || 'No se pudo subir el archivo.', isError: true });
-      return;
-    }
-    setMediaUrl(url);
-    if (!title.trim()) {
-      setTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 80));
-    }
-    setFeedback({ text: '¡Archivo subido! Completa los datos y pulsa Guardar.' });
   };
 
   const handleSaveHeadline = async () => {
@@ -411,7 +421,12 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       return;
     }
 
-    const maxRank = tab === 'cinehoy' ? (mediaKind === 'Tráiler' ? 5 : 10) : 100;
+    if (tab === 'cinehoy' && mediaKind === 'Tráiler' && !extractYouTubeId(mediaUrl)) {
+      setFeedback({ text: 'Los tráilers de próximos estrenos deben ser enlaces válidos de YouTube.', isError: true });
+      return;
+    }
+
+    const maxRank = tab === 'cinehoy' ? 10 : 100;
     const clampedRank = Math.max(1, Math.min(maxRank, Math.round(rankNum || 1)));
 
     setSaving(true);
@@ -421,11 +436,9 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       synopsis.trim() ||
         (tab === 'cinehoy'
           ? mediaKind === 'Tráiler'
-            ? 'Tráiler oficial del Top 5 en CineHoy.'
-            : 'Disponible en Cine Vértice · CineHoy.'
-          : musicFormat === 'Video'
-            ? 'Video musical en Rocola de Videos.'
-            : 'Pista MP3 en Rocola MP3.'),
+            ? 'Tráiler oficial de próximo estreno.'
+            : `Película de ${movieGenre} en CineHoy.`
+          : 'Canción destacada en Las mejores canciones.'),
       {
         authorName: profile?.display_name || 'Gestor Total',
         authorAvatar: profile?.avatar_url || undefined,
@@ -435,6 +448,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
             ? {
                 Posición: String(clampedRank),
                 Tipo: mediaKind,
+                Género: mediaKind === 'Película' ? movieGenre : 'Tráiler YouTube',
                 URL: mediaUrl.trim(),
                 Día: scheduleDay.trim(),
                 Horario: scheduleTime.trim(),
@@ -442,7 +456,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               }
             : {
                 Posición: String(clampedRank),
-                Formato: musicFormat,
+                Formato: 'MP3',
                 Artista: artist.trim() || 'Por definir',
                 URL: mediaUrl.trim(),
                 Duración: duration.trim() || '--:--',
@@ -482,21 +496,27 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     if (tab === 'cinehoy') {
       setCineSubTab(mediaKind === 'Tráiler' ? 'trailers' : 'peliculas');
     } else {
-      setMusicSubTab(musicFormat === 'Video' ? 'videos' : 'mp3');
+      setMusicSubTab('mp3');
     }
     setShowForm(false);
     resetForm();
     setFeedback({
       text: editingPostId
-        ? '¡Cambios guardados en el ranking!'
+        ? '¡Cambios guardados!'
         : tab === 'cinehoy'
           ? mediaKind === 'Tráiler'
-            ? '¡Tráiler agregado al Top 5!'
-            : '¡Película publicada! Ya aparece en el Top 10 y en el aviso de inicio.'
-          : musicFormat === 'Video'
-            ? '¡Video musical agregado a Rocola de Videos!'
-            : '¡Pista MP3 agregada a Rocola MP3!',
+            ? '¡Tráiler de YouTube agregado!'
+            : `¡Película agregada en ${movieGenre}!`
+          : '¡Canción agregada a Las mejores canciones!',
     });
+    recordAuditEvent(
+      editingPostId
+        ? `${profile?.display_name || 'Gestor'} editó "${title.trim()}" en ${tab === 'cinehoy' ? 'CineHoy' : 'TocadiscosHoy'}.`
+        : `${profile?.display_name || 'Gestor'} publicó "${title.trim()}" en ${tab === 'cinehoy' ? `CineHoy (${mediaKind === 'Tráiler' ? 'Tráiler' : movieGenre})` : 'TocadiscosHoy'}.`,
+      'musica',
+      profile?.display_name || 'Gestor',
+      profile?.zone || 'La Cruz'
+    );
     onRefreshPosts();
   };
 
@@ -525,16 +545,46 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     onRefreshPosts();
   };
 
-  const handleDelete = async (item: ParsedPost) => {
-    if (!isAdmin) return;
-    await supabase.from('posts').update({ status: 'removed' }).eq('id', item.id);
-    if (activeCineId === item.id) setActiveCineId(null);
-    if (activeTrackId === item.id) {
-      setActiveTrackId(null);
-      audioRef.current?.pause();
-      setIsPlayingAudio(false);
+  const requestDeletePost = (item: ParsedPost) => {
+    if (!canDeleteItem(item)) return;
+    setPendingDelete({
+      kind: 'post',
+      item,
+      label: item.title || item.cleanDescription.slice(0, 60),
+    });
+  };
+
+  const confirmDeleteAction = async () => {
+    if (!pendingDelete) return;
+    setDeletingBusy(true);
+    try {
+      if (pendingDelete.kind === 'post') {
+        const item = pendingDelete.item;
+        if (!canDeleteItem(item)) return;
+        const { error } = await supabase.from('posts').update({ status: 'removed' }).eq('id', item.id);
+        if (error) {
+          await supabase.from('posts').delete().eq('id', item.id);
+        }
+        if (activeCineId === item.id) setActiveCineId(null);
+        if (activeTrackId === item.id) {
+          setActiveTrackId(null);
+          audioRef.current?.pause();
+          setIsPlayingAudio(false);
+        }
+        recordAuditEvent(
+          `${profile?.display_name || 'Usuario'} eliminó "${pendingDelete.label}" de ${item.category === 'cinehoy' ? 'CineHoy' : 'TocadiscosHoy'}.`,
+          'eliminacion',
+          profile?.display_name || 'Usuario',
+          profile?.zone || 'La Cruz'
+        );
+        onRefreshPosts();
+      } else {
+        await executeDeletePersonalTrack(pendingDelete.id, pendingDelete.label);
+      }
+    } finally {
+      setDeletingBusy(false);
+      setPendingDelete(null);
     }
-    onRefreshPosts();
   };
 
   const handleSelectTrack = (track: ParsedPost) => {
@@ -692,7 +742,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     });
   };
 
-  const handleDeletePersonalTrack = async (id: string) => {
+  const executeDeletePersonalTrack = async (id: string, label?: string) => {
     if (!currentUserId) return;
     const nextList = personalTracks.filter((t) => t.id !== id);
     setPersonalTracks(nextList);
@@ -702,6 +752,21 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       setIsPlayingAudio(false);
     }
     await savePersonalRocolaToAccount(currentUserId, nextList);
+    recordAuditEvent(
+      `${profile?.display_name || 'Usuario'} eliminó "${label || 'una canción'}" de su rocola personal.`,
+      'eliminacion',
+      profile?.display_name || 'Usuario',
+      profile?.zone || 'La Cruz'
+    );
+  };
+
+  const handleDeletePersonalTrack = (id: string, label?: string) => {
+    if (!currentUserId) return;
+    setPendingDelete({
+      kind: 'personal',
+      id,
+      label: label || 'esta canción de tu rocola',
+    });
   };
 
   const handlePlayPersonalTrack = (track: PersonalRocolaTrack) => {
@@ -771,7 +836,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               type="button"
               onClick={onBack}
               className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"
-              aria-label="Volver al inicio"
+              aria-label="Regresar"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -818,19 +883,17 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                   ? 'Cerrar'
                   : tab === 'cinehoy'
                     ? cineSubTab === 'trailers'
-                      ? 'Agregar tráiler Top 5'
-                      : 'Subir película'
-                    : musicSubTab === 'videos'
-                      ? 'Agregar video musical'
-                      : 'Agregar MP3 al Top 100'}
+                      ? 'Agregar tráiler YouTube'
+                      : 'Agregar enlace de película'
+                    : 'Agregar a Las mejores canciones'}
               </span>
             </button>
           )}
         </div>
 
-        {/* Gestor Total: 4 explicit quick-add link buttons (MP3, Video, Película, Tráiler) */}
+        {/* Gestor Total: 3 link-only quick-add buttons (no file uploads, no video jukebox) */}
         {isAdmin && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => {
@@ -851,29 +914,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#16b84e]/25 hover:bg-[#16b84e]/40 border border-[#16b84e]/60 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Music2 className="w-3.5 h-3.5 text-[#4ade80] shrink-0" />
-              <span>+ Link MP3</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab('tocadisco');
-                setMusicSubTab('videos');
-                setMusicFormat('Video');
-                setEditingPostId(null);
-                setTitle('');
-                setArtist('');
-                setMediaUrl('');
-                setCoverUrl('');
-                setDuration('');
-                setSynopsis('');
-                setRankNum(Math.min(100, videoMusicItems.length + 1));
-                setShowForm(true);
-                setFeedback(null);
-              }}
-              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-red-500/25 hover:bg-red-500/40 border border-red-400/60 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Video className="w-3.5 h-3.5 text-[#ff7b85] shrink-0" />
-              <span>+ Link Video</span>
+              <span>+ Las mejores canciones</span>
             </button>
             <button
               type="button"
@@ -897,7 +938,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600/40 border border-red-300/60 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Film className="w-3.5 h-3.5 text-[#ff5a66] shrink-0" />
-              <span>+ Link Película</span>
+              <span>+ Link Película (por género)</span>
             </button>
             <button
               type="button"
@@ -914,14 +955,14 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                 setSynopsis('');
                 setScheduleDay('');
                 setScheduleTime('');
-                setRankNum(Math.min(5, trailerItems.length + 1));
+                setRankNum(Math.min(10, trailerItems.length + 1));
                 setShowForm(true);
                 setFeedback(null);
               }}
               className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#ffd62e]/25 hover:bg-[#ffd62e]/40 border border-[#ffd62e]/70 text-[#ffd62e] text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Clapperboard className="w-3.5 h-3.5 shrink-0" />
-              <span>+ Link Tráiler</span>
+              <span>+ Link Tráiler YouTube</span>
             </button>
           </div>
         )}
@@ -1085,6 +1126,21 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                   </select>
                 </label>
 
+                {mediaKind === 'Película' && (
+                  <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <span>Género (máx. 10 por género)</span>
+                    <select
+                      value={movieGenre}
+                      onChange={(e) => setMovieGenre(e.target.value)}
+                      className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
+                    >
+                      {CINE_GENRES.map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
                 <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
                   <span>Día de proyección</span>
                   <input
@@ -1110,18 +1166,6 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
             ) : (
               <>
                 <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
-                  <span>Formato</span>
-                  <select
-                    value={musicFormat}
-                    onChange={(e) => setMusicFormat(e.target.value === 'Video' ? 'Video' : 'MP3')}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
-                  >
-                    <option value="MP3">MP3 (Audio)</option>
-                    <option value="Video">Video musical</option>
-                  </select>
-                </label>
-
-                <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
                   <span>Artista / Intérprete</span>
                   <input
                     type="text"
@@ -1145,11 +1189,13 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               </>
             )}
 
-            <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200 sm:col-span-2">
+            <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200 sm:col-span-3">
               <span>
                 {tab === 'cinehoy'
-                  ? 'Enlace de YouTube, MP4 o página web (https://...) *'
-                  : 'Enlace MP3/stream o YouTube (https://...) *'}
+                  ? mediaKind === 'Tráiler'
+                    ? 'Solo enlace de YouTube (https://youtube.com/... o https://youtu.be/...) *'
+                    : 'Solo enlace de película (YouTube / MP4 / web https://...) *'
+                  : 'Enlace de canción (MP3/stream o YouTube https://...) *'}
               </span>
               <input
                 type="url"
@@ -1159,21 +1205,6 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                 placeholder="https://..."
                 className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
               />
-            </label>
-
-            <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
-              <span>{tab === 'cinehoy' ? 'O subir video (máx. 18 MB)' : 'O subir MP3 / audio (máx. 8 MB)'}</span>
-              <span className="flex items-center justify-center gap-2 min-h-[42px] px-3 rounded-xl border border-dashed border-[#16b84e] bg-emerald-50 dark:bg-emerald-950/30 text-[#16b84e] text-xs font-extrabold cursor-pointer">
-                <Upload className="w-4 h-4" />
-                <span>{uploadingFile ? 'Subiendo...' : tab === 'cinehoy' ? 'Cargar video' : 'Cargar MP3'}</span>
-                <input
-                  type="file"
-                  accept={tab === 'cinehoy' ? 'video/*' : 'audio/*,.mp3'}
-                  className="hidden"
-                  onChange={handleUploadMediaFile}
-                  disabled={uploadingFile}
-                />
-              </span>
             </label>
 
             {tab === 'cinehoy' && (
@@ -1216,10 +1247,10 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
             </button>
             <button
               type="submit"
-              disabled={saving || uploadingFile}
+              disabled={saving}
               className="min-h-[42px] px-5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
             >
-              {saving ? 'Guardando...' : editingPostId ? 'Actualizar' : 'Publicar'}
+              {saving ? 'Guardando...' : editingPostId ? 'Actualizar' : 'Publicar enlace'}
             </button>
           </div>
         </form>
@@ -1262,9 +1293,32 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               }`}
             >
               <Clapperboard className="w-4 h-4 shrink-0" />
-              <span>Trailers · Top 5 ({trailerItems.length}/5)</span>
+              <span>Trailers YouTube ({trailerItems.length})</span>
             </button>
           </div>
+
+          {/* Cine Hoy Genres Filter (up to 10 links per genre) */}
+          {cineSubTab === 'peliculas' && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {['Todos', ...CINE_GENRES].map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => {
+                    setSelectedGenre(g);
+                    setActiveCineId(null);
+                  }}
+                  className={`min-h-[34px] px-3 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border ${
+                    selectedGenre === g
+                      ? 'bg-[#ef3340] text-white border-[#ef3340]'
+                      : 'bg-white dark:bg-[#161f27] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          )}
 
           {activeCine ? (
             <section className="rounded-3xl bg-slate-950 border border-slate-800 overflow-hidden shadow-xl text-white">
@@ -1484,15 +1538,17 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(item)}
-                              className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 flex items-center justify-center cursor-pointer"
-                              aria-label="Eliminar"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
                           </>
+                        )}
+                        {canDeleteItem(item) && (
+                          <button
+                            type="button"
+                            onClick={() => requestDeletePost(item)}
+                            className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 flex items-center justify-center cursor-pointer"
+                            aria-label="Eliminar"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1552,10 +1608,10 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       </p>
                       <p className="text-slate-700 dark:text-slate-300">{req.cleanDescription}</p>
                     </div>
-                    {isAdmin && (
+                    {canDeleteItem(req) && (
                       <button
                         type="button"
-                        onClick={() => handleDelete(req)}
+                        onClick={() => requestDeletePost(req)}
                         className="text-red-500 hover:text-red-400 p-1 cursor-pointer shrink-0"
                         aria-label="Eliminar comentario"
                       >
@@ -1573,8 +1629,8 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       {/* ==================== ROCOLA: MP3 + VIDEOS + MI ROCOLA PERSONALIZADA ==================== */}
       {tab === 'tocadisco' && (
         <div className="space-y-4">
-          {/* 3 Distinct Rocola Mode Buttons */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {/* 2 Clean Rocola Mode Buttons (Video Jukebox removed) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => {
@@ -1590,25 +1646,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
               }`}
             >
               <Music2 className="w-4 h-4 shrink-0" />
-              <span>Rocola MP3 ({mp3MusicItems.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMusicSubTab('videos');
-                setActiveTrackId(null);
-                setShowForm(false);
-                setEditingPostId(null);
-              }}
-              className={`min-h-[46px] px-3 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                musicSubTab === 'videos'
-                  ? 'bg-[#ef3340] text-white border-[#ef3340] shadow-md'
-                  : 'bg-white dark:bg-[#161f27] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#ef3340]/60'
-              }`}
-            >
-              <Video className="w-4 h-4 shrink-0" />
-              <span>Rocola de Videos ({videoMusicItems.length})</span>
+              <span>Las mejores canciones ({mp3MusicItems.length})</span>
             </button>
 
             <button
@@ -1752,22 +1790,36 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                           </h3>
                           <p className="text-xs text-slate-300 truncate">{activePersonalTrack.artist}</p>
                         </div>
-                        {!activePersonalYtId && activePersonalTrack.kind === 'mp3' && (
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => handlePlayPersonalTrack(activePersonalTrack)}
-                            className="min-h-[40px] px-4 rounded-full bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                            onClick={() => setAudioOnlyPersonal((v) => !v)}
+                            className="min-h-[36px] px-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
-                            {isPlayingAudio ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
-                            <span>{isPlayingAudio ? 'Pausar' : 'Reproducir'}</span>
+                            {audioOnlyPersonal ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            <span>{audioOnlyPersonal ? 'Mostrar video' : 'Solo audio (más rápido)'}</span>
                           </button>
-                        )}
+                          {!activePersonalYtId && activePersonalTrack.kind === 'mp3' && (
+                            <button
+                              type="button"
+                              onClick={() => handlePlayPersonalTrack(activePersonalTrack)}
+                              className="min-h-[36px] px-4 rounded-full bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              {isPlayingAudio ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
+                              <span>{isPlayingAudio ? 'Pausar' : 'Reproducir'}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       {activePersonalYtId ? (
                         <div
-                          className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black ${
-                            activePersonalTrack.kind === 'video' ? 'aspect-video max-w-2xl' : 'h-32 sm:h-40 max-w-xl'
+                          className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all ${
+                            audioOnlyPersonal
+                              ? 'h-12 max-w-md opacity-90'
+                              : activePersonalTrack.kind === 'video'
+                                ? 'aspect-video max-w-2xl'
+                                : 'h-32 sm:h-40 max-w-xl'
                           }`}
                         >
                           <iframe
@@ -1787,7 +1839,9 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                           controls
                           autoPlay={personalPlayNonce > 0}
                           muted={globalMuted || audioMuted}
-                          className="w-full max-w-2xl mx-auto aspect-video rounded-2xl bg-black"
+                          className={`w-full mx-auto rounded-2xl bg-black ${
+                            audioOnlyPersonal ? 'h-12 max-w-md' : 'max-w-2xl aspect-video'
+                          }`}
                         />
                       ) : audioError ? (
                         <p className="text-xs text-red-300 font-semibold">{audioError}</p>
@@ -1840,7 +1894,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleDeletePersonalTrack(t.id)}
+                                  onClick={() => handleDeletePersonalTrack(t.id, t.title)}
                                   className="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 flex items-center justify-center cursor-pointer"
                                   aria-label="Eliminar de mi rocola"
                                 >
@@ -1924,13 +1978,25 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       className="w-20 accent-[#ef3340] cursor-pointer"
                       aria-label="Volumen"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setAudioOnlyRocola((v) => !v)}
+                      className="min-h-[34px] px-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {audioOnlyRocola ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      <span>{audioOnlyRocola ? 'Ver video' : 'Solo audio'}</span>
+                    </button>
                   </div>
                   {audioError && <p className="text-xs text-red-300 font-semibold">{audioError}</p>}
                 </div>
               </div>
 
               {activeTrackYtId ? (
-                <div className="aspect-video max-w-xl mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black">
+                <div
+                  className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all ${
+                    audioOnlyRocola ? 'h-12 max-w-md opacity-90' : 'aspect-video max-w-xl'
+                  }`}
+                >
                   <iframe
                     key={`${activeTrackYtId}-${trackPlayNonce}`}
                     src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
@@ -1941,7 +2007,11 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                   />
                 </div>
               ) : isDirectVideoUrl(activeTrackUrl) && isSafeHttpUrl(activeTrackUrl) ? (
-                <div className="aspect-video max-w-xl mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black">
+                <div
+                  className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all ${
+                    audioOnlyRocola ? 'h-12 max-w-md' : 'aspect-video max-w-xl'
+                  }`}
+                >
                   <video
                     ref={trackVideoRef}
                     key={`${activeTrackUrl}-${trackPlayNonce}`}
@@ -1966,11 +2036,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
           {musicSubTab !== 'personal' && (
           <section className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-300 dark:border-slate-700 overflow-hidden shadow-sm">
             <div className="px-4 py-2.5 bg-slate-100 dark:bg-slate-900 border-b border-slate-300 dark:border-slate-700 flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              <span>
-                {musicSubTab === 'videos'
-                  ? `Rocola de Videos (${musicItems.length}/100 cargados)`
-                  : `Rocola MP3 (${musicItems.length}/100 cargados)`}
-              </span>
+              <span>{`Las mejores canciones (${musicItems.length}/100 cargadas)`}</span>
               <span className="text-[11px] font-normal text-slate-500">
                 {isAdmin ? 'Modo edición Gestor Total' : 'Solo reproducción'}
               </span>
@@ -1984,14 +2050,18 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                     <th className="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700">Artista</th>
                     <th className="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700 w-20 text-center">Tiempo</th>
                     <th className="py-2.5 px-3 w-24 text-center">Play</th>
-                    {isAdmin && <th className="py-2.5 px-3 border-l border-slate-200 dark:border-slate-700 w-36 text-center">Gestor</th>}
+                    {(isSuperAdmin || isAdmin || musicItems.some((m) => canDeleteItem(m))) && (
+                      <th className="py-2.5 px-3 border-l border-slate-200 dark:border-slate-700 w-36 text-center">
+                        {isSuperAdmin ? 'Gestor Total' : isAdmin ? 'Gestor' : 'Acciones'}
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {musicItems.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={isAdmin ? 6 : 5}
+                        colSpan={isSuperAdmin || isAdmin ? 6 : 5}
                         className="py-10 px-4 text-center text-slate-500 dark:text-slate-400 text-xs"
                       >
                         {isAdmin
@@ -2002,6 +2072,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                   ) : (
                     musicItems.map((track, idx) => {
                       const isActive = activeTrack?.id === track.id;
+                      const showActionsCol = isSuperAdmin || isAdmin || musicItems.some((m) => canDeleteItem(m));
                       return (
                         <tr
                           key={track.id}
@@ -2039,43 +2110,51 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                               <span>{isActive && isPlayingAudio ? 'Pausa' : 'Play'}</span>
                             </button>
                           </td>
-                          {isAdmin && (
+                          {showActionsCol && (
                             <td className="py-2 px-2 border-l border-slate-200 dark:border-slate-800">
                               <div className="flex items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleReorder(musicItems, idx, -1)}
-                                  disabled={idx === 0}
-                                  className="w-7 h-7 rounded bg-slate-200 dark:bg-slate-800 disabled:opacity-30 flex items-center justify-center cursor-pointer"
-                                  aria-label="Subir"
-                                >
-                                  <ArrowUp className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleReorder(musicItems, idx, 1)}
-                                  disabled={idx === musicItems.length - 1}
-                                  className="w-7 h-7 rounded bg-slate-200 dark:bg-slate-800 disabled:opacity-30 flex items-center justify-center cursor-pointer"
-                                  aria-label="Bajar"
-                                >
-                                  <ArrowDown className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditForm(track, idx + 1)}
-                                  className="w-7 h-7 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-[#ff5a66] flex items-center justify-center cursor-pointer"
-                                  aria-label="Editar"
-                                >
-                                  <Pencil className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDelete(track)}
-                                  className="w-7 h-7 rounded bg-red-50 dark:bg-red-950/40 text-red-600 flex items-center justify-center cursor-pointer"
-                                  aria-label="Eliminar"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
+                                {isAdmin && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleReorder(musicItems, idx, -1)}
+                                      disabled={idx === 0}
+                                      className="w-7 h-7 rounded bg-slate-200 dark:bg-slate-800 disabled:opacity-30 flex items-center justify-center cursor-pointer"
+                                      aria-label="Subir"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleReorder(musicItems, idx, 1)}
+                                      disabled={idx === musicItems.length - 1}
+                                      className="w-7 h-7 rounded bg-slate-200 dark:bg-slate-800 disabled:opacity-30 flex items-center justify-center cursor-pointer"
+                                      aria-label="Bajar"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditForm(track, idx + 1)}
+                                      className="w-7 h-7 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-[#ff5a66] flex items-center justify-center cursor-pointer"
+                                      aria-label="Editar"
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                    </button>
+                                  </>
+                                )}
+                                {canDeleteItem(track) ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => requestDeletePost(track)}
+                                    className="w-7 h-7 rounded bg-red-50 dark:bg-red-950/40 text-red-600 flex items-center justify-center cursor-pointer"
+                                    aria-label="Eliminar"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                ) : (
+                                  !isAdmin && <span className="text-[10px] text-slate-400">Solo autor</span>
+                                )}
                               </div>
                             </td>
                           )}
@@ -2090,6 +2169,17 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
           )}
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDelete)}
+        title="¿Confirmas eliminar esto?"
+        itemLabel={pendingDelete?.label}
+        message="Esta acción eliminará el elemento seleccionado. ¿Deseas continuar?"
+        confirmText="Sí, eliminar"
+        loading={deletingBusy}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={confirmDeleteAction}
+      />
     </div>
   );
 };

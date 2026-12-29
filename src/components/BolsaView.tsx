@@ -371,7 +371,7 @@ export const BolsaView: React.FC<BolsaViewProps> = ({
                 <button
                   type="button"
                   onClick={onBack}
-                  aria-label="Volver al inicio"
+                  aria-label="Regresar"
                   className="w-9 h-9 rounded-full border border-white/30 bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />

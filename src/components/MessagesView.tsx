@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
+  Bluetooth,
   Check,
   CheckCheck,
   Edit3,
   Inbox,
   Mail,
   MailOpen,
+  Phone,
   RefreshCw,
   RotateCcw,
   Search,
@@ -14,10 +17,15 @@ import {
   Star,
   Trash2,
   User,
+  Wifi,
 } from 'lucide-react';
 import { encodeDirectMessageNotes, ParsedDirectMessage } from '../lib/messages';
 import { supabase } from '../lib/supabase';
 import { ProfileRecord } from '../types';
+import { useBackInterceptor } from '../lib/backInterceptor';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { addPermDeletedMessageIds, getPermDeletedMessageIds } from '../lib/municipalSettings';
+import { recordAuditEvent } from '../lib/auditLog';
 
 export interface ActiveThreadTarget {
   otherUserId: string;
@@ -86,7 +94,30 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
+  const [permDeletedTick, setPermDeletedTick] = useState(0);
+  const [pendingDeleteKeys, setPendingDeleteKeys] = useState<string[] | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [channelTab, setChannelTab] = useState<'none' | 'sms' | 'bluetooth' | 'wifi'>('none');
+  const [smsPhone, setSmsPhone] = useState('');
+  const [smsText, setSmsText] = useState('');
+  const [channelNote, setChannelNote] = useState<string | null>(null);
+  const [calendarAlarms, setCalendarAlarms] = useState<Array<{ id: string; title: string; date: string; time?: string }>>(() => {
+    try {
+      const raw = localStorage.getItem('vv_calendar_alarms_inbox_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  useBackInterceptor(composeOpen || selectedKey !== null, () => {
+    if (composeOpen) {
+      setComposeOpen(false);
+      return;
+    }
+    setSelectedKey(null);
+  });
 
   useEffect(() => {
     try {
@@ -108,9 +139,12 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     if (!currentUserId) return [];
     const map = new Map<string, ThreadSummary>();
 
-    const sorted = [...messages].sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    );
+    const permDeleted = getPermDeletedMessageIds();
+    const sorted = [...messages]
+      .filter((m) => !permDeleted.has(String(m.id)))
+      .sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      );
 
     for (const msg of sorted) {
       const iAmSender = msg.senderId === currentUserId;
@@ -175,7 +209,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     return Array.from(map.values()).sort(
       (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
     );
-  }, [messages, currentUserId, initialThread]);
+  }, [messages, currentUserId, initialThread, permDeletedTick]);
 
   const folderCounts = useMemo(() => {
     const active = threads.filter((t) => !trashedKeys.includes(t.threadKey));
@@ -275,6 +309,46 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       if (selectedKey && checkedKeys.includes(selectedKey)) setSelectedKey(null);
     }
     setCheckedKeys([]);
+  };
+
+  const requestPermanentDelete = (targetKeys: string[]) => {
+    if (targetKeys.length === 0) return;
+    setPendingDeleteKeys(targetKeys);
+  };
+
+  const executePermanentDelete = async () => {
+    const targetKeys = pendingDeleteKeys || [];
+    if (targetKeys.length === 0) return;
+    setDeletingBusy(true);
+    setErrorMsg(null);
+    try {
+      const targetThreads = threads.filter((t) => targetKeys.includes(t.threadKey));
+      const msgIds: string[] = [];
+      targetThreads.forEach((t) => t.items.forEach((m) => msgIds.push(m.id)));
+      if (msgIds.length > 0) {
+        const { error } = await supabase.from('deals').delete().in('id', msgIds);
+        if (error) {
+          console.warn('[MessagesView] RLS impidió borrar físicamente deals, guardando lápida permanente:', error.message);
+        }
+        await addPermDeletedMessageIds(msgIds);
+      }
+      setTrashedKeys((prev) => prev.filter((k) => !targetKeys.includes(k)));
+      setCheckedKeys((prev) => prev.filter((k) => !targetKeys.includes(k)));
+      if (selectedKey && targetKeys.includes(selectedKey)) setSelectedKey(null);
+      setPermDeletedTick((t) => t + 1);
+      recordAuditEvent(
+        `${profile?.display_name || 'Usuario'} eliminó definitivamente ${targetKeys.length} conversación(es) de la papelera.`,
+        'eliminacion',
+        profile?.display_name || 'Usuario',
+        profile?.zone || 'La Cruz'
+      );
+      await onRefreshMessages();
+    } catch {
+      setErrorMsg('No se pudo completar la eliminación. Intenta de nuevo.');
+    } finally {
+      setDeletingBusy(false);
+      setPendingDeleteKeys(null);
+    }
   };
 
   const handleBulkMarkRead = async (asRead: boolean) => {
@@ -421,6 +495,81 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               Para escribirle a un vecino nuevo, abre su publicación, tienda o perfil en el Foro Chat y pulsa <b>Enviar mensaje</b>.
             </div>
           )}
+
+          {/* External messaging channels (SMS / Bluetooth / Wi-Fi CRM) */}
+          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+            <p className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Otros canales
+            </p>
+            <div className="grid grid-cols-3 md:grid-cols-1 gap-1">
+              <button
+                type="button"
+                onClick={() => setChannelTab(channelTab === 'sms' ? 'none' : 'sms')}
+                className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                  channelTab === 'sms' ? 'bg-sky-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>SMS</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setChannelTab(channelTab === 'bluetooth' ? 'none' : 'bluetooth')}
+                className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                  channelTab === 'bluetooth' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <Bluetooth className="w-3.5 h-3.5" />
+                <span>Bluetooth</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setChannelTab(channelTab === 'wifi' ? 'none' : 'wifi')}
+                className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                  channelTab === 'wifi' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <Wifi className="w-3.5 h-3.5" />
+                <span>Wi-Fi / CRM</span>
+              </button>
+            </div>
+          </div>
+
+          {calendarAlarms.length > 0 && (
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-extrabold uppercase text-amber-600 dark:text-[#ffd62e] inline-flex items-center gap-1">
+                  <Bell className="w-3 h-3" />
+                  <span>Alarmas ({calendarAlarms.length})</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCalendarAlarms([]);
+                    try {
+                      localStorage.removeItem('vv_calendar_alarms_inbox_v1');
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="text-[10px] text-slate-400 hover:text-rose-500 cursor-pointer"
+                >
+                  Limpiar
+                </button>
+              </div>
+              {calendarAlarms.slice(0, 3).map((al) => (
+                <div
+                  key={al.id}
+                  className="rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 px-2 py-1.5 text-[10.5px]"
+                >
+                  <p className="font-bold text-slate-900 dark:text-white truncate">{al.title}</p>
+                  <p className="text-amber-700 dark:text-amber-300 tabular-nums">
+                    {al.date}{al.time ? ` · ${al.time}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </aside>
 
         {/* Main Content: Either Thread List (Gmail rows) or Reading Pane */}
@@ -480,9 +629,97 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                         </>
                       )}
                     </button>
+                    {folder === 'papelera' && (
+                      <button
+                        type="button"
+                        onClick={() => requestPermanentDelete(checkedKeys)}
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Eliminar definitivamente</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
+
+              {channelTab !== 'none' && (
+                <div className="m-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-3.5 space-y-2.5 text-xs">
+                  {channelTab === 'sms' && (
+                    <>
+                      <p className="font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                        <Phone className="w-4 h-4" />
+                        <span>Enviar mensaje SMS nativo desde tu teléfono</span>
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="tel"
+                          value={smsPhone}
+                          onChange={(e) => setSmsPhone(e.target.value)}
+                          placeholder="Número celular (ej. 3001234567)"
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={smsText}
+                          onChange={(e) => setSmsText(e.target.value)}
+                          placeholder="Escribe el texto del SMS..."
+                          className="flex-1 min-w-[160px] min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                        />
+                        <a
+                          href={`sms:${smsPhone.replace(/[^0-9+]/g, '')}?body=${encodeURIComponent(smsText)}`}
+                          className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-sky-600 text-white font-bold inline-flex items-center gap-1"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Abrir SMS</span>
+                        </a>
+                      </div>
+                    </>
+                  )}
+                  {channelTab === 'bluetooth' && (
+                    <div className="space-y-2">
+                      <p className="font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                        <Bluetooth className="w-4 h-4" />
+                        <span>Bluetooth cercano</span>
+                      </p>
+                      <p className="text-slate-600 dark:text-slate-300">
+                        Los navegadores permiten buscar dispositivos Bluetooth compatibles cercanos, aunque el envío de mensajes offline directo requiere permisos nativos del sistema.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nav = navigator as Navigator & { bluetooth?: { requestDevice: (opts: { acceptAllDevices: boolean }) => Promise<{ name?: string }> } };
+                          if (!nav.bluetooth) {
+                            setChannelNote('Tu navegador/dispositivo no soporta Web Bluetooth directo.');
+                            return;
+                          }
+                          try {
+                            const device = await nav.bluetooth.requestDevice({ acceptAllDevices: true });
+                            setChannelNote(`Dispositivo encontrado: ${device.name || 'Dispositivo cercano'}.`);
+                          } catch {
+                            setChannelNote('Búsqueda Bluetooth cancelada o sin permisos.');
+                          }
+                        }}
+                        className="min-h-[34px] px-3 py-1 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer"
+                      >
+                        Buscar dispositivo Bluetooth
+                      </button>
+                      {channelNote && <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">{channelNote}</p>}
+                    </div>
+                  )}
+                  {channelTab === 'wifi' && (
+                    <div className="space-y-1.5">
+                      <p className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                        <Wifi className="w-4 h-4" />
+                        <span>Red Wi-Fi Local / CRM</span>
+                      </p>
+                      <p className="text-slate-600 dark:text-slate-300">
+                        Para compartir un mensaje rápido en tu misma red Wi-Fi o con tu CRM, usa el botón de copiar o compartir del navegador. La mensajería offline punto-a-punto requiere una extensión nativa del sistema operativo.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Rows */}
               <div className="divide-y divide-slate-100 dark:divide-slate-800 overflow-y-auto flex-1">
@@ -586,7 +823,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setSelectedKey(null)}
-                    aria-label="Volver a la lista"
+                    aria-label="Regresar a la lista"
                     className="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -623,11 +860,22 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       );
                       setSelectedKey(null);
                     }}
-                    title="Mover a papelera"
+                    title={folder === 'papelera' ? 'Restaurar mensaje' : 'Mover a papelera'}
                     className="w-9 h-9 rounded-full text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center justify-center cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    {folder === 'papelera' ? <RotateCcw className="w-4 h-4" /> : <Trash2 className="w-4 h-4" />}
                   </button>
+                  {folder === 'papelera' && (
+                    <button
+                      type="button"
+                      onClick={() => requestPermanentDelete([activeThread.threadKey])}
+                      title="Eliminar definitivamente"
+                      className="min-h-[34px] px-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Eliminar definitivo</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -703,6 +951,21 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           )}
         </section>
       </div>
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeleteKeys && pendingDeleteKeys.length > 0)}
+        title="¿Eliminar definitivamente?"
+        itemLabel={
+          pendingDeleteKeys
+            ? `${pendingDeleteKeys.length} conversación(es) de la papelera`
+            : undefined
+        }
+        message="Estas conversaciones dejarán de aparecer en tu buzón (Recibidos, Enviados y Papelera) de manera permanente."
+        confirmText="Sí, eliminar definitivo"
+        loading={deletingBusy}
+        onCancel={() => setPendingDeleteKeys(null)}
+        onConfirm={executePermanentDelete}
+      />
     </div>
   );
 };

@@ -12,6 +12,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { arcadeSfx } from '../../lib/arcadeAudio';
 
 interface SlotsGameProps {
   playerId?: string | null;
@@ -46,7 +47,6 @@ const SYMBOLS: SlotSymbol[] = [
   { id: 'heart', label: 'Corazón', weight: 12, m3: 3, m4: 9, m5: 24, accent: '#fb7185', emoji: '💖' },
   { id: 'ace', label: 'As (A)', weight: 13, m3: 3, m4: 8, m5: 20, accent: '#ef4444', badge: 'A', emoji: '🅰️' },
   { id: 'strawberry', label: 'Fresa', weight: 14, m3: 2.5, m4: 6, m5: 16, accent: '#f43f5e', emoji: '🍓' },
-  { id: 'grape', label: 'Uvas', weight: 15, m3: 2, m4: 5, m5: 14, accent: '#c084fc', emoji: '🍇' },
   { id: 'watermelon', label: 'Sandía', weight: 15, m3: 2, m4: 5, m5: 12, accent: '#22c55e', emoji: '🍉' },
   { id: 'cherry', label: 'Cerezas', weight: 16, m3: 1.5, m4: 4, m5: 10, accent: '#ef4444', emoji: '🍒' },
   { id: 'lemon', label: 'Limón', weight: 16, m3: 1.5, m4: 4, m5: 10, accent: '#fde047', emoji: '🍋' },
@@ -56,13 +56,14 @@ const TOTAL_WEIGHT = SYMBOLS.reduce((acc, s) => acc + s.weight, 0);
 const INITIAL_DEMO_COINS = 500;
 const BET_STEPS = [10, 20, 50, 100, 200] as const;
 
-// 5 classic paylines over a 5x3 grid (row index per reel 0..4)
-const PAYLINES: Array<{ name: string; color: string; rows: [number, number, number, number, number] }> = [
-  { name: 'Centro', color: '#fde047', rows: [1, 1, 1, 1, 1] },
-  { name: 'Superior', color: '#38bdf8', rows: [0, 0, 0, 0, 0] },
-  { name: 'Inferior', color: '#4ade80', rows: [2, 2, 2, 2, 2] },
-  { name: 'Diagonal V', color: '#f472b6', rows: [0, 1, 2, 1, 0] },
-  { name: 'Diagonal Λ', color: '#fb923c', rows: [2, 1, 0, 1, 2] },
+// 6 classic paylines over a 4x4 grid (row index 0..3 per reel 0..3)
+const PAYLINES: Array<{ name: string; color: string; rows: [number, number, number, number] }> = [
+  { name: 'Fila 1', color: '#38bdf8', rows: [0, 0, 0, 0] },
+  { name: 'Fila 2', color: '#fde047', rows: [1, 1, 1, 1] },
+  { name: 'Fila 3', color: '#4ade80', rows: [2, 2, 2, 2] },
+  { name: 'Fila 4', color: '#c084fc', rows: [3, 3, 3, 3] },
+  { name: 'Diagonal ↘', color: '#f472b6', rows: [0, 1, 2, 3] },
+  { name: 'Diagonal ↗', color: '#fb923c', rows: [3, 2, 1, 0] },
 ];
 
 function pickSym(): SlotSymbol {
@@ -75,7 +76,7 @@ function pickSym(): SlotSymbol {
 }
 
 function makeGrid(): SlotSymbol[][] {
-  return Array.from({ length: 5 }, () => [pickSym(), pickSym(), pickSym()]);
+  return Array.from({ length: 4 }, () => [pickSym(), pickSym(), pickSym(), pickSym()]);
 }
 
 function storageKey(playerId?: string | null) {
@@ -105,23 +106,29 @@ function saveCoins(playerId: string | null | undefined, coins: number) {
 const SlotGlyph: React.FC<{ sym: SlotSymbol }> = ({ sym }) => {
   if (sym.id === 'seven') {
     return (
-      <svg viewBox="0 0 64 64" className="w-12 h-12 sm:w-14 sm:h-14 drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)]">
-        <defs>
-          <linearGradient id="vv7g" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#93c5fd" />
-            <stop offset="48%" stopColor="#2563eb" />
-            <stop offset="100%" stopColor="#1e3a8a" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M14 14h36v10L32 54H19l17-29H14V14z"
-          fill="url(#vv7g)"
-          stroke="#fde047"
-          strokeWidth="4"
-          strokeLinejoin="round"
+      <div className="relative flex items-center justify-center">
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full bg-amber-300/45 blur-md animate-pulse scale-110"
         />
-        <path d="M18 17h28v3H18z" fill="#e0f2fe" opacity="0.85" />
-      </svg>
+        <svg viewBox="0 0 64 64" className="relative w-11 h-11 sm:w-12 sm:h-12 drop-shadow-[0_0_14px_rgba(253,224,71,0.95)]">
+          <defs>
+            <linearGradient id="vv7g" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="48%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#b91c1c" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M14 14h36v10L32 54H19l17-29H14V14z"
+            fill="url(#vv7g)"
+            stroke="#ffffff"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <path d="M18 17h28v3H18z" fill="#ffffff" opacity="0.92" />
+        </svg>
+      </div>
     );
   }
   if (sym.id === 'diamond') {
@@ -221,7 +228,7 @@ function evaluateGrid(grid: SlotSymbol[][], totalBet: number): { totalWin: numbe
   PAYLINES.forEach((line, lineIdx) => {
     const first = grid[0][line.rows[0]];
     let count = 1;
-    for (let r = 1; r < 5; r += 1) {
+    for (let r = 1; r < 4; r += 1) {
       if (grid[r][line.rows[r]].id === first.id) {
         count += 1;
       } else {
@@ -229,7 +236,7 @@ function evaluateGrid(grid: SlotSymbol[][], totalBet: number): { totalWin: numbe
       }
     }
     if (count >= 3) {
-      const mult = count === 5 ? first.m5 : count === 4 ? first.m4 : first.m3;
+      const mult = count >= 4 ? first.m4 : first.m3;
       const payout = Math.round(perLineBet * mult);
       if (payout > 0) {
         totalWin += payout;
@@ -261,8 +268,8 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
   const [coins, setCoins] = useState<number>(() => loadCoins(playerId));
   const [bet, setBet] = useState<number>(20);
   const [grid, setGrid] = useState<SlotSymbol[][]>(() => makeGrid());
-  const [reelSpinning, setReelSpinning] = useState<boolean[]>([false, false, false, false, false]);
-  const [reelBounce, setReelBounce] = useState<boolean[]>([false, false, false, false, false]);
+  const [reelSpinning, setReelSpinning] = useState<boolean[]>([false, false, false, false]);
+  const [reelBounce, setReelBounce] = useState<boolean[]>([false, false, false, false]);
   const [spinning, setSpinning] = useState(false);
   const [autoSpin, setAutoSpin] = useState(false);
   const [lastWin, setLastWin] = useState<number>(0);
@@ -270,7 +277,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
   const [statusMsg, setStatusMsg] = useState('¡500 fichas demo gratis! Pulsa SPIN para jugar.');
   const [panel, setPanel] = useState<'none' | 'paytable' | 'settings' | 'info'>('none');
   const [localMuted, setLocalMuted] = useState(false);
-  const [fastSpin, setFastSpin] = useState(false);
+  const [spinSpeed, setSpinSpeed] = useState<number>(3); // 1 lento .. 5 turbo
   const [spins, setSpins] = useState(0);
   const [bestWin, setBestWin] = useState(0);
 
@@ -340,7 +347,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
     (finalGrid: SlotSymbol[][], spentCoins: number, wager: number) => {
       spinningRef.current = false;
       setSpinning(false);
-      setReelSpinning([false, false, false, false, false]);
+      setReelSpinning([false, false, false, false]);
       setGrid(finalGrid);
 
       const { totalWin, wins } = evaluateGrid(finalGrid, wager);
@@ -357,8 +364,9 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             ? `¡GRAN PREMIO! +${totalWin.toLocaleString('es-CO')} fichas (${wins.length} línea${wins.length > 1 ? 's' : ''})`
             : `¡Ganaste +${totalWin.toLocaleString('es-CO')} fichas!`
         );
+        arcadeSfx.victory(effectiveMuted);
         const notes = big ? [523, 659, 784, 1046, 1318, 1568] : [523, 659, 784, 1046];
-        notes.forEach((f, i) => playSfx(f, 0.22, big ? 'sawtooth' : 'triangle', big ? 0.065 : 0.08, i * 0.075));
+        notes.forEach((f, i) => playSfx(f, 0.22, big ? 'sawtooth' : 'triangle', big ? 0.05 : 0.06, i * 0.075));
         onMatchFinish?.('win', nextBalance);
       } else {
         setStatusMsg('Sin combinación ganadora · ¡Gira de nuevo!');
@@ -400,8 +408,8 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
     setWinningLines([]);
     setLastWin(0);
     setSpins((s) => s + 1);
-    setReelSpinning([true, true, true, true, true]);
-    setReelBounce([false, false, false, false, false]);
+    setReelSpinning([true, true, true, true]);
+    setReelBounce([false, false, false, false]);
     setStatusMsg('Girando rodillos...');
     playSfx(240, 0.08, 'square', 0.045, 0);
     playSfx(360, 0.09, 'triangle', 0.045, 0.05);
@@ -409,32 +417,38 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
     const target = makeGrid();
     targetGridRef.current = target;
     const base = performance.now();
-    const stepMs = fastSpin ? 150 : 250;
-    const firstMs = fastSpin ? 460 : 720;
-    const stops = [0, 1, 2, 3, 4].map((i) => base + firstMs + i * stepMs);
+    // Speed slider: 1 (muy lento) .. 5 (turbo)
+    const speedFactor = 1.65 - (spinSpeed - 1) * 0.28;
+    const stepMs = Math.round(250 * speedFactor);
+    const firstMs = Math.round(720 * speedFactor);
+    const swapInterval = Math.max(36, Math.round(62 * speedFactor));
+    const stops = [0, 1, 2, 3].map((i) => base + firstMs + i * stepMs);
     stopTimesRef.current = stops;
-    const stopped = [false, false, false, false, false];
+    const stopped = [false, false, false, false];
     let lastSwap = 0;
 
     const tick = (now: number) => {
       let anyRunning = false;
-      const shouldSwap = now - lastSwap >= 58;
-      if (shouldSwap) lastSwap = now;
+      const shouldSwap = now - lastSwap >= swapInterval;
+      if (shouldSwap) {
+        lastSwap = now;
+        arcadeSfx.reelTick(effectiveMuted);
+      }
 
       const updated: SlotSymbol[][] = [];
       let newlyStopped = false;
 
-      for (let r = 0; r < 5; r += 1) {
+      for (let r = 0; r < 4; r += 1) {
         if (!stopped[r] && now >= stops[r]) {
           stopped[r] = true;
           newlyStopped = true;
-          playSfx(180 + r * 55, 0.09, 'square', 0.055, 0);
+          arcadeSfx.reelStop(effectiveMuted);
           updated.push(target[r]);
         } else if (stopped[r]) {
           updated.push(target[r]);
         } else {
           anyRunning = true;
-          updated.push(shouldSwap ? [pickSym(), pickSym(), pickSym()] : target[r]);
+          updated.push(shouldSwap ? [pickSym(), pickSym(), pickSym(), pickSym()] : target[r]);
         }
       }
 
@@ -445,7 +459,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
         setReelSpinning(stopped.map((s) => !s));
         setReelBounce([...stopped]);
         window.setTimeout(() => {
-          setReelBounce([false, false, false, false, false]);
+          setReelBounce([false, false, false, false]);
         }, 160);
       }
 
@@ -458,7 +472,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
     };
 
     rafRef.current = requestAnimationFrame(tick);
-  }, [fastSpin, finishSpin, playSfx, stopAll]);
+  }, [effectiveMuted, spinSpeed, finishSpin, playSfx, stopAll]);
 
   const handleInstantStop = () => {
     if (!spinningRef.current) return;
@@ -486,7 +500,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
     const set = new Set<string>();
     winningLines.forEach((w) => {
       const line = PAYLINES[w.lineIdx];
-      for (let r = 0; r < Math.min(5, w.count); r += 1) {
+      for (let r = 0; r < Math.min(4, w.count); r += 1) {
         set.add(`${r}-${line.rows[r]}`);
       }
     });
@@ -597,7 +611,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
         </div>
       </div>
 
-      {/* Main 5×3 Royal-Blue Golden Slot Matrix */}
+      {/* Main 5×4 Royal-Blue Golden Slot Matrix */}
       <div className="relative px-2 sm:px-5 pt-7 pb-3">
         {/* Subtle starburst light beams */}
         <div
@@ -610,11 +624,11 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
         />
 
         <div className="relative mx-auto max-w-3xl rounded-2xl p-1.5 sm:p-2 bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#b45309] shadow-[0_12px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(250,204,21,0.35)]">
-          <div className="relative grid grid-cols-5 gap-1 sm:gap-1.5 rounded-xl bg-gradient-to-b from-[#06124d] via-[#071866] to-[#03092b] p-1.5 sm:p-2.5 overflow-hidden">
+          <div className="relative grid grid-cols-4 gap-1.5 sm:gap-2 rounded-xl bg-gradient-to-b from-[#06124d] via-[#071866] to-[#03092b] p-1.5 sm:p-2.5 overflow-hidden">
             {/* Payline SVG overlay when winning */}
             {winningLines.length > 0 && !spinning && (
               <svg
-                viewBox="0 0 500 300"
+                viewBox="0 0 400 400"
                 preserveAspectRatio="none"
                 className="pointer-events-none absolute inset-0 w-full h-full z-20"
               >
@@ -651,13 +665,16 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
                 >
                   {col.map((sym, rowIdx) => {
                     const isWinCell = !spinning && winningCells.has(`${rIdx}-${rowIdx}`);
+                    const isSeven = sym.id === 'seven';
                     return (
                       <div
                         key={rowIdx}
-                        className={`relative h-[68px] sm:h-[88px] rounded-lg flex items-center justify-center overflow-hidden transition-all duration-150 ${
+                        className={`relative h-[56px] sm:h-[68px] rounded-lg flex items-center justify-center overflow-hidden transition-all duration-150 ${
                           isWinCell
-                            ? 'bg-gradient-to-b from-[#fef08a]/35 via-[#f59e0b]/40 to-[#0c4a6e]/60 ring-2 ring-[#fde047] shadow-[inset_0_0_16px_rgba(253,224,71,0.7)] scale-[1.04] z-10'
-                            : 'bg-gradient-to-b from-[#0e2d96]/45 via-[#061556]/60 to-[#0a1d6b]/45'
+                            ? 'bg-gradient-to-b from-[#fef08a]/40 via-[#f59e0b]/45 to-[#0c4a6e]/60 ring-2 ring-[#fde047] shadow-[inset_0_0_16px_rgba(253,224,71,0.75)] scale-[1.04] z-10'
+                            : isSeven
+                              ? 'bg-gradient-to-b from-amber-500/30 via-[#0a1d6b]/70 to-amber-600/20 ring-1 ring-amber-300/60'
+                              : 'bg-gradient-to-b from-[#0e2d96]/45 via-[#061556]/60 to-[#0a1d6b]/45'
                         }`}
                       >
                         <div
@@ -695,7 +712,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             <div className="flex items-center justify-between">
               <span className="font-display font-black text-[#fde047] uppercase">
                 {panel === 'paytable'
-                  ? 'Tabla de premios (5×3 · 5 líneas)'
+                  ? 'Tabla de premios (4×4 · 6 líneas)'
                   : panel === 'settings'
                     ? 'Ajustes del Tragamonedas'
                     : 'Información y reglas'}
@@ -703,7 +720,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
               <button
                 type="button"
                 onClick={() => setPanel('none')}
-                className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                className="p-1 rounded-full hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -726,21 +743,27 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             )}
 
             {panel === 'settings' && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-2 font-bold cursor-pointer">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-[190px] flex-1">
+                  <span className="font-bold text-sky-200 whitespace-nowrap">Velocidad:</span>
                   <input
-                    type="checkbox"
-                    checked={fastSpin}
-                    onChange={(e) => setFastSpin(e.target.checked)}
-                    className="accent-[#16b84e]"
+                    type="range"
+                    min={1}
+                    max={5}
+                    step={1}
+                    value={spinSpeed}
+                    onChange={(e) => setSpinSpeed(Number(e.target.value))}
+                    className="flex-1 accent-[#fde047] cursor-pointer"
                   />
-                  <span>Giro rápido turbo</span>
-                </label>
+                  <span className="font-mono text-[#fde047] font-black text-[11px] w-14 text-right">
+                    {['Muy lento', 'Lento', 'Normal', 'Rápido', 'Turbo'][spinSpeed - 1]}
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={handleRecharge}
                   disabled={spinning}
-                  className="min-h-[34px] px-3 rounded-xl bg-amber-500/25 border border-amber-400 text-[#fef08a] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[34px] px-3.5 rounded-full bg-amber-500/25 border border-amber-400 text-[#fef08a] font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Recargar 500 demo</span>
@@ -751,7 +774,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             {panel === 'info' && (
               <div className="space-y-1 text-[11px] text-sky-100/90">
                 <p>Jugador: <b>{playerName}</b> · Giros realizados: <b>{spins}</b> · Récord: <b>{bestWin}</b> fichas.</p>
-                <p>5 líneas de pago activas: Centro, Superior, Inferior, Diagonal V y Diagonal Λ. Además, 3+ símbolos <b>7 Dorado</b> en cualquier posición pagan bono especial.</p>
+                <p>Matriz <b>4×4</b> con 6 líneas de pago activas (Filas 1–4, Diagonal ↘ y Diagonal ↗). Además, 3+ símbolos <b>7 Dorado</b> en cualquier posición pagan bono especial.</p>
                 <p className="text-[#fde047]">Barra espaciadora gira o detiene al instante.</p>
               </div>
             )}
@@ -759,13 +782,31 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
         )}
       </div>
 
-      {/* Bottom Glossy Casino Pill Bar matching Images 1 & 2 */}
-      <div className="px-2 sm:px-4 py-2.5 bg-gradient-to-b from-[#0284c7] via-[#0369a1] to-[#0c4a6e] border-t-[3px] border-[#facc15]/85">
-        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+      {/* Always-visible glossy speed slider strip */}
+      <div className="px-3 sm:px-5 py-1.5 bg-[#041038]/85 border-t border-sky-400/35 flex items-center justify-center gap-3 text-[11px]">
+        <span className="font-black text-sky-200 uppercase tracking-wide shrink-0">Velocidad</span>
+        <input
+          type="range"
+          min={1}
+          max={5}
+          step={1}
+          value={spinSpeed}
+          onChange={(e) => setSpinSpeed(Number(e.target.value))}
+          aria-label="Velocidad de giro"
+          className="w-40 sm:w-56 accent-[#facc15] cursor-pointer h-2"
+        />
+        <span className="px-2 py-0.5 rounded-full bg-[#facc15]/20 border border-[#facc15]/60 text-[#fde047] font-black tabular-nums min-w-[68px] text-center">
+          {['Muy lento', 'Lento', 'Normal', 'Rápido', 'Turbo'][spinSpeed - 1]}
+        </span>
+      </div>
+
+      {/* Bottom Glossy Rounded Casino Pill Bar matching Images 1 & 2 */}
+      <div className="px-2 sm:px-4 py-3 bg-gradient-to-b from-[#0284c7] via-[#0369a1] to-[#0c4a6e] border-t-[3px] border-[#facc15]/85">
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={() => setPanel((p) => (p === 'settings' ? 'none' : 'settings'))}
-            className="min-h-[38px] px-3 rounded-full bg-gradient-to-b from-[#a855f7] to-[#6d28d9] border-2 border-[#e9d5ff] text-white text-[10px] sm:text-[11px] font-black uppercase inline-flex items-center gap-1 shadow-md cursor-pointer hover:brightness-110"
+            className="min-h-[42px] px-4 rounded-full bg-gradient-to-b from-[#c084fc] via-[#9333ea] to-[#581c87] border-[2.5px] border-[#f3e8ff] text-white text-[10px] sm:text-[11px] font-black uppercase inline-flex items-center gap-1.5 shadow-[inset_0_2px_4px_rgba(255,255,255,0.45),0_4px_12px_rgba(0,0,0,0.45)] cursor-pointer hover:brightness-110 active:scale-95 transition-transform"
           >
             <Settings className="w-3.5 h-3.5" />
             <span>Ajustes</span>
@@ -775,7 +816,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             type="button"
             disabled={spinning}
             onClick={() => setBet(BET_STEPS[BET_STEPS.length - 1])}
-            className="min-h-[38px] px-3 rounded-full bg-gradient-to-b from-[#38bdf8] to-[#0369a1] border-2 border-[#bae6fd] text-white text-[10px] sm:text-[11px] font-black uppercase shadow-md cursor-pointer hover:brightness-110 disabled:opacity-50"
+            className="min-h-[42px] px-4 rounded-full bg-gradient-to-b from-[#7dd3fc] via-[#0284c7] to-[#0c4a6e] border-[2.5px] border-[#e0f2fe] text-white text-[10px] sm:text-[11px] font-black uppercase shadow-[inset_0_2px_4px_rgba(255,255,255,0.45),0_4px_12px_rgba(0,0,0,0.45)] cursor-pointer hover:brightness-110 active:scale-95 transition-transform disabled:opacity-50"
           >
             Max Bet
           </button>
@@ -787,24 +828,24 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
               setAutoSpin(next);
               if (next && !spinningRef.current) triggerSpin();
             }}
-            className={`min-h-[38px] px-3 rounded-full border-2 text-white text-[10px] sm:text-[11px] font-black uppercase inline-flex items-center gap-1 shadow-md cursor-pointer hover:brightness-110 ${
+            className={`min-h-[42px] px-4 rounded-full border-[2.5px] text-white text-[10px] sm:text-[11px] font-black uppercase inline-flex items-center gap-1.5 shadow-[inset_0_2px_4px_rgba(255,255,255,0.45),0_4px_12px_rgba(0,0,0,0.45)] cursor-pointer hover:brightness-110 active:scale-95 transition-transform ${
               autoSpin
-                ? 'bg-gradient-to-b from-[#ef4444] to-[#991b1b] border-[#fecaca]'
-                : 'bg-gradient-to-b from-[#ec4899] to-[#be185d] border-[#fbcfe8]'
+                ? 'bg-gradient-to-b from-[#fca5a5] via-[#dc2626] to-[#7f1d1d] border-[#fee2e2]'
+                : 'bg-gradient-to-b from-[#f9a8d4] via-[#db2777] to-[#831843] border-[#fce7f3]'
             }`}
           >
             {autoSpin ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{autoSpin ? 'Parar Auto' : 'Auto Spin'}</span>
+            <span>{autoSpin ? 'Parar' : 'Auto'}</span>
           </button>
 
           <button
             type="button"
             onClick={spinning ? handleInstantStop : triggerSpin}
             disabled={!spinning && coins < bet}
-            className={`min-h-[48px] px-7 sm:px-9 rounded-full border-[3px] border-[#fef08a] text-white font-display text-base sm:text-lg font-black uppercase tracking-wider shadow-[0_6px_20px_rgba(0,0,0,0.5)] cursor-pointer active:scale-95 transition-transform disabled:opacity-50 ${
+            className={`min-h-[60px] min-w-[60px] sm:min-h-[66px] sm:min-w-[66px] px-5 rounded-full border-[3.5px] border-[#fef08a] text-white font-display text-sm sm:text-base font-black uppercase tracking-wider shadow-[inset_0_4px_8px_rgba(255,255,255,0.55),0_6px_22px_rgba(0,0,0,0.55)] cursor-pointer active:scale-95 transition-transform disabled:opacity-50 ${
               spinning
-                ? 'bg-gradient-to-b from-[#fb7185] via-[#dc2626] to-[#991b1b]'
-                : 'bg-gradient-to-b from-[#86efac] via-[#16a34a] to-[#14532d]'
+                ? 'bg-gradient-to-b from-[#fda4af] via-[#dc2626] to-[#7f1d1d]'
+                : 'bg-gradient-to-b from-[#bbf7d0] via-[#16a34a] to-[#14532d]'
             }`}
           >
             {spinning ? 'Stop' : 'Spin'}
@@ -813,7 +854,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
           <button
             type="button"
             onClick={() => setPanel((p) => (p === 'paytable' ? 'none' : 'paytable'))}
-            className="min-h-[38px] px-3 rounded-full bg-gradient-to-b from-[#facc15] to-[#ca8a04] border-2 border-[#fef9c3] text-slate-950 text-[10px] sm:text-[11px] font-black uppercase inline-flex items-center gap-1 shadow-md cursor-pointer hover:brightness-110"
+            className="min-h-[42px] px-4 rounded-full bg-gradient-to-b from-[#fef08a] via-[#eab308] to-[#854d0e] border-[2.5px] border-[#fef9c3] text-slate-950 text-[10px] sm:text-[11px] font-black uppercase inline-flex items-center gap-1.5 shadow-[inset_0_2px_4px_rgba(255,255,255,0.55),0_4px_12px_rgba(0,0,0,0.45)] cursor-pointer hover:brightness-110 active:scale-95 transition-transform"
           >
             <Table2 className="w-3.5 h-3.5" />
             <span>Tabla</span>
@@ -822,7 +863,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
           <button
             type="button"
             onClick={() => setPanel((p) => (p === 'info' ? 'none' : 'info'))}
-            className="min-h-[38px] px-3 rounded-full bg-gradient-to-b from-[#fb923c] to-[#c2410c] border-2 border-[#fed7aa] text-white text-[10px] sm:text-[11px] font-black uppercase inline-flex items-center gap-1 shadow-md cursor-pointer hover:brightness-110"
+            className="min-h-[42px] px-4 rounded-full bg-gradient-to-b from-[#fdba74] via-[#ea580c] to-[#7c2d12] border-[2.5px] border-[#ffedd5] text-white text-[10px] sm:text-[11px] font-black uppercase inline-flex items-center gap-1.5 shadow-[inset_0_2px_4px_rgba(255,255,255,0.45),0_4px_12px_rgba(0,0,0,0.45)] cursor-pointer hover:brightness-110 active:scale-95 transition-transform"
           >
             <Info className="w-3.5 h-3.5" />
             <span>Info</span>

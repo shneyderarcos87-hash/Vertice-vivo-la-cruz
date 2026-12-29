@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Globe2,
   Headphones,
+  Heart,
   LocateFixed,
   Mail,
   MapPin,
@@ -43,19 +44,100 @@ import {
 import { StoreLiveRoomModal } from './StoreLiveRoomModal';
 
 const STORE_CATEGORIES = [
+  'Tecnología',
+  'Ferretería',
+  'Tienda de ropa / Moda',
+  'Abarrotes / Granero',
+  'Peluquería / Barbería',
+  'Carnicería',
+  'Heladería',
+  'Discoteca / Bar',
   'Supermercado',
-  'Tienda de ropa',
   'Tienda de zapatos',
   'Asadero',
   'Restaurante',
-  'Heladería',
   'Electrodomésticos',
   'Farmacia',
-  'Ferretería',
   'Papelería y tecnología',
   'Panadería / café',
   'Otro',
 ] as const;
+
+const STORE_SUBCATEGORIES: Record<string, string[]> = {
+  Tecnología: [
+    'Celulares',
+    'Televisores',
+    'Sonido',
+    'MP3',
+    'Relojes',
+    'Smartwatch',
+    'iPhone',
+    'Videojuegos',
+    'Tecnologías',
+    'Audífonos Bluetooth',
+    'Gafas Bluetooth',
+  ],
+  Ferretería: [
+    'Herramientas',
+    'Eléctricos',
+    'Plomería',
+    'Pinturas',
+    'Tornillería',
+    'Construcción',
+    'Seguridad',
+    'Jardinería',
+  ],
+  'Tienda de ropa / Moda': [
+    'Jeans',
+    'Buzos',
+    'Chaquetas',
+    'Medias',
+    'Ropa interior',
+    'Ropa femenina',
+    'Calzado',
+    'Accesorios',
+  ],
+  'Abarrotes / Granero': [
+    'Alimentación',
+    'Dulcería',
+    'Bebidas',
+    'Hidratación',
+    'Gaseosas',
+    'Jugos',
+    'Galletas',
+    'Pan',
+    'Granos',
+    'Aseo',
+  ],
+  'Peluquería / Barbería': [
+    'Cortes',
+    'Precios',
+    'Turnos disponibles',
+    'Pedir turno por enlace',
+  ],
+  Carnicería: [
+    'Pollo',
+    'Cerdo',
+    'Res',
+    'Pescado',
+    'Chorizos',
+    'Punta de anca',
+    'Costilla',
+  ],
+  Heladería: [
+    'Vaso pequeño',
+    'Vaso mediano',
+    'Vaso grande',
+    'Aderezos',
+    'Sabor del helado',
+  ],
+  'Discoteca / Bar': [
+    'Reservaciones',
+    'Precio del trago',
+    'Mesa cumpleaños / especial',
+    'Saludos',
+  ],
+};
 
 function getColombiaHour(): number {
   try {
@@ -79,6 +161,8 @@ interface MallViewProps {
   activeLocation?: LocationScope;
   registeredLocation?: LocationScope | null;
   storeLivesEnabled?: boolean;
+  favorites?: string[];
+  onToggleFavorite?: (postId: string) => void;
   onReturnHomeLocation?: () => void;
   onRequireAuth: () => void;
   onSelectPost: (post: ParsedPost) => void;
@@ -101,6 +185,8 @@ export const MallView: React.FC<MallViewProps> = ({
   activeLocation = DEFAULT_LOCATION,
   registeredLocation = null,
   storeLivesEnabled = true,
+  favorites = [],
+  onToggleFavorite,
   onReturnHomeLocation,
   onRequireAuth,
   onSelectPost,
@@ -110,6 +196,7 @@ export const MallView: React.FC<MallViewProps> = ({
 }) => {
   const [mallTab, setMallTab] = useState<'virtual' | 'fisica' | 'mapa' | 'ranking' | 'registrar'>('virtual');
   const [selectedCategory, setSelectedCategory] = useState<string>('todas');
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string>('todas');
   const [deliveryTarget, setDeliveryTarget] = useState<ParsedPost | null>(null);
   const [userGps, setUserGps] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsMsg, setGpsMsg] = useState<string | null>(null);
@@ -134,6 +221,9 @@ export const MallView: React.FC<MallViewProps> = ({
   const [storeLogoUrl, setStoreLogoUrl] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('Domicilios en todo el casco urbano y veredas cercanas');
   const [paymentInfo, setPaymentInfo] = useState('Efectivo, Nequi o transferencia');
+  const [selectedStoreSubcats, setSelectedStoreSubcats] = useState<string[]>([]);
+  const [bookingUrl, setBookingUrl] = useState('');
+  const [specialPricesNote, setSpecialPricesNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -271,9 +361,13 @@ export const MallView: React.FC<MallViewProps> = ({
         const cat = store.meta.storeCategory || store.meta.businessActivity || '';
         if (cat.toLowerCase() !== selectedCategory.toLowerCase()) return false;
       }
+      if (selectedSubcategory !== 'todas') {
+        const hay = `${store.title} ${store.cleanDescription} ${JSON.stringify(store.meta.specs || {})}`.toLowerCase();
+        if (!hay.includes(selectedSubcategory.toLowerCase())) return false;
+      }
       return true;
     });
-  }, [mallStores, mallTab, selectedCategory]);
+  }, [mallStores, mallTab, selectedCategory, selectedSubcategory]);
 
   const mallRanking = useMemo(() => {
     return [...mallStores]
@@ -375,6 +469,9 @@ export const MallView: React.FC<MallViewProps> = ({
         ...(ownerCedula.trim() ? { Documento: ownerCedula.trim() } : {}),
         ...(ownerEmail.trim() ? { Correo: ownerEmail.trim() } : {}),
         ...(storeAddress.trim() ? { Dirección: storeAddress.trim() } : {}),
+        ...(selectedStoreSubcats.length > 0 ? { Especialidades: selectedStoreSubcats.join(', ') } : {}),
+        ...(bookingUrl.trim() ? { 'Enlace turnos / reservas': bookingUrl.trim() } : {}),
+        ...(specialPricesNote.trim() ? { 'Detalles / Precios': specialPricesNote.trim() } : {}),
         Domicilios: deliveryNotes.trim() || 'Activos en La Cruz',
         'Medios de pago': paymentInfo.trim() || 'Efectivo / Nequi',
       },
@@ -404,6 +501,9 @@ export const MallView: React.FC<MallViewProps> = ({
     setOwnerEmail('');
     setStoreLogoUrl('');
     setStoreCoords(null);
+    setSelectedStoreSubcats([]);
+    setBookingUrl('');
+    setSpecialPricesNote('');
     setFeedback('¡Qué bacano! Tu tienda ya quedó abierta en el Centro Comercial Virtual y en el mapa GPS.');
     setMallTab(storeType);
     onRefreshPosts();
@@ -580,7 +680,10 @@ export const MallView: React.FC<MallViewProps> = ({
               <button
                 key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  setSelectedSubcategory('todas');
+                }}
                 className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer border ${
                   selectedCategory === cat
                     ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
@@ -591,6 +694,28 @@ export const MallView: React.FC<MallViewProps> = ({
               </button>
             ))}
           </div>
+
+          {selectedCategory !== 'todas' && STORE_SUBCATEGORIES[selectedCategory] && (
+            <div className="flex flex-wrap gap-1.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 p-2.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#0d6832] dark:text-[#16b84e] self-center mr-1">
+                Filtrar en {selectedCategory}:
+              </span>
+              {['todas', ...STORE_SUBCATEGORIES[selectedCategory]].map((sub) => (
+                <button
+                  key={sub}
+                  type="button"
+                  onClick={() => setSelectedSubcategory(sub)}
+                  className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                    selectedSubcategory === sub
+                      ? 'bg-[#16b84e] text-white border-[#16b84e]'
+                      : 'bg-white dark:bg-[#111920] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {sub === 'todas' ? 'Todos' : sub}
+                </button>
+              ))}
+            </div>
+          )}
 
           {filteredStores.length === 0 ? (
             <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
@@ -647,9 +772,25 @@ export const MallView: React.FC<MallViewProps> = ({
                           {store.title}
                         </h3>
                       </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                        {store.meta.storeType === 'virtual' ? 'Virtual' : 'Física'}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onToggleFavorite && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleFavorite(store.id)}
+                            aria-label="Guardar tienda en favoritos"
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer border ${
+                              favorites.includes(store.id)
+                                ? 'bg-amber-50 border-amber-300 text-amber-500'
+                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-500'
+                            }`}
+                          >
+                            <Heart className={`w-3.5 h-3.5 ${favorites.includes(store.id) ? 'fill-current' : ''}`} />
+                          </button>
+                        )}
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                          {store.meta.storeType === 'virtual' ? 'Virtual' : 'Física'}
+                        </span>
+                      </div>
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 flex-1">
                       {store.cleanDescription}
@@ -890,7 +1031,10 @@ export const MallView: React.FC<MallViewProps> = ({
               <label className="text-xs font-bold block mb-1">Categoría *</label>
               <select
                 value={storeCategory}
-                onChange={(e) => setStoreCategory(e.target.value)}
+                onChange={(e) => {
+                  setStoreCategory(e.target.value);
+                  setSelectedStoreSubcats([]);
+                }}
                 className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
               >
                 {STORE_CATEGORIES.map((c) => (
@@ -900,6 +1044,64 @@ export const MallView: React.FC<MallViewProps> = ({
                 ))}
               </select>
             </div>
+            {STORE_SUBCATEGORIES[storeCategory] && (
+              <div className="sm:col-span-2 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-900/60 p-3.5 space-y-2.5">
+                <p className="text-xs font-extrabold text-[#0d3b20] dark:text-emerald-300">
+                  Características y productos de tu {storeCategory}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {STORE_SUBCATEGORIES[storeCategory].map((sub) => {
+                    const active = selectedStoreSubcats.includes(sub);
+                    return (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() =>
+                          setSelectedStoreSubcats((prev) =>
+                            active ? prev.filter((x) => x !== sub) : [...prev, sub]
+                          )
+                        }
+                        className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-bold border cursor-pointer ${
+                          active
+                            ? 'bg-[#16b84e] text-white border-[#16b84e]'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {sub}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(storeCategory === 'Peluquería / Barbería' || storeCategory === 'Discoteca / Bar') && (
+                  <input
+                    type="url"
+                    value={bookingUrl}
+                    onChange={(e) => setBookingUrl(e.target.value)}
+                    placeholder={
+                      storeCategory === 'Peluquería / Barbería'
+                        ? 'Enlace para pedir turno (ej. WhatsApp / Calendly)'
+                        : 'Enlace para reservaciones o mesa cumpleaños'
+                    }
+                    className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                )}
+                <input
+                  type="text"
+                  value={specialPricesNote}
+                  onChange={(e) => setSpecialPricesNote(e.target.value)}
+                  placeholder={
+                    storeCategory === 'Heladería'
+                      ? 'Ej. Pequeño $5.000 · Mediano $8.000 · Grande $12.000 · Sabores y aderezos'
+                      : storeCategory === 'Discoteca / Bar'
+                        ? 'Ej. Trago desde $8.000 · Mesa cumpleaños $120.000 · Saludos en vivo'
+                        : storeCategory === 'Peluquería / Barbería'
+                          ? 'Ej. Corte caballero $15.000 · Barba $10.000 · Turnos 9 a. m. - 7 p. m.'
+                          : 'Ej. Precios, tallas, referencias o combos destacados'
+                  }
+                  className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+            )}
             <div>
               <label className="text-xs font-bold block mb-1">Barrio / Zona</label>
               <select

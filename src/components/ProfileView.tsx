@@ -13,8 +13,12 @@ import {
   Mail,
   MessageCircle,
   Moon,
+  Music,
   PauseCircle,
+  Play,
   PlayCircle,
+  Plus,
+  Radio,
   Shield,
   ShoppingBag,
   Smartphone,
@@ -35,6 +39,12 @@ import {
 } from '../lib/accountControl';
 import { uploadMediaFile } from '../lib/media';
 import { encodePostDescription, formatCOP, parsePriceNumber } from '../lib/postMeta';
+import {
+  loadLocalPersonalRocola,
+  PersonalRocolaTrack,
+  savePersonalRocolaToAccount,
+  syncPersonalRocolaFromAccount,
+} from '../lib/personalRocola';
 import { supabase } from '../lib/supabase';
 import { buildUserWhatsAppLink } from '../lib/whatsappLink';
 import {
@@ -107,8 +117,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onLogout,
   onRequireAuth,
 }) => {
-  const [tab, setTab] = useState<'datos' | 'anuncios' | 'negocios' | 'favoritos'>('datos');
+  const [tab, setTab] = useState<'datos' | 'anuncios' | 'negocios' | 'favoritos' | 'musica'>('datos');
   const [deals, setDeals] = useState<DealRecord[]>([]);
+  const [favFilter, setFavFilter] = useState<'todos' | 'empleo' | 'directorio' | 'inmueble' | 'vehiculo' | 'mall' | 'emisoras'>('todos');
+  const [radioFavIds, setRadioFavIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('vv_radio_favs_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [personalTracks, setPersonalTracks] = useState<PersonalRocolaTrack[]>(() =>
+    loadLocalPersonalRocola(currentUserId)
+  );
+  const [newTrackTitle, setNewTrackTitle] = useState('');
+  const [newTrackArtist, setNewTrackArtist] = useState('');
+  const [newTrackUrl, setNewTrackUrl] = useState('');
+  const [activeTrackUrl, setActiveTrackUrl] = useState<string | null>(null);
+  const [musicFeedback, setMusicFeedback] = useState<string | null>(null);
 
   const [displayName, setDisplayName] = useState(profile?.display_name || '');
   const [phone, setPhone] = useState(profile?.phone || '');
@@ -154,6 +181,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   useEffect(() => {
     if (!currentUserId || isGuest) return;
     loadAccountStatus(currentUserId).then(({ state }) => setAccountState(state));
+    syncPersonalRocolaFromAccount(currentUserId).then((tracks) => setPersonalTracks(tracks));
   }, [currentUserId, isGuest]);
 
   useEffect(() => {
@@ -499,7 +527,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           { id: 'negocios' as const, label: `Negocios y ofertas (${deals.length})` },
           {
             id: 'favoritos' as const,
-            label: `Favoritos (${favoritePosts.length + favoriteSellers.length})`,
+            label: `Favoritos (${favoritePosts.length + favoriteSellers.length + radioFavIds.length})`,
+          },
+          {
+            id: 'musica' as const,
+            label: `Mi música (${personalTracks.length})`,
           },
         ].map((t) => (
           <button
@@ -1247,90 +1279,322 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
-      {tab === 'favoritos' && (
-        <div className="space-y-5">
-          {/* Favorite Profiles & Stores */}
-          <div className="space-y-2.5">
-            <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
-              Perfiles y tiendas favoritas ({favoriteSellers.length})
-            </h2>
-            {favoriteSellers.length === 0 ? (
-              <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 text-center text-xs text-slate-500">
-                Aún no has guardado perfiles o vendedores con el corazón.
+      {tab === 'favoritos' && (() => {
+        const filteredFavPosts = favoritePosts.filter((p) => {
+          if (favFilter === 'todos') return true;
+          if (favFilter === 'emisoras') return false;
+          if (favFilter === 'mall') return p.category === 'mall' || Boolean(p.meta.storeType);
+          return p.category === favFilter;
+        });
+        return (
+          <div className="space-y-4">
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {[
+                { id: 'todos' as const, label: 'Todos' },
+                { id: 'empleo' as const, label: 'Empleos' },
+                { id: 'directorio' as const, label: 'Directorio' },
+                { id: 'inmueble' as const, label: 'Inmuebles' },
+                { id: 'vehiculo' as const, label: 'Vehículos' },
+                { id: 'mall' as const, label: 'Tiendas' },
+                { id: 'emisoras' as const, label: `Emisoras (${radioFavIds.length})` },
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setFavFilter(cat.id)}
+                  className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border ${
+                    favFilter === cat.id
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
+                      : 'bg-white dark:bg-[#161f27] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            {favFilter === 'emisoras' ? (
+              <div className="space-y-2.5">
+                <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Radio className="w-4 h-4 text-[#16b84e]" />
+                  <span>Emisoras favoritas ({radioFavIds.length})</span>
+                </h2>
+                {radioFavIds.length === 0 ? (
+                  <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-xs text-slate-500">
+                    Marca emisoras con la estrella en la sección de Radio para verlas aquí.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {radioFavIds.map((rid) => (
+                      <div
+                        key={rid}
+                        className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Radio className="w-4 h-4 text-[#16b84e] shrink-0" />
+                          <span className="font-bold text-xs truncate">{rid}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = radioFavIds.filter((x) => x !== rid);
+                            setRadioFavIds(next);
+                            try {
+                              localStorage.setItem('vv_radio_favs_v1', JSON.stringify(next));
+                            } catch {
+                              // ignore
+                            }
+                          }}
+                          className="text-xs text-amber-600 font-bold cursor-pointer"
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {favoriteSellers.map((seller) => (
-                  <div
-                    key={seller.userId}
-                    className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e] font-bold flex items-center justify-center shrink-0">
-                        {seller.name.slice(0, 1).toUpperCase()}
+              <>
+                {favFilter === 'todos' && (
+                  <div className="space-y-2.5">
+                    <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                      Perfiles y tiendas favoritas ({favoriteSellers.length})
+                    </h2>
+                    {favoriteSellers.length === 0 ? (
+                      <div className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 text-center text-xs text-slate-500">
+                        Aún no has guardado perfiles o vendedores con el corazón.
                       </div>
-                      <div className="min-w-0">
-                        <p className="font-display font-bold text-sm truncate">{seller.name}</p>
-                        <p className="text-xs text-slate-500 truncate">
-                          {seller.zone || 'La Cruz, Nariño'}
-                        </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {favoriteSellers.map((seller) => (
+                          <div
+                            key={seller.userId}
+                            className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-[#16b84e] font-bold flex items-center justify-center shrink-0">
+                                {seller.name.slice(0, 1).toUpperCase()}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-display font-bold text-sm truncate">{seller.name}</p>
+                                <p className="text-xs text-slate-500 truncate">
+                                  {seller.zone || 'La Cruz, Nariño'}
+                                </p>
+                              </div>
+                            </div>
+                            {onToggleFavoriteSeller && (
+                              <button
+                                type="button"
+                                onClick={() => onToggleFavoriteSeller(seller)}
+                                aria-label="Quitar perfil de favoritos"
+                                className="min-h-[40px] min-w-[40px] rounded-xl text-[#ffd62e] flex items-center justify-center cursor-pointer"
+                              >
+                                <Heart className="w-4 h-4 fill-current" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
                       </div>
-                    </div>
-                    {onToggleFavoriteSeller && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleFavoriteSeller(seller)}
-                        aria-label="Quitar perfil de favoritos"
-                        className="min-h-[40px] min-w-[40px] rounded-xl text-[#ffd62e] flex items-center justify-center cursor-pointer"
-                      >
-                        <Heart className="w-4 h-4 fill-current" />
-                      </button>
                     )}
                   </div>
-                ))}
-              </div>
+                )}
+
+                <div className="space-y-2.5">
+                  <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                    Publicaciones favoritas ({filteredFavPosts.length})
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {filteredFavPosts.length === 0 ? (
+                      <div className="sm:col-span-2 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+                        No hay favoritos en esta categoría todavía.
+                      </div>
+                    ) : (
+                      filteredFavPosts.map((p) => (
+                        <div
+                          key={p.id}
+                          className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSelectPost(p)}
+                            className="text-left flex-1 cursor-pointer min-w-0"
+                          >
+                            <p className="text-[10px] font-bold uppercase text-[#16b84e]">
+                              {CATEGORY_LABELS[p.category] || p.category}
+                            </p>
+                            <h3 className="font-display font-bold text-sm truncate">{p.title}</h3>
+                            <p className="text-xs text-[#16b84e] font-semibold tabular-nums">
+                              {formatCOP(p.price)}
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleFavorite(p.id)}
+                            aria-label="Quitar de favoritos"
+                            className="min-h-[40px] min-w-[40px] rounded-xl text-[#ffd62e] flex items-center justify-center cursor-pointer shrink-0"
+                          >
+                            <Heart className="w-4 h-4 fill-current" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </>
             )}
           </div>
+        );
+      })()}
 
-          {/* Favorite Products & Listings */}
-          <div className="space-y-2.5">
-            <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
-              Productos, tiendas y anuncios favoritos ({favoritePosts.length})
+      {tab === 'musica' && (
+        <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-sm">
+          <div>
+            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+              <Music className="w-5 h-5 text-[#16b84e]" />
+              <span>Mi música guardada (solo enlaces)</span>
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {favoritePosts.length === 0 ? (
-                <div className="sm:col-span-2 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
-                  No has guardado anuncios en favoritos.
-                </div>
-              ) : (
-                favoritePosts.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3"
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Guarda tus canciones favoritas por enlace (MP3 o YouTube) en tu perfil para escucharlas en cualquier momento.
+            </p>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newTrackTitle.trim() || !newTrackUrl.trim()) return;
+              const url = newTrackUrl.trim();
+              if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                setMusicFeedback('El enlace debe empezar por https:// o http://');
+                return;
+              }
+              const track: PersonalRocolaTrack = {
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                title: newTrackTitle.trim(),
+                artist: newTrackArtist.trim() || 'Mi colección',
+                kind: 'mp3',
+                url,
+                createdAt: new Date().toISOString(),
+              };
+              const next = [track, ...personalTracks].slice(0, 80);
+              setPersonalTracks(next);
+              setNewTrackTitle('');
+              setNewTrackArtist('');
+              setNewTrackUrl('');
+              await savePersonalRocolaToAccount(currentUserId, next);
+              setMusicFeedback('Canción guardada en tu perfil personal.');
+            }}
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+          >
+            <input
+              type="text"
+              required
+              value={newTrackTitle}
+              onChange={(e) => setNewTrackTitle(e.target.value)}
+              placeholder="Título de la canción"
+              className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            />
+            <input
+              type="text"
+              value={newTrackArtist}
+              onChange={(e) => setNewTrackArtist(e.target.value)}
+              placeholder="Artista (opcional)"
+              className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            />
+            <div className="flex gap-2">
+              <input
+                type="url"
+                required
+                value={newTrackUrl}
+                onChange={(e) => setNewTrackUrl(e.target.value)}
+                placeholder="https://... enlace de audio o YouTube"
+                className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+              <button
+                type="submit"
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Guardar</span>
+              </button>
+            </div>
+          </form>
+
+          {musicFeedback && (
+            <p className="text-xs font-bold text-[#16b84e]">{musicFeedback}</p>
+          )}
+
+          {activeTrackUrl && (
+            <div className="rounded-2xl bg-slate-900 p-3 space-y-2 text-white">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[#ffd62e]">Reproduciendo ahora</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTrackUrl(null)}
+                  className="text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Cerrar reproductor
+                </button>
+              </div>
+              {activeTrackUrl.includes('youtube.com') || activeTrackUrl.includes('youtu.be') ? (
+                <p className="text-xs text-slate-300">
+                  Enlace de YouTube:{' '}
+                  <a
+                    href={activeTrackUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline text-[#16b84e]"
                   >
-                    <button
-                      type="button"
-                      onClick={() => onSelectPost(p)}
-                      className="text-left flex-1 cursor-pointer"
-                    >
-                      <h3 className="font-display font-bold text-sm">{p.title}</h3>
-                      <p className="text-xs text-[#16b84e] font-semibold tabular-nums">
-                        {formatCOP(p.price)}
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onToggleFavorite(p.id)}
-                      aria-label="Quitar de favoritos"
-                      className="min-h-[40px] min-w-[40px] rounded-xl text-[#ffd62e] flex items-center justify-center cursor-pointer"
-                    >
-                      <Heart className="w-4 h-4 fill-current" />
-                    </button>
-                  </div>
-                ))
+                    Abrir en YouTube o escúchalo desde Mi Rocola
+                  </a>
+                </p>
+              ) : (
+                <audio src={activeTrackUrl} controls autoPlay className="w-full h-10" />
               )}
             </div>
-          </div>
+          )}
+
+          {personalTracks.length === 0 ? (
+            <p className="text-xs text-slate-500 text-center py-4">
+              Aún no has guardado canciones en tu perfil.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {personalTracks.map((tr) => (
+                <div
+                  key={tr.id}
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm truncate">{tr.title}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{tr.artist}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTrackUrl(tr.url)}
+                      className="min-h-[36px] px-3 rounded-xl bg-[#16b84e] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Escuchar</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Eliminar canción"
+                      onClick={async () => {
+                        const next = personalTracks.filter((x) => x.id !== tr.id);
+                        setPersonalTracks(next);
+                        await savePersonalRocolaToAccount(currentUserId, next);
+                      }}
+                      className="w-9 h-9 rounded-xl border border-amber-200 dark:border-amber-900/60 text-amber-600 flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,8 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { RotateCcw, Sparkles, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { arcadeSfx } from '../../lib/arcadeAudio';
 
 export type BilliardsVariant = '8_ball' | '3_cushion';
+
+const FELT_COLORS = [
+  { id: 'emerald', label: 'Verde', main: '#0f7a3f', edge: '#064e27' },
+  { id: 'royal', label: 'Azul', main: '#1d4ed8', edge: '#1e3a8a' },
+  { id: 'wine', label: 'Vino', main: '#991b1b', edge: '#450a0a' },
+  { id: 'purple', label: 'Morado', main: '#6d28d9', edge: '#3b0764' },
+  { id: 'slate', label: 'Pizarra', main: '#334155', edge: '#0f172a' },
+] as const;
 
 interface BilliardsGameCanvasProps {
   mode: 'online' | 'cpu';
@@ -166,15 +175,19 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
     p1: null,
     p2: null,
   });
-  const [statusText, setStatusText] = useState<string>('Apunta sobre la mesa y dispara tu tacada');
+  const [statusText, setStatusText] = useState<string>('Hala hacia atrás sobre la mesa para apuntar');
   const [winner, setWinner] = useState<'p1' | 'p2' | null>(null);
   const [cushionBanner, setCushionBanner] = useState<string | null>(null);
+  const [feltColorId, setFeltColorId] = useState<(typeof FELT_COLORS)[number]['id']>('emerald');
+  const [charging, setCharging] = useState(false);
+  const [aimLocked, setAimLocked] = useState(false);
+  const isDraggingAimRef = useRef(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ballsRef = useRef<Ball[]>(create8BallRack());
-  const bg8Ref = useRef<HTMLImageElement | null>(null);
-  const bg3Ref = useRef<HTMLImageElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const chargeTimerRef = useRef<number | null>(null);
+  const feltColorRef = useRef<(typeof FELT_COLORS)[number]>(FELT_COLORS[0]);
 
   const movingRef = useRef(false);
   const shotPullRef = useRef(0);
@@ -214,15 +227,13 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
     scoresRef.current = scores;
   }, [scores]);
 
-  // Preload attached realistic table images
   useEffect(() => {
-    const img8 = new Image();
-    img8.src = '/assets/aistudio/images__10__d82b6b3e.jpg';
-    img8.onload = () => { bg8Ref.current = img8; };
-    const img3 = new Image();
-    img3.src = '/assets/aistudio/images__11__128796d4.jpg';
-    img3.onload = () => { bg3Ref.current = img3; };
-  }, []);
+    feltColorRef.current = FELT_COLORS.find((f) => f.id === feltColorId) || FELT_COLORS[0];
+  }, [feltColorId]);
+
+  useEffect(() => {
+    setFeltColorId(variant === '3_cushion' ? 'purple' : 'emerald');
+  }, [variant]);
 
   const playClack = useCallback(
     (kind: 'ball' | 'rail' | 'pocket' | 'cue' | 'score', intensity = 0.7) => {
@@ -329,6 +340,7 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
       cue.vy = Math.sin(angle) * speed;
       movingRef.current = true;
       setIsMoving(true);
+      setAimLocked(false);
       shotPullRef.current = 0;
 
       shotShooterRef.current = shooter;
@@ -338,7 +350,7 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
       shotHitRedRef.current = false;
       shotCushionsBeforeSecondRef.current = 0;
 
-      playClack('cue', 0.9);
+      arcadeSfx.cueStrike(!effectiveSound, pwr / 100);
       setStatusText(shooter === 'p1' ? `${player1Name} disparó...` : `${player2Name} disparó...`);
 
       if (broadcastIt && mode === 'online' && roomChannel) {
@@ -492,9 +504,23 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
     const cue = ballsRef.current.find((b) => b.id === 0);
     if (!cue || cue.pocketed) return;
     const rect = canvas.getBoundingClientRect();
-    const x = ((clientX - rect.left) / rect.width) * W;
-    const y = ((clientY - rect.top) / rect.height) * H;
-    const ang = Math.atan2(y - cue.y, x - cue.x);
+    const targetRatio = W / H;
+    const boxRatio = rect.width / Math.max(1, rect.height);
+    let drawW = rect.width;
+    let drawH = rect.height;
+    let offX = 0;
+    let offY = 0;
+    if (boxRatio > targetRatio) {
+      drawW = rect.height * targetRatio;
+      offX = (rect.width - drawW) / 2;
+    } else {
+      drawH = rect.width / targetRatio;
+      offY = (rect.height - drawH) / 2;
+    }
+    const x = ((clientX - rect.left - offX) / Math.max(1, drawW)) * W;
+    const y = ((clientY - rect.top - offY) / Math.max(1, drawH)) * H;
+    // Reversed cue aiming: pulling/touching behind the cue ball aims straight forward
+    const ang = Math.atan2(cue.y - y, cue.x - x);
     setAimAngle(ang);
   };
 
@@ -641,27 +667,39 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.clearRect(0, 0, W, H);
-          const bgImg = curVariant === '8_ball' ? bg8Ref.current : bg3Ref.current;
+          const felt = feltColorRef.current;
 
-          if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-            ctx.drawImage(bgImg, 0, 0, W, H);
-            // Soft felt overlay inside playing rails for crisp ball visibility
-            ctx.fillStyle =
-              curVariant === '8_ball'
-                ? 'rgba(13, 102, 54, 0.34)'
-                : 'rgba(102, 51, 153, 0.24)';
-            ctx.fillRect(RAIL_L, RAIL_T, TABLE_W, TABLE_H);
-          } else {
-            ctx.fillStyle = curVariant === '8_ball' ? '#4a2b17' : '#6c3c1e';
-            ctx.fillRect(0, 0, W, H);
-            ctx.fillStyle = curVariant === '8_ball' ? '#0f7a3f' : '#7b3fb8';
-            ctx.fillRect(RAIL_L, RAIL_T, TABLE_W, TABLE_H);
+          // Custom 2D Mahogany Wood Cabinet with Bevel
+          const woodGrad = ctx.createLinearGradient(0, 0, W, H);
+          woodGrad.addColorStop(0, '#5a2d0c');
+          woodGrad.addColorStop(0.5, '#3b1d08');
+          woodGrad.addColorStop(1, '#261104');
+          ctx.fillStyle = woodGrad;
+          ctx.fillRect(0, 0, W, H);
+
+          // Inner brass rim glow
+          ctx.fillStyle = '#ca9a2e';
+          ctx.fillRect(RAIL_L - 6, RAIL_T - 6, TABLE_W + 12, TABLE_H + 12);
+
+          // Custom Felt Gradient with Soft Overhead Table Lamp
+          const feltGrad = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.56);
+          feltGrad.addColorStop(0, felt.main);
+          feltGrad.addColorStop(1, felt.edge);
+          ctx.fillStyle = feltGrad;
+          ctx.fillRect(RAIL_L, RAIL_T, TABLE_W, TABLE_H);
+
+          // Diamond Sights along rails
+          ctx.fillStyle = '#f5e1a4';
+          for (let i = 1; i <= 7; i += 1) {
+            const dxSight = RAIL_L + (TABLE_W / 8) * i;
+            ctx.beginPath(); ctx.arc(dxSight, RAIL_T - 20, 2.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(dxSight, RAIL_B + 20, 2.5, 0, Math.PI * 2); ctx.fill();
           }
-
-          // Clean wood border frame & diamond sights
-          ctx.strokeStyle = curVariant === '8_ball' ? '#d4af37' : '#f5d08a';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(RAIL_L, RAIL_T, TABLE_W, TABLE_H);
+          for (let i = 1; i <= 3; i += 1) {
+            const dySight = RAIL_T + (TABLE_H / 4) * i;
+            ctx.beginPath(); ctx.arc(RAIL_L - 20, dySight, 2.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(RAIL_R + 20, dySight, 2.5, 0, Math.PI * 2); ctx.fill();
+          }
 
           // Center break line & spot
           ctx.strokeStyle = 'rgba(255,255,255,0.22)';
@@ -671,7 +709,7 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
           ctx.lineTo(RAIL_L + TABLE_W * 0.25, RAIL_B);
           ctx.stroke();
 
-          ctx.fillStyle = 'rgba(255,255,255,0.32)';
+          ctx.fillStyle = 'rgba(255,255,255,0.35)';
           ctx.beginPath();
           ctx.arc(RAIL_L + TABLE_W * 0.72, (RAIL_T + RAIL_B) / 2, 4, 0, Math.PI * 2);
           ctx.fill();
@@ -689,28 +727,42 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
             }
           }
 
-          // Ghost-ball aim trajectory & wooden cue stick
+          // Full-length raycast aim guideline (bounces once off cushion!) & wooden cue stick
           const cue = balls.find((b) => b.id === 0);
           if (cue && !cue.pocketed && !movingRef.current && isMyTurn && !winnerRef.current) {
             const dx = Math.cos(aimAngle);
             const dy = Math.sin(aimAngle);
 
-            // Dotted white aim line
+            let rx = cue.x;
+            let ry = cue.y;
+            let rdx = dx;
+            let rdy = dy;
             ctx.save();
-            ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+            ctx.strokeStyle = 'rgba(255,255,255,0.88)';
             ctx.lineWidth = 2;
-            ctx.setLineDash([7, 7]);
+            ctx.setLineDash([6, 6]);
             ctx.beginPath();
-            ctx.moveTo(cue.x, cue.y);
-            ctx.lineTo(cue.x + dx * 240, cue.y + dy * 240);
+            ctx.moveTo(rx, ry);
+            for (let bounce = 0; bounce < 2; bounce += 1) {
+              const tL = rdx < -0.0001 ? (RAIL_L + BALL_R - rx) / rdx : Infinity;
+              const tR = rdx > 0.0001 ? (RAIL_R - BALL_R - rx) / rdx : Infinity;
+              const tT = rdy < -0.0001 ? (RAIL_T + BALL_R - ry) / rdy : Infinity;
+              const tB = rdy > 0.0001 ? (RAIL_B - BALL_R - ry) / rdy : Infinity;
+              const tMin = Math.min(tL, tR, tT, tB, bounce === 0 ? 900 : 220);
+              rx += rdx * tMin;
+              ry += rdy * tMin;
+              ctx.lineTo(rx, ry);
+              if (tMin === tL || tMin === tR) rdx = -rdx;
+              else if (tMin === tT || tMin === tB) rdy = -rdy;
+              else break;
+            }
             ctx.stroke();
             ctx.restore();
 
-            // Target reticle circle
-            ctx.strokeStyle = 'rgba(255,214,46,0.9)';
+            ctx.strokeStyle = 'rgba(255,214,46,0.95)';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(cue.x + dx * 240, cue.y + dy * 240, 6, 0, Math.PI * 2);
+            ctx.arc(rx, ry, 7, 0, Math.PI * 2);
             ctx.stroke();
 
             // Wooden cue stick pulling back with power
@@ -824,14 +876,14 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
   }, [aimAngle, finishTurnEvaluation, isMyTurn, playClack, power]);
 
   return (
-    <div className={fullscreen ? 'w-full h-full flex flex-col justify-between bg-[#090d14] p-2 gap-2 text-white' : 'space-y-3'}>
-      {/* Modality Switcher & Score Bar */}
-      <div className="rounded-2xl bg-[#111827] border border-slate-700 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-white">
+    <div className={fullscreen ? 'w-full h-full flex flex-col justify-between bg-[#090d14] p-1.5 gap-1.5 text-white' : 'space-y-2 w-full'}>
+      {/* Compact Modality Switcher & Score Bar */}
+      <div className="rounded-xl bg-[#111827] border border-slate-700 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-white">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => resetTable('8_ball', true)}
-            className={`min-h-[34px] px-3 rounded-xl text-xs font-black cursor-pointer border transition-all ${
+            className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-black cursor-pointer border transition-all ${
               variant === '8_ball'
                 ? 'bg-[#16b84e] border-emerald-200 text-white shadow'
                 : 'bg-slate-800 border-slate-600 text-slate-300'
@@ -842,63 +894,109 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
           <button
             type="button"
             onClick={() => resetTable('3_cushion', true)}
-            className={`min-h-[34px] px-3 rounded-xl text-xs font-black cursor-pointer border transition-all ${
+            className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-black cursor-pointer border transition-all ${
               variant === '3_cushion'
                 ? 'bg-purple-600 border-purple-200 text-white shadow'
                 : 'bg-slate-800 border-slate-600 text-slate-300'
             }`}
           >
-            3 Bandas (Morada)
+            3 Bandas
           </button>
+          <div className="flex items-center gap-1 ml-1">
+            {FELT_COLORS.map((fc) => (
+              <button
+                key={fc.id}
+                type="button"
+                title={`Paño ${fc.label}`}
+                onClick={() => setFeltColorId(fc.id)}
+                className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
+                  feltColorId === fc.id ? 'border-white scale-110' : 'border-white/30'
+                }`}
+                style={{ backgroundColor: fc.main }}
+              />
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-black">
-          <span className={`px-2.5 py-1 rounded-lg ${turn === 'p1' ? 'bg-[#ffd62e] text-slate-950' : 'bg-slate-800 text-slate-200'}`}>
+        <div className="flex items-center gap-1.5 text-[11px] font-black">
+          <span className={`px-2 py-0.5 rounded-md ${turn === 'p1' ? 'bg-[#ffd62e] text-slate-950' : 'bg-slate-800 text-slate-200'}`}>
             {player1Name}: {scores.p1}{groups.p1 ? ` (${groups.p1 === 'solids' ? 'Lisas' : 'Rayadas'})` : ''}
           </span>
           <span className="text-slate-500">vs</span>
-          <span className={`px-2.5 py-1 rounded-lg ${turn === 'p2' ? 'bg-[#ffd62e] text-slate-950' : 'bg-slate-800 text-slate-200'}`}>
+          <span className={`px-2 py-0.5 rounded-md ${turn === 'p2' ? 'bg-[#ffd62e] text-slate-950' : 'bg-slate-800 text-slate-200'}`}>
             {player2Name}: {scores.p2}{groups.p2 ? ` (${groups.p2 === 'solids' ? 'Lisas' : 'Rayadas'})` : ''}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setSoundOn((s) => !s)}
-            className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-600 flex items-center justify-center cursor-pointer"
+            className="w-7 h-7 rounded-lg bg-slate-800 border border-slate-600 flex items-center justify-center cursor-pointer"
             aria-label="Sonido"
           >
-            {soundOn ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+            {soundOn ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5 text-slate-400" />}
           </button>
           <button
             type="button"
             onClick={() => resetTable(variant, true)}
-            className="min-h-[32px] px-2.5 rounded-lg bg-slate-800 border border-slate-600 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            className="min-h-[28px] px-2 rounded-lg bg-slate-800 border border-slate-600 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3 h-3" />
             <span>Reiniciar</span>
           </button>
         </div>
       </div>
 
-      {/* Main Canvas Stage */}
-      <div className="relative rounded-2xl overflow-hidden border-[3px] border-amber-500/80 shadow-[0_12px_36px_rgba(0,0,0,0.5)] bg-[#0c0a09]">
+      {/* Expanded Main Billiards Table Stage */}
+      <div
+        className={`relative w-full mx-auto rounded-2xl overflow-hidden border-[3px] border-amber-500/80 shadow-[0_14px_40px_rgba(0,0,0,0.55)] bg-[#0c0a09] flex items-center justify-center ${
+          fullscreen
+            ? 'flex-1 min-h-0'
+            : 'aspect-[820/460] max-h-[78vh]'
+        }`}
+      >
         <canvas
           ref={canvasRef}
           width={W}
           height={H}
-          onPointerDown={(e) => updateAimFromClient(e.clientX, e.clientY)}
-          onPointerMove={(e) => {
-            if (e.buttons === 1 || e.pointerType === 'mouse') {
-              updateAimFromClient(e.clientX, e.clientY);
-            }
+          onPointerDown={(e) => {
+            if (!isMyTurn || isMoving || winner) return;
+            isDraggingAimRef.current = true;
+            setAimLocked(false);
+            updateAimFromClient(e.clientX, e.clientY);
           }}
-          className="w-full h-auto block cursor-crosshair touch-none"
+          onPointerMove={(e) => {
+            // Only move cue while actively dragging — NEVER shift aim on hover toward the Shoot button
+            if (!isDraggingAimRef.current || aimLocked) return;
+            updateAimFromClient(e.clientX, e.clientY);
+          }}
+          onPointerUp={() => {
+            if (!isDraggingAimRef.current) return;
+            isDraggingAimRef.current = false;
+            setAimLocked(true);
+            setStatusText('Mira fija · listo para darle al botón Tirar');
+          }}
+          onPointerCancel={() => {
+            isDraggingAimRef.current = false;
+          }}
+          className="w-full h-full object-contain block cursor-crosshair touch-none"
         />
+        {aimLocked && !isMoving && isMyTurn && !winner && (
+          <button
+            type="button"
+            onClick={() => {
+              setAimLocked(false);
+              setStatusText('Arrastra o toca la mesa para cambiar dirección');
+            }}
+            className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-950/85 border border-[#ffd62e] text-[10px] font-black text-[#ffd62e] cursor-pointer shadow"
+          >
+            🔒 Mira fija (tocar para mover)
+          </button>
+        )}
 
         {cushionBanner && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 font-display font-black text-xs sm:text-sm shadow-xl border-2 border-white flex items-center gap-1.5 animate-bounce">
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 font-display font-black text-xs sm:text-sm shadow-xl border-2 border-white flex items-center gap-1.5 animate-bounce">
             <Sparkles className="w-4 h-4" />
             <span>{cushionBanner}</span>
           </div>
@@ -923,18 +1021,19 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
         )}
       </div>
 
-      {/* Shot Power & Controls Bar */}
-      <div className="rounded-2xl bg-[#111827] border border-slate-700 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-white">
-        <div className="text-xs font-bold text-[#ffd62e] min-w-[160px]">{statusText}</div>
+      {/* Compact Shot Power & Controls Bar */}
+      <div className="rounded-xl bg-[#111827] border border-slate-700 px-3 py-2 flex flex-wrap items-center justify-between gap-2.5 text-white">
+        <div className="text-[11px] font-bold text-[#ffd62e] min-w-[140px]">{statusText}</div>
 
-        <div className="flex items-center gap-3 flex-1 max-w-sm">
-          <span className="text-[11px] font-black text-slate-300 shrink-0">Fuerza {power}%</span>
+        <div className="flex items-center gap-2.5 flex-1 max-w-md">
+          <span className="text-[11px] font-black text-slate-300 shrink-0 tabular-nums">Fuerza {power}%</span>
           <input
             type="range"
             min={15}
             max={100}
             value={power}
             onChange={(e) => setPower(Number(e.target.value))}
+            aria-label="Fuerza del tiro"
             className="flex-1 accent-[#ffd62e] cursor-pointer"
           />
         </div>
@@ -942,10 +1041,36 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
         <button
           type="button"
           disabled={!isMyTurn || isMoving || Boolean(winner)}
-          onClick={() => executeShot(aimAngle, power, mode === 'online' && role === 'guest' ? 'p2' : 'p1', mode === 'online')}
-          className="min-h-[42px] px-6 rounded-xl bg-gradient-to-b from-[#6ee846] to-[#16a34a] border-2 border-[#d4ffc2] text-white font-display font-black text-sm shadow-md cursor-pointer disabled:opacity-45"
+          onPointerDown={() => {
+            if (!isMyTurn || isMoving || winner) return;
+            setCharging(true);
+            setPower(18);
+            if (chargeTimerRef.current) window.clearInterval(chargeTimerRef.current);
+            chargeTimerRef.current = window.setInterval(() => {
+              setPower((p) => (p >= 100 ? 18 : p + 3));
+            }, 40);
+          }}
+          onPointerUp={() => {
+            if (!charging) return;
+            setCharging(false);
+            if (chargeTimerRef.current) {
+              window.clearInterval(chargeTimerRef.current);
+              chargeTimerRef.current = null;
+            }
+            executeShot(aimAngle, power, mode === 'online' && role === 'guest' ? 'p2' : 'p1', mode === 'online');
+          }}
+          onPointerLeave={() => {
+            if (charging) {
+              setCharging(false);
+              if (chargeTimerRef.current) {
+                window.clearInterval(chargeTimerRef.current);
+                chargeTimerRef.current = null;
+              }
+            }
+          }}
+          className="min-h-[38px] px-5 rounded-xl bg-gradient-to-b from-[#6ee846] to-[#16a34a] border-2 border-[#d4ffc2] text-white font-display font-black text-sm shadow-md cursor-pointer disabled:opacity-45 select-none"
         >
-          {isMoving ? 'Rodando...' : isMyTurn ? '¡Tirar!' : 'Turno rival'}
+          {isMoving ? 'Rodando...' : charging ? `Cargando ${power}%` : isMyTurn ? 'Mantener para tirar' : 'Turno rival'}
         </button>
       </div>
     </div>

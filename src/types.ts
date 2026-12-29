@@ -30,6 +30,7 @@ export type AppScreen =
   | 'perdidos'
   | 'gps'
   | 'farmacias_turno'
+  | 'encuestas'
   | 'vertice_box';
 
 export type PostStatus =

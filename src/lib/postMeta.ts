@@ -14,8 +14,10 @@ export function encodePostDescription(cleanText: string, meta?: PostMeta): strin
   if (meta.imageLabels && meta.imageLabels.length > 0) compact.imageLabels = meta.imageLabels.slice(0, 8);
   if (meta.bannerImage) compact.bannerImage = meta.bannerImage;
   if (meta.intent) compact.intent = meta.intent;
-  if (meta.authorName) compact.authorName = meta.authorName;
-  if (meta.authorAvatar) compact.authorAvatar = meta.authorAvatar;
+  if (meta.authorName) compact.authorName = meta.authorName.slice(0, 80);
+  if (meta.authorAvatar && !meta.authorAvatar.startsWith('data:')) {
+    compact.authorAvatar = meta.authorAvatar;
+  }
   if (meta.auctionDate) compact.auctionDate = meta.auctionDate;
   if (meta.auctionSchedule) compact.auctionSchedule = meta.auctionSchedule;
   if (meta.auctionEnd) compact.auctionEnd = meta.auctionEnd;
@@ -79,8 +81,15 @@ export function encodePostDescription(cleanText: string, meta?: PostMeta): strin
   if (Object.keys(compact).length === 0) return trimmed.slice(0, 3000);
 
   const payload = `${META_OPEN}${JSON.stringify(compact)}${META_CLOSE}`;
-  const maxDescLength = Math.max(120, 2980 - payload.length);
-  return `${trimmed.slice(0, maxDescLength)}\n\n${payload}`;
+  if (payload.length >= 2860) {
+    // Drop verbose optional specs before breaking the DB length limit
+    delete compact.imageLabels;
+    const tighterPayload = `${META_OPEN}${JSON.stringify(compact)}${META_CLOSE}`;
+    const maxDesc = Math.max(0, 2970 - tighterPayload.length);
+    return maxDesc > 0 ? `${trimmed.slice(0, maxDesc)}\n\n${tighterPayload}` : tighterPayload.slice(0, 2990);
+  }
+  const maxDescLength = Math.max(0, 2970 - payload.length);
+  return maxDescLength > 0 ? `${trimmed.slice(0, maxDescLength)}\n\n${payload}` : payload;
 }
 
 export function encodeStarComment(stars: number | null, text: string): string {
@@ -150,45 +159,75 @@ export async function publishPostDirectly(payload: {
   price?: string | null;
   contact?: string | null;
   zone: string;
-}): Promise<{ id: string | null; error: { message: string } | null }> {
+}): Promise<{ id: string | null; record: PostRecord | null; error: { message: string } | null }> {
+  const safePayload = {
+    ...payload,
+    title: payload.title.trim().slice(0, 120),
+    description: payload.description.slice(0, 2990),
+  };
+
   const direct = await supabase
     .from('posts')
     .insert({
-      ...payload,
+      ...safePayload,
       status: 'published',
     })
-    .select('id')
+    .select('*')
     .single();
 
   if (!direct.error && direct.data?.id) {
     emitGlobalDataSync('posts', 'publishPostDirectly');
-    return { id: direct.data.id, error: null };
+    return { id: direct.data.id, record: direct.data as PostRecord, error: null };
   }
 
   // Fallback for RLS policies that only allow insert with status='pending' then owner update to 'published'
   const pendingRes = await supabase
     .from('posts')
     .insert({
-      ...payload,
+      ...safePayload,
       status: 'pending',
     })
-    .select('id')
+    .select('*')
     .single();
 
   if (pendingRes.error) {
-    return { id: null, error: pendingRes.error };
+    return {
+      id: null,
+      record: null,
+      error: {
+        message: pendingRes.error.message || direct.error?.message || 'Error al guardar la publicación.',
+      },
+    };
   }
 
   if (pendingRes.data?.id) {
-    await supabase
+    const publishUpd = await supabase
       .from('posts')
       .update({ status: 'published' })
-      .eq('id', pendingRes.data.id);
+      .eq('id', pendingRes.data.id)
+      .select('*')
+      .single();
+
+    if (publishUpd.error) {
+      return {
+        id: pendingRes.data.id,
+        record: pendingRes.data as PostRecord,
+        error: {
+          message: `La publicación quedó guardada como pendiente pero no se pudo hacer pública para otros celulares (${publishUpd.error.message}).`,
+        },
+      };
+    }
+
+    const finalRecord = (publishUpd.data || { ...pendingRes.data, status: 'published' }) as PostRecord;
     emitGlobalDataSync('posts', 'publishPostDirectly');
-    return { id: pendingRes.data.id, error: null };
+    return { id: finalRecord.id, record: finalRecord, error: null };
   }
 
-  return { id: null, error: direct.error };
+  return {
+    id: null,
+    record: null,
+    error: direct.error ? { message: direct.error.message } : { message: 'No se pudo guardar la publicación.' },
+  };
 }
 
 export async function publishCommentDirectly(payload: {

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Map, RotateCcw, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
 import { DpadDirection, GamepadActionButton, RetroGamepad } from './RetroGamepad';
+import { arcadeSfx } from '../../lib/arcadeAudio';
 
 interface FighterMk3CanvasProps {
   onMatchFinish: (result: 'win' | 'loss' | 'draw', score: number) => void;
@@ -300,7 +301,38 @@ const SnesFighterSprite: React.FC<{
           <stop offset="0%" stopColor={fighter.skin} />
           <stop offset="100%" stopColor={fighter.skinDark} />
         </linearGradient>
+        {/* Organic face-contour clipPath (no circular border!) */}
+        <clipPath id={`face-clip-${uid}`}>
+          <path d="M58 26 Q58 8 78 7 Q98 8 98 26 Q98 46 78 51 Q58 46 58 26 Z" />
+        </clipPath>
       </defs>
+
+      {/* Authentic signature back features (Pikachu lightning tail, Sonic quills, Spyro wings, Yoshi shell) */}
+      {fighter.id === 'pikachu' && (
+        <g>
+          <path
+            d="M54 98 L34 86 L46 74 L24 62 L40 44 L54 58 L42 68 L62 82 Z"
+            fill="#facc15"
+            stroke="#713f12"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <path d="M50 94 L42 89 L56 80 Z" fill="#713f12" />
+        </g>
+      )}
+      {fighter.id === 'sonic' && (
+        <g>
+          <path d="M62 24 L26 20 L48 34 L24 44 L52 46 Z" fill="#1d4ed8" stroke="#09090b" strokeWidth="2.2" strokeLinejoin="round" />
+        </g>
+      )}
+      {fighter.id === 'spyro' && (
+        <g>
+          <path d="M56 64 L20 40 L34 72 L18 82 L56 90 Z" fill="#7e22ce" stroke="#facc15" strokeWidth="2" strokeLinejoin="round" />
+        </g>
+      )}
+      {fighter.id === 'yoshi' && (
+        <ellipse cx="52" cy="84" rx="14" ry="18" fill="#dc2626" stroke="#ffffff" strokeWidth="3" />
+      )}
 
       {/* Crisp oval contact shadow */}
       <ellipse
@@ -700,24 +732,42 @@ const SnesFighterSprite: React.FC<{
               <polygon points="82,40 84,47 87,40" fill="#ffffff" stroke="#09090b" strokeWidth="1" />
             </>
           )}
-          {fighter.portrait && (
-            <g>
-              <defs>
-                <clipPath id={`headclip-${uid}`}>
-                  <circle cx="78" cy="28" r="24" />
-                </clipPath>
-              </defs>
-              <circle cx="78" cy="28" r="25" fill="#0f172a" stroke={fighter.accent} strokeWidth="2.8" />
-              <image
-                href={fighter.portrait}
-                x="53"
-                y="3"
-                width="50"
-                height="50"
-                preserveAspectRatio="xMidYMin slice"
-                clipPath={`url(#headclip-${uid})`}
-              />
-            </g>
+          {/* Authentic Pikachu pointed black-tipped ears */}
+          {fighter.id === 'pikachu' && (
+            <>
+              <path d="M62 22 L42 -4 L70 15 Z" fill="#facc15" stroke="#09090b" strokeWidth="2.2" strokeLinejoin="round" />
+              <path d="M48 4 L42 -4 L54 4 Z" fill="#09090b" />
+              <path d="M88 15 L114 -4 L95 22 Z" fill="#facc15" stroke="#09090b" strokeWidth="2.2" strokeLinejoin="round" />
+              <path d="M108 4 L114 -4 L102 4 Z" fill="#09090b" />
+            </>
+          )}
+          {/* Restored contour-clipped character face (no circular border!) */}
+          <image
+            href={fighter.portrait}
+            x={55}
+            y={6}
+            width={46}
+            height={46}
+            preserveAspectRatio="xMidYMin slice"
+            clipPath={`url(#face-clip-${uid})`}
+          />
+          {fighter.id === 'pikachu' && (
+            <>
+              <circle cx="65" cy="36" r="4.2" fill="#ef4444" opacity="0.88" />
+              <circle cx="91" cy="36" r="4.2" fill="#ef4444" opacity="0.88" />
+            </>
+          )}
+          {fighter.id === 'mario' && (
+            <path d="M56 17 Q78 2 100 17 L106 21 L56 21 Z" fill="#dc2626" stroke="#09090b" strokeWidth="2" />
+          )}
+          {fighter.id === 'kratos' && (
+            <path d="M68 14 L74 14 L70 42 L64 40 Z" fill="#b91c1c" opacity="0.8" />
+          )}
+          {fighter.id === 'chunli' && (
+            <>
+              <circle cx="58" cy="18" r="7" fill={fighter.hair} stroke={fighter.accent} strokeWidth="2" />
+              <circle cx="98" cy="18" r="7" fill={fighter.hair} stroke={fighter.accent} strokeWidth="2" />
+            </>
           )}
         </g>
 
@@ -1129,13 +1179,14 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     setStatus('finisher');
     const info = FINISHERS.find((f) => f.id === id);
     setBanner(`¡${info?.label.toUpperCase() || 'K.O.'}!`);
+    arcadeSfx.fatalitySting(muted);
     playSfx('finisher');
-    triggerShake(600);
+    triggerShake(650);
     window.setTimeout(() => {
       setStatus('done');
       setBanner(`¡K.O.! GANÓ ${p1.name.toUpperCase()}`);
       onMatchFinish('win', Math.max(250, pHpRef.current * 7));
-    }, 2400);
+    }, 2600);
   };
 
   const doAction = useCallback(
@@ -1586,54 +1637,106 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           </div>
         )}
 
-        {/* Finisher Flash */}
+        {/* Original Procedural 2D Fatality Sequence (crimson bursts, skull/bone flash, beast morph) */}
         {status === 'finisher' && activeFinisherInfo && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pointer-events-none overflow-hidden bg-slate-950/65">
-            {Array.from({ length: 14 }).map((_, idx) => (
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pointer-events-none overflow-hidden bg-gradient-to-b from-red-950/85 via-black/80 to-red-950/90">
+            {/* Radial crimson & fighter-color shockwave rings */}
+            <div
+              aria-hidden="true"
+              className="absolute w-72 h-72 rounded-full border-4 animate-ping opacity-60"
+              style={{ borderColor: p1.accent }}
+            />
+            {Array.from({ length: 18 }).map((_, idx) => (
               <span
                 key={idx}
-                className="absolute text-lg sm:text-2xl animate-ping"
+                className="absolute rounded-full animate-ping"
                 style={{
-                  left: `${10 + ((idx * 19) % 80)}%`,
-                  top: `${12 + ((idx * 23) % 72)}%`,
-                  color: idx % 2 === 0 ? '#ffd62e' : activeFinisherInfo.color,
-                  animationDuration: `${0.6 + (idx % 3) * 0.25}s`,
+                  width: `${6 + (idx % 4) * 5}px`,
+                  height: `${6 + (idx % 4) * 5}px`,
+                  left: `${8 + ((idx * 17) % 84)}%`,
+                  top: `${10 + ((idx * 23) % 78)}%`,
+                  backgroundColor: idx % 3 === 0 ? '#dc2626' : idx % 3 === 1 ? p1.accent : '#fef08a',
+                  animationDuration: `${0.45 + (idx % 4) * 0.2}s`,
                 }}
-              >
-                {idx % 3 === 0 ? '★' : idx % 3 === 1 ? '✦' : '⚡'}
-              </span>
+              />
             ))}
-            <div className="text-6xl sm:text-7xl drop-shadow-[0_0_30px_#ffd62e] animate-bounce">
-              {activeFinisherInfo.emoji}
-            </div>
+
+            {/* Procedural SVG skull/bones or beast silhouette morph */}
+            {activeFinisher === 'tigre' || activeFinisher === 'tornado' ? (
+              <svg viewBox="0 0 120 90" className="w-28 h-20 drop-shadow-[0_0_28px_rgba(249,115,22,0.95)] animate-bounce">
+                <path
+                  d="M15 65 Q30 22 60 22 Q90 22 105 65 L92 58 L84 74 L60 62 L36 74 L28 58 Z"
+                  fill={p1.gi}
+                  stroke="#fef08a"
+                  strokeWidth="3"
+                />
+                <polygon points="34,26 42,8 52,22" fill={p1.giLight} stroke="#09090b" strokeWidth="2" />
+                <polygon points="68,22 78,8 86,26" fill={p1.giLight} stroke="#09090b" strokeWidth="2" />
+                <polygon points="44,44 54,48 44,52" fill="#fef08a" />
+                <polygon points="76,44 66,48 76,52" fill="#fef08a" />
+                <path d="M46 62 L52 70 L60 62 L68 70 L74 62" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 100 100" className="w-24 h-24 drop-shadow-[0_0_30px_rgba(220,38,38,0.95)] animate-pulse">
+                <path
+                  d="M24 44 C24 22 76 22 76 44 C76 58 68 64 66 76 L34 76 C32 64 24 58 24 44 Z"
+                  fill="#f8fafc"
+                  stroke="#dc2626"
+                  strokeWidth="3.5"
+                />
+                <ellipse cx="38" cy="46" rx="8" ry="10" fill="#0f172a" />
+                <ellipse cx="62" cy="46" rx="8" ry="10" fill="#0f172a" />
+                <circle cx="38" cy="46" r="3" fill={activeFinisherInfo.color} />
+                <circle cx="62" cy="46" r="3" fill={activeFinisherInfo.color} />
+                <polygon points="50,56 45,65 55,65" fill="#0f172a" />
+                <line x1="40" y1="68" x2="40" y2="76" stroke="#0f172a" strokeWidth="2.5" />
+                <line x1="50" y1="68" x2="50" y2="76" stroke="#0f172a" strokeWidth="2.5" />
+                <line x1="60" y1="68" x2="60" y2="76" stroke="#0f172a" strokeWidth="2.5" />
+              </svg>
+            )}
+
             <p
               className="font-display font-black text-3xl sm:text-5xl tracking-widest uppercase drop-shadow-[0_4px_18px_#000000]"
               style={{ color: activeFinisherInfo.color }}
             >
-              FINISH · K.O.!
+              FATALITY · K.O.!
             </p>
-            <p className="text-sm font-black text-white uppercase tracking-wider mt-1 px-3 py-1 rounded-full bg-black/70 border border-[#ffd62e]/60">
+            <p className="text-sm font-black text-white uppercase tracking-wider mt-1 px-3 py-1 rounded-full bg-black/75 border border-red-400/70">
               {activeFinisherInfo.label} · {activeFinisherInfo.desc}
             </p>
           </div>
         )}
 
-        {/* Special Beam VFX */}
+        {/* Fighter Color-Matched Special Energy Beam VFX */}
         {specialBeam && (
           <>
-            <div className="absolute inset-0 bg-gradient-to-r from-amber-500/20 via-amber-200/30 to-white/35 z-20 pointer-events-none animate-pulse" />
             <div
-              className="absolute bottom-[40%] h-12 rounded-full bg-gradient-to-r from-orange-500 via-[#ffd62e] to-white shadow-[0_0_45px_#ffd62e,0_0_75px_#f97316] z-20 animate-pulse"
-              style={{ left: `${pPos + 6}%`, right: `${100 - cPos + 4}%` }}
+              className="absolute inset-0 z-20 pointer-events-none animate-pulse opacity-35"
+              style={{
+                background: `linear-gradient(90deg, ${p1.gi}88 0%, ${p1.accent}aa 50%, #ffffffcc 100%)`,
+              }}
             />
             <div
-              className="absolute bottom-[44%] h-4 rounded-full bg-white shadow-[0_0_24px_#ffffff] z-30"
-              style={{ left: `${pPos + 6}%`, right: `${100 - cPos + 4}%` }}
+              className="absolute bottom-[40%] h-14 rounded-full z-20 animate-pulse"
+              style={{
+                left: `${pPos + 6}%`,
+                right: `${100 - cPos + 4}%`,
+                background: `linear-gradient(90deg, ${p1.gi} 0%, ${p1.accent} 55%, #ffffff 100%)`,
+                boxShadow: `0 0 42px ${p1.accent}, 0 0 80px ${p1.giLight}`,
+              }}
+            />
+            <div
+              className="absolute bottom-[44%] h-4 rounded-full bg-white z-30"
+              style={{
+                left: `${pPos + 6}%`,
+                right: `${100 - cPos + 4}%`,
+                boxShadow: `0 0 26px #ffffff, 0 0 40px ${p1.accent}`,
+              }}
             />
           </>
         )}
 
-        {/* Fireball / Arrow Projectile */}
+        {/* Fighter Color-Matched Energy Projectile / Arrow */}
         {projectile && (
           <div
             className="absolute bottom-[42%] -translate-x-1/2 z-30 transition-all duration-100 pointer-events-none"
@@ -1641,12 +1744,27 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           >
             {projectile.kind === 'arrow' ? (
               <div className="flex items-center">
-                <span className="w-14 h-2 bg-amber-200 shadow-[0_0_12px_#ffd62e] rounded-full" />
-                <span className="w-0 h-0 border-y-[8px] border-y-transparent border-l-[15px] border-l-white" />
+                <span
+                  className="w-16 h-2.5 rounded-full"
+                  style={{
+                    background: `linear-gradient(90deg, ${p1.gi}, ${p1.accent})`,
+                    boxShadow: `0 0 18px ${p1.accent}`,
+                  }}
+                />
+                <span
+                  className="w-0 h-0 border-y-[9px] border-y-transparent border-l-[16px]"
+                  style={{ borderLeftColor: '#ffffff' }}
+                />
               </div>
             ) : (
-              <div className="w-16 h-10 rounded-full bg-gradient-to-r from-orange-600 via-[#ffd62e] to-white shadow-[0_0_28px_#f97316] flex items-center justify-end pr-1.5 border border-white/60">
-                <span className="w-5 h-5 rounded-full bg-white" />
+              <div
+                className="w-16 h-11 rounded-full flex items-center justify-end pr-1.5 border border-white/80"
+                style={{
+                  background: `linear-gradient(90deg, ${p1.gi} 0%, ${p1.accent} 65%, #ffffff 100%)`,
+                  boxShadow: `0 0 32px ${p1.accent}, 0 0 48px ${p1.giLight}`,
+                }}
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow-[0_0_12px_#fff]" />
               </div>
             )}
           </div>

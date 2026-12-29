@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bomb, Clock, Crosshair, RotateCcw, Shield, Trophy, Wind } from 'lucide-react';
 import { RetroGamepad } from './RetroGamepad';
+import { arcadeSfx } from '../../lib/arcadeAudio';
 
 interface WormsArtilleryCanvasProps {
   onMatchFinish: (result: 'win' | 'loss', score: number) => void;
   fullscreen?: boolean;
+  muted?: boolean;
 }
 
 const W = 1140;
@@ -120,6 +122,10 @@ interface WormUnit {
   x: number;
   hp: number;
   shield: boolean;
+  hairStyle: 'spiky' | 'afro' | 'mohawk' | 'cap' | 'wavy';
+  jumpOffset: number;
+  jumpVy: number;
+  crouching: boolean;
 }
 
 interface SupplyCrate {
@@ -155,6 +161,8 @@ function buildInitialTerrain(): number[] {
   return heights;
 }
 
+const HAIR_STYLES: Array<WormUnit['hairStyle']> = ['spiky', 'afro', 'mohawk', 'cap', 'wavy'];
+
 function buildTeams(): WormUnit[] {
   const greens: WormUnit[] = [48, 108, 168, 228, 288].map((x, idx) => ({
     id: `g-${idx}`,
@@ -163,6 +171,10 @@ function buildTeams(): WormUnit[] {
     x,
     hp: 100,
     shield: false,
+    hairStyle: HAIR_STYLES[idx % HAIR_STYLES.length],
+    jumpOffset: 0,
+    jumpVy: 0,
+    crouching: false,
   }));
   const reds: WormUnit[] = [852, 912, 972, 1032, 1092].map((x, idx) => ({
     id: `r-${idx}`,
@@ -171,6 +183,10 @@ function buildTeams(): WormUnit[] {
     x,
     hp: 100,
     shield: false,
+    hairStyle: HAIR_STYLES[(idx + 2) % HAIR_STYLES.length],
+    jumpOffset: 0,
+    jumpVy: 0,
+    crouching: false,
   }));
   return [...greens, ...reds];
 }
@@ -178,6 +194,7 @@ function buildTeams(): WormUnit[] {
 export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
   onMatchFinish,
   fullscreen = false,
+  muted = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const terrainRef = useRef<number[]>(buildInitialTerrain());
@@ -265,9 +282,12 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     if (cratesRef.current.length >= 2) return;
     if (turnCountRef.current % 2 === 1 || cratesRef.current.length === 0) {
       const kind: 'shield' | 'ammo' = Math.random() < 0.5 ? 'shield' : 'ammo';
+      // Spawn crates strictly on left/right team flanks (never on center peak)
+      const onLeftSide = Math.random() < 0.5;
+      const x = onLeftSide ? 42 + Math.random() * 225 : W - 267 + Math.random() * 225;
       cratesRef.current.push({
         id: nextCrateIdRef.current++,
-        x: 110 + Math.random() * (W - 220),
+        x,
         y: 22,
         kind,
         landed: false,
@@ -439,6 +459,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     }
 
     carveCrater(blastX, blastY, bCfg.radius);
+    arcadeSfx.explosion(muted);
     explosionRef.current = { x: blastX, y: blastY, r: bCfg.radius, life: 1 };
     zoomFocusRef.current = { x: blastX, y: blastY, until: performance.now() + 1350 };
     spawnDebris(blastX, blastY, bCfg.color);
@@ -459,7 +480,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       setLog('¡Tu turno, Equipo Verde! Tienes 30s para moverte y disparar.');
       setTurn('green');
     }
-  }, [applyDamage, collectCrateFor, getActiveWorm, maybeSpawnCrate, startCpuTurn]);
+  }, [applyDamage, collectCrateFor, getActiveWorm, maybeSpawnCrate, muted, startCpuTurn]);
 
   // 30-second turn timer for player green
   useEffect(() => {
@@ -501,17 +522,49 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     [collectCrateFor, getActiveWorm, turn]
   );
 
+  const jumpActiveWorm = useCallback(() => {
+    if (turn !== 'green') return;
+    const active = getActiveWorm('green');
+    if (!active || active.jumpOffset > 1) return;
+    active.crouching = false;
+    active.jumpVy = 210;
+    arcadeSfx.moveClick(muted);
+  }, [getActiveWorm, muted, turn]);
+
+  const setCrouchActiveWorm = useCallback(
+    (crouch: boolean) => {
+      const active = getActiveWorm('green');
+      if (!active) return;
+      active.crouching = crouch;
+    },
+    [getActiveWorm]
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (turn !== 'green') return;
       if (e.key === 'ArrowLeft') moveActiveWorm(-8);
       if (e.key === 'ArrowRight') moveActiveWorm(8);
-      if (e.key === 'ArrowUp') setAngle((a) => Math.min(85, a + 2));
-      if (e.key === 'ArrowDown') setAngle((a) => Math.max(10, a - 2));
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setAngle((a) => Math.min(85, a + 3));
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setAngle((a) => Math.max(10, a - 3));
+      }
+      if (e.key === ' ') {
+        e.preventDefault();
+        jumpActiveWorm();
+      }
+      if (e.key.toLowerCase() === 'q') setAngle((a) => Math.max(10, a - 3));
+      if (e.key.toLowerCase() === 'e') setAngle((a) => Math.min(85, a + 3));
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [moveActiveWorm, turn]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [jumpActiveWorm, moveActiveWorm, turn]);
 
   // Smooth hold-to-charge power handlers
   const beginCharge = () => {
@@ -547,14 +600,44 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     };
   }, []);
 
-  // Draw shaded 2.5D segmented worm sprite + P1..P5 label + Shield ring
+  // Draw tombstone for fallen worm
+  const drawTombstone = (ctx: CanvasRenderingContext2D, w: WormUnit, groundY: number) => {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(w.x, groundY + 1, 9, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(w.x - 7, groundY);
+    ctx.lineTo(w.x - 7, groundY - 11);
+    ctx.arc(w.x, groundY - 11, 7, Math.PI, 0);
+    ctx.lineTo(w.x + 7, groundY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 6.5px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('RIP', w.x, groundY - 8);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 6px monospace';
+    ctx.fillText(w.label, w.x, groundY - 2);
+    ctx.restore();
+  };
+
+  // Draw shaded 2.5D segmented worm sprite + distinct hairstyle + P1..P5 label + Shield ring
   const drawWormSprite = (
     ctx: CanvasRenderingContext2D,
     w: WormUnit,
-    wy: number,
+    groundY: number,
     isCurrent: boolean,
     aimAngleDeg: number
   ) => {
+    const wy = groundY - w.jumpOffset;
+    const crouchSquash = w.crouching ? 0.65 : 1;
     const dir = w.team === 'green' ? 1 : -1;
     const lightCol = w.team === 'green' ? '#86efac' : '#fca5a5';
     const midCol = w.team === 'green' ? '#22c55e' : '#ef4444';
@@ -564,7 +647,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     // Ground contact shadow
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath();
-    ctx.ellipse(w.x, wy + 1, 11, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(w.x, groundY + 1, Math.max(5, 11 - w.jumpOffset * 0.12), 3.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Shield bubble if active
@@ -574,7 +657,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       ctx.lineWidth = 2.2;
       ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
       ctx.beginPath();
-      ctx.arc(w.x, wy - 10, 17, 0, Math.PI * 2);
+      ctx.arc(w.x, wy - 10 * crouchSquash, 17, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -583,17 +666,17 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     if (isCurrent) {
       ctx.fillStyle = '#ffd62e';
       ctx.beginPath();
-      ctx.moveTo(w.x, wy - 44);
-      ctx.lineTo(w.x - 5.5, wy - 52);
-      ctx.lineTo(w.x + 5.5, wy - 52);
+      ctx.moveTo(w.x, wy - 44 * crouchSquash);
+      ctx.lineTo(w.x - 5.5, wy - 52 * crouchSquash);
+      ctx.lineTo(w.x + 5.5, wy - 52 * crouchSquash);
       ctx.fill();
     }
 
     const segments = [
-      { ox: -dir * 8.5, oy: -3, r: 3.6 },
-      { ox: -dir * 4.5, oy: -4.8, r: 4.3 },
-      { ox: -dir * 0.8, oy: -8, r: 5.0 },
-      { ox: dir * 1.2, oy: -13.2, r: 5.8 },
+      { ox: -dir * 8.5, oy: -3 * crouchSquash, r: 3.6 },
+      { ox: -dir * 4.5, oy: -4.8 * crouchSquash, r: 4.3 },
+      { ox: -dir * 0.8, oy: -8 * crouchSquash, r: 5.0 },
+      { ox: dir * 1.2, oy: -13.2 * crouchSquash, r: 5.8 },
     ];
 
     segments.forEach((seg) => {
@@ -612,22 +695,60 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       ctx.stroke();
     });
 
+    const headX = w.x + dir * 1.2;
+    const headY = wy - 13.2 * crouchSquash;
+
     // Headband
     ctx.strokeStyle = bandColor;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(w.x + dir * 1.2 - 5.2, wy - 15.2);
-    ctx.lineTo(w.x + dir * 1.2 + 5.2, wy - 15.2);
+    ctx.moveTo(headX - 5.2, headY - 2);
+    ctx.lineTo(headX + 5.2, headY - 2);
     ctx.stroke();
+
+    // Distinct hairstyle per worm
+    const hairColor = w.team === 'green' ? '#451a03' : '#1f2937';
+    ctx.fillStyle = w.hairStyle === 'cap' ? (w.team === 'green' ? '#15803d' : '#991b1b') : hairColor;
+    if (w.hairStyle === 'spiky') {
+      ctx.beginPath();
+      ctx.moveTo(headX - 5, headY - 4);
+      ctx.lineTo(headX - 3, headY - 10);
+      ctx.lineTo(headX, headY - 6);
+      ctx.lineTo(headX + 2, headY - 11);
+      ctx.lineTo(headX + 5, headY - 4);
+      ctx.closePath();
+      ctx.fill();
+    } else if (w.hairStyle === 'afro') {
+      ctx.beginPath();
+      ctx.arc(headX, headY - 6.5, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (w.hairStyle === 'mohawk') {
+      ctx.fillStyle = w.team === 'green' ? '#facc15' : '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(headX - 2, headY - 4.5);
+      ctx.lineTo(headX, headY - 12);
+      ctx.lineTo(headX + 3.5, headY - 4.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (w.hairStyle === 'cap') {
+      ctx.beginPath();
+      ctx.arc(headX, headY - 4, 5.6, Math.PI, 0);
+      ctx.fill();
+      ctx.fillRect(headX + (dir > 0 ? 1 : -8), headY - 5, 7, 2);
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(headX - dir * 1, headY - 6, 5.5, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Eyes
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(w.x + dir * 3.8, wy - 13.5, 2, 0, Math.PI * 2);
+    ctx.arc(headX + dir * 2.6, headY - 0.3, 2, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
-    ctx.arc(w.x + dir * 4.5, wy - 13.5, 1, 0, Math.PI * 2);
+    ctx.arc(headX + dir * 3.3, headY - 0.3, 1, 0, Math.PI * 2);
     ctx.fill();
 
     // Bazooka launcher
@@ -636,8 +757,8 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(w.x - dir * 3, wy - 10);
-      ctx.lineTo(w.x + Math.cos(rad) * 16 * dir, wy - 10 - Math.sin(rad) * 16);
+      ctx.moveTo(w.x - dir * 3, wy - 10 * crouchSquash);
+      ctx.lineTo(w.x + Math.cos(rad) * 16 * dir, wy - 10 * crouchSquash - Math.sin(rad) * 16);
       ctx.stroke();
       ctx.strokeStyle = '#ffd62e';
       ctx.lineWidth = 1.5;
@@ -646,13 +767,13 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
 
     // Per-worm HP bar + P1..P5 label
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillRect(w.x - 14, wy - 27, 28, 4.5);
+    ctx.fillRect(w.x - 14, wy - 29 * crouchSquash, 28, 4.5);
     ctx.fillStyle = w.team === 'green' ? '#4ade80' : '#fb7185';
-    ctx.fillRect(w.x - 14, wy - 27, (w.hp / 100) * 28, 4.5);
+    ctx.fillRect(w.x - 14, wy - 29 * crouchSquash, (w.hp / 100) * 28, 4.5);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 8.5px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`${w.label} · ${w.hp}%`, w.x, wy - 30);
+    ctx.fillText(`${w.label} · ${w.hp}%`, w.x, wy - 32 * crouchSquash);
     ctx.textAlign = 'left';
   };
 
@@ -663,6 +784,19 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     const loop = (now: number) => {
       const dt = Math.min(0.032, (now - last) / 1000);
       last = now;
+
+      // Update worm jump physics
+      wormsRef.current.forEach((w) => {
+        if (w.hp <= 0) return;
+        if (w.jumpOffset > 0 || w.jumpVy > 0) {
+          w.jumpOffset += w.jumpVy * dt;
+          w.jumpVy -= 560 * dt;
+          if (w.jumpOffset <= 0) {
+            w.jumpOffset = 0;
+            w.jumpVy = 0;
+          }
+        }
+      });
 
       // Update falling parachute supply crates
       cratesRef.current.forEach((c) => {
@@ -875,18 +1009,18 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             let py = t[Math.round(shooter.x)] - 14;
             let vx = Math.cos(rad) * speed;
             let vy = -Math.sin(rad) * speed;
-            for (let step = 0; step < 24; step += 1) {
-              const dtSim = 0.052;
+            for (let step = 0; step < 30; step += 1) {
+              const dtSim = 0.044;
               vx += wind * 1.45 * dtSim;
               vy += GRAVITY * dtSim;
               px += vx * dtSim;
               py += vy * dtSim;
               if (px < 0 || px >= W || py > H) break;
               ctx.fillStyle = isCharging
-                ? `rgba(239, 51, 64,${Math.max(0.25, 1 - step * 0.032)})`
-                : `rgba(255,255,255,${Math.max(0.22, 0.9 - step * 0.032)})`;
+                ? `rgba(253, 224, 71, ${Math.max(0.28, 1 - step * 0.025)})`
+                : `rgba(255, 255, 255, ${Math.max(0.24, 0.92 - step * 0.025)})`;
               ctx.beginPath();
-              ctx.arc(px, py, Math.max(1.8, 4 - step * 0.11), 0, Math.PI * 2);
+              ctx.arc(px, py, Math.max(1.6, 3.6 - step * 0.08), 0, Math.PI * 2);
               ctx.fill();
             }
           }
@@ -894,8 +1028,12 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
 
         const activeG = getActiveWorm('green');
         wormsRef.current.forEach((w) => {
-          if (w.hp <= 0) return;
-          drawWormSprite(ctx, w, t[Math.round(w.x)], turn === 'green' && activeG?.id === w.id, angle);
+          const gy = t[Math.max(0, Math.min(W - 1, Math.round(w.x)))];
+          if (w.hp <= 0) {
+            drawTombstone(ctx, w, gy);
+            return;
+          }
+          drawWormSprite(ctx, w, gy, turn === 'green' && activeG?.id === w.id, angle);
         });
 
         // Draw projectile with cropped weapon sprite + smoke trail
@@ -906,31 +1044,31 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             ctx.save();
             ctx.translate(proj.x, proj.y);
             if (!proj.landed) ctx.rotate(Math.atan2(proj.vy, proj.vx));
-            ctx.drawImage(wImg, -14, -14, 28, 28);
+            ctx.drawImage(wImg, -9, -9, 18, 18);
             ctx.restore();
           } else {
             ctx.fillStyle = bCfg.color;
             ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.arc(proj.x, proj.y, 6, 0, Math.PI * 2);
+            ctx.arc(proj.x, proj.y, 4.5, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
           }
 
           if (proj.kind === 'remota') {
             ctx.strokeStyle = '#e9d5ff';
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = 1.2;
             ctx.beginPath();
-            ctx.arc(proj.x, proj.y, 12 + Math.sin(now * 0.02) * 3, 0, Math.PI * 2);
+            ctx.arc(proj.x, proj.y, 8 + Math.sin(now * 0.02) * 2.5, 0, Math.PI * 2);
             ctx.stroke();
           } else if (proj.landed && proj.fuseLeft > 0) {
             ctx.fillStyle = '#0f172a';
-            ctx.fillRect(proj.x - 13, proj.y - 22, 26, 13);
+            ctx.fillRect(proj.x - 11, proj.y - 18, 22, 11);
             ctx.fillStyle = '#ffd62e';
-            ctx.font = 'bold 9px monospace';
+            ctx.font = 'bold 8px monospace';
             ctx.textAlign = 'center';
-            ctx.fillText(`${proj.fuseLeft.toFixed(1)}s`, proj.x, proj.y - 12);
+            ctx.fillText(`${proj.fuseLeft.toFixed(1)}s`, proj.x, proj.y - 10);
             ctx.textAlign = 'left';
           }
         }
@@ -1010,33 +1148,44 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     <div
       className={
         fullscreen
-          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-sky-900 via-sky-800 to-emerald-950 p-2 text-white gap-2 overflow-hidden'
-          : 'rounded-3xl bg-gradient-to-b from-sky-800 via-sky-700 to-emerald-950 border border-sky-400/50 p-3 sm:p-4 text-white space-y-3 shadow-xl'
+          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-sky-900 via-sky-800 to-emerald-950 p-1.5 text-white gap-1 overflow-hidden'
+          : 'rounded-3xl bg-gradient-to-b from-sky-800 via-sky-700 to-emerald-950 border border-sky-400/50 p-1.5 sm:p-2.5 text-white space-y-1.5 shadow-xl'
       }
     >
-      {/* Panoramic Battlefield with Transparent In-Canvas HUD */}
-      <div className={`relative w-full mx-auto rounded-2xl overflow-hidden border-2 border-white/30 bg-sky-300 shadow-inner ${fullscreen ? 'flex-1 min-h-0 flex items-center justify-center' : ''}`}>
-        <canvas ref={canvasRef} width={W} height={H} className={fullscreen ? 'w-full h-full object-contain block' : 'w-full h-auto block'} />
+      {/* Expanded Panoramic Battlefield Window (Main Focus — minimal surrounding chrome) */}
+      <div
+        className={`relative w-full mx-auto rounded-2xl overflow-hidden border-2 border-white/30 bg-sky-950 shadow-inner flex items-center justify-center ${
+          fullscreen
+            ? 'flex-1 min-h-0'
+            : 'aspect-[1140/500] sm:aspect-[1140/470] max-h-[70vh]'
+        }`}
+      >
+        <canvas
+          ref={canvasRef}
+          width={W}
+          height={H}
+          className="w-full h-full object-contain block"
+        />
 
-        <div className="pointer-events-none absolute top-2 inset-x-2 flex items-center justify-between gap-2 text-[10px] sm:text-xs font-extrabold">
-          <div className="px-2.5 py-1 rounded-xl bg-emerald-950/70 backdrop-blur-xs border border-emerald-400/50 tabular-nums">
+        <div className="pointer-events-none absolute top-1.5 inset-x-2 flex items-center justify-between gap-1.5 text-[10px] sm:text-xs font-extrabold">
+          <div className="px-2 py-0.5 rounded-lg bg-emerald-950/75 backdrop-blur-xs border border-emerald-400/50 tabular-nums">
             Verdes: {greenAlive}/5 · {greenHpPct}%
           </div>
-          <div className="flex items-center gap-1.5">
-            <div className={`px-2.5 py-1 rounded-xl backdrop-blur-xs border inline-flex items-center gap-1 tabular-nums ${
+          <div className="flex items-center gap-1">
+            <div className={`px-2 py-0.5 rounded-lg backdrop-blur-xs border inline-flex items-center gap-1 tabular-nums ${
               turn === 'green' && turnTimeLeft <= 8
                 ? 'bg-amber-700/85 border-amber-300 animate-pulse'
-                : 'bg-slate-950/65 border-white/25'
+                : 'bg-slate-950/70 border-white/25'
             }`}>
-              <Clock className="w-3.5 h-3.5 text-[#ffd62e]" />
+              <Clock className="w-3 h-3 text-[#ffd62e]" />
               <span>{turn === 'green' ? `${turnTimeLeft}s` : '--'}</span>
             </div>
-            <div className="px-2.5 py-1 rounded-xl bg-slate-950/65 backdrop-blur-xs border border-white/25 inline-flex items-center gap-1 tabular-nums">
-              <Wind className="w-3.5 h-3.5 text-[#ffd62e]" />
+            <div className="px-2 py-0.5 rounded-lg bg-slate-950/70 backdrop-blur-xs border border-white/25 inline-flex items-center gap-1 tabular-nums">
+              <Wind className="w-3 h-3 text-[#ffd62e]" />
               <span>{wind > 0 ? `→ +${wind}` : wind < 0 ? `← ${wind}` : '0'}</span>
             </div>
           </div>
-          <div className="px-2.5 py-1 rounded-xl bg-amber-950/70 backdrop-blur-xs border border-amber-400/50 tabular-nums">
+          <div className="px-2 py-0.5 rounded-lg bg-amber-950/75 backdrop-blur-xs border border-amber-400/50 tabular-nums">
             Rojos: {redAlive}/5 · {redHpPct}%
           </div>
         </div>
@@ -1048,7 +1197,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             <button
               type="button"
               onClick={resetGame}
-              className="min-h-[42px] px-5 py-2 rounded-xl bg-[#16b84e] font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[40px] px-5 py-2 rounded-xl bg-[#16b84e] font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" /> Nueva partida 5v5
             </button>
@@ -1056,16 +1205,15 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         )}
       </div>
 
-      {/* 3 Warzone Background Switcher + 7-Weapon Sprite Arsenal */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+      {/* Minimal Warzone Map Selector (log hidden to maximize arena space) */}
+      <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-1 flex-wrap">
-          <span className="text-[10px] font-bold uppercase text-amber-200/80 mr-1">Mapa:</span>
           {WARZONE_BACKGROUNDS.map((bg) => (
             <button
               key={bg.id}
               type="button"
               onClick={() => setBgId(bg.id)}
-              className={`min-h-[28px] px-2.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-colors ${
+              className={`min-h-[20px] px-1.5 py-0.5 rounded text-[8.5px] font-black border cursor-pointer transition-colors ${
                 bgId === bg.id
                   ? 'bg-[#ffd62e] text-slate-950 border-white'
                   : 'bg-black/40 text-slate-200 border-white/20 hover:bg-black/60'
@@ -1075,10 +1223,11 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             </button>
           ))}
         </div>
-        <span className="text-[10px] font-bold text-sky-200/80">World War Worms · Cámara dinámica con zoom</span>
+        <span className="text-[8.5px] font-bold text-[#ffd62e] tabular-nums">{angle}°</span>
       </div>
 
-      <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+      {/* Mini Weapon Buttons Strip (compact icons so the arena stays huge) */}
+      <div className="grid grid-cols-7 gap-1">
         {(Object.keys(BOMB_TYPES) as BombKind[]).map((key) => {
           const b = BOMB_TYPES[key];
           const active = selectedBomb === key;
@@ -1089,16 +1238,18 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
               type="button"
               disabled={turn !== 'green' || left <= 0}
               onClick={() => setSelectedBomb(key)}
-              className={`min-h-[54px] px-1.5 py-1 rounded-xl border text-[10px] font-extrabold transition-all cursor-pointer disabled:opacity-40 flex flex-col items-center justify-center leading-tight gap-0.5 ${
+              aria-label={`${b.label}, quedan ${left}`}
+              title={`${b.label} (${b.timerTag})`}
+              className={`min-h-[30px] px-0.5 py-0.5 rounded-md border text-[7.5px] sm:text-[8.5px] font-extrabold transition-all cursor-pointer disabled:opacity-35 flex flex-col items-center justify-center leading-none gap-0.5 ${
                 active
-                  ? 'bg-[#ffd62e] text-slate-950 border-white shadow-md scale-[1.03]'
+                  ? 'bg-[#ffd62e] text-slate-950 border-white shadow-sm'
                   : 'bg-black/40 text-white border-white/20 hover:bg-black/60'
               }`}
             >
-              <img src={b.icon} alt={b.short} className="w-7 h-7 object-contain drop-shadow" />
+              <img src={b.icon} alt={b.short} className="w-3.5 h-3.5 sm:w-4 sm:h-4 object-contain" />
               <span className="truncate max-w-full">{b.short}</span>
-              <span className={`text-[9px] font-mono ${active ? 'text-slate-800' : 'text-amber-200'}`}>
-                {b.timerTag} · x{left}
+              <span className={`text-[7px] font-mono ${active ? 'text-slate-800' : 'text-amber-200'}`}>
+                x{left}
               </span>
             </button>
           );
@@ -1110,88 +1261,74 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         <button
           type="button"
           onClick={detonateProjectileNow}
-          className="w-full min-h-[50px] rounded-2xl bg-purple-600 hover:bg-purple-500 border-2 border-[#ffd62e] text-white font-display font-black text-base tracking-wider shadow-[0_0_24px_rgba(168,85,247,0.75)] animate-pulse flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[38px] rounded-xl bg-purple-600 hover:bg-purple-500 border-2 border-[#ffd62e] text-white font-display font-black text-xs tracking-wider shadow-[0_0_16px_rgba(168,85,247,0.7)] animate-pulse flex items-center justify-center gap-1.5 cursor-pointer"
         >
-          <Bomb className="w-5 h-5" />
+          <Bomb className="w-4 h-4" />
           <span>FIRE · DETONAR REMOTA</span>
         </button>
       )}
 
-      {/* Controls Row: Move Left/Right + Horizontal Medidor de grados + Hold-to-Charge Fire Button */}
-      <div className={`flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-2xl p-2.5 sm:p-3 ${fullscreen ? 'bg-black/30 backdrop-blur-xs border border-white/25' : 'bg-black/28'}`}>
-        <div className="flex items-center gap-1.5">
+      {/* Sleek Compact Controls Row: Move + Medidor de grados + Power/Fire */}
+      <div className={`flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 rounded-xl px-2 py-1.5 ${fullscreen ? 'bg-black/35 backdrop-blur-xs border border-white/20' : 'bg-black/28'}`}>
+        <div className="flex items-center gap-1">
           <button
             type="button"
             disabled={turn !== 'green'}
             onClick={() => moveActiveWorm(-14)}
             aria-label="Mover gusano a la izquierda"
-            className="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/20 flex items-center justify-center cursor-pointer disabled:opacity-40"
+            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/20 flex items-center justify-center cursor-pointer disabled:opacity-40"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4" />
           </button>
           <button
             type="button"
             disabled={turn !== 'green'}
             onClick={() => moveActiveWorm(14)}
             aria-label="Mover gusano a la derecha"
-            className="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/20 flex items-center justify-center cursor-pointer disabled:opacity-40"
+            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/20 flex items-center justify-center cursor-pointer disabled:opacity-40"
           >
-            <ArrowRight className="w-5 h-5" />
+            <ArrowRight className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Horizontal Medidor de grados */}
-        <div className="flex-1 min-w-[200px] bg-slate-950/60 border border-white/15 rounded-xl px-3 py-2 space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold">
-            <span className="text-sky-200 uppercase tracking-wider">Medidor de grados</span>
-            <span className="text-[#ffd62e] font-mono text-xs tabular-nums">{angle}°</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAngle((a) => Math.max(10, a - 4))}
-              className="w-7 h-7 rounded bg-white/15 hover:bg-white/25 text-xs font-black cursor-pointer shrink-0"
-            >
-              -
-            </button>
-            <input
-              type="range"
-              min={10}
-              max={85}
-              value={angle}
-              onChange={(e) => setAngle(Number(e.target.value))}
-              aria-label="Medidor de grados"
-              className="flex-1 accent-[#ffd62e] cursor-pointer"
-            />
-            <button
-              type="button"
-              onClick={() => setAngle((a) => Math.min(85, a + 4))}
-              className="w-7 h-7 rounded bg-white/15 hover:bg-white/25 text-xs font-black cursor-pointer shrink-0"
-            >
-              +
-            </button>
-          </div>
-          <div className="flex justify-between text-[8px] font-mono text-slate-400 px-8">
-            <span>10°</span>
-            <span>30°</span>
-            <span>50°</span>
-            <span>70°</span>
-            <span>85°</span>
-          </div>
+        {/* Compact Medidor de grados */}
+        <div className="flex-1 min-w-[140px] bg-slate-950/55 border border-white/15 rounded-lg px-2 py-1 flex items-center gap-1.5">
+          <span className="text-[9px] font-bold text-sky-200 uppercase shrink-0">Áng</span>
+          <button
+            type="button"
+            onClick={() => setAngle((a) => Math.max(10, a - 4))}
+            className="w-5 h-5 rounded bg-white/15 hover:bg-white/25 text-[10px] font-black cursor-pointer shrink-0"
+          >
+            -
+          </button>
+          <input
+            type="range"
+            min={10}
+            max={85}
+            value={angle}
+            onChange={(e) => setAngle(Number(e.target.value))}
+            aria-label="Medidor de grados"
+            className="flex-1 accent-[#ffd62e] cursor-pointer h-1.5"
+          />
+          <button
+            type="button"
+            onClick={() => setAngle((a) => Math.min(85, a + 4))}
+            className="w-5 h-5 rounded bg-white/15 hover:bg-white/25 text-[10px] font-black cursor-pointer shrink-0"
+          >
+            +
+          </button>
+          <span className="text-[#ffd62e] font-mono text-[10px] font-black tabular-nums w-7 text-right">{angle}°</span>
         </div>
 
-        {/* Hold-to-Charge Power Bar + Fire Button */}
-        <div className="flex-1 min-w-[185px] space-y-1.5">
-          <div className="flex justify-between text-[10px] font-bold">
-            <span className="text-amber-200">{isCharging ? '¡Suelta para lanzar!' : 'Mantén para cargar fuerza'}</span>
-            <span className="tabular-nums text-[#ffd62e]">{chargePower}%</span>
-          </div>
-          <div className="h-3 rounded-full bg-slate-900 border border-white/20 overflow-hidden">
+        {/* Compact Power Bar + Fire Button */}
+        <div className="flex items-center gap-1.5 flex-1 min-w-[180px]">
+          <div className="flex-1 h-2.5 rounded-full bg-slate-900 border border-white/20 overflow-hidden min-w-[60px]">
             <div
-              className="h-full bg-gradient-to-r from-[#16b84e] via-[#ffd62e] to-[#ffd62e] transition-all duration-75"
+              className="h-full bg-gradient-to-r from-[#16b84e] via-[#ffd62e] to-amber-500 transition-all duration-75"
               style={{ width: `${chargePower}%` }}
             />
           </div>
+          <span className="tabular-nums text-[10px] font-black text-[#ffd62e] w-8 text-right">{chargePower}%</span>
           <button
             type="button"
             disabled={turn !== 'green' || ammo[selectedBomb] <= 0}
@@ -1200,37 +1337,29 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             onPointerLeave={() => {
               if (chargingRef.current) releaseChargeAndFire();
             }}
-            className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#ffd62e] hover:bg-amber-600 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 select-none cursor-pointer disabled:opacity-45"
+            className="min-h-[34px] px-3 py-1 rounded-lg bg-[#ffd62e] hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-black text-[11px] inline-flex items-center justify-center gap-1 select-none cursor-pointer disabled:opacity-45 whitespace-nowrap"
           >
-            <Crosshair className="w-4 h-4" />
+            <Crosshair className="w-3.5 h-3.5" />
             <span>
               {turn === 'red'
-                ? 'Turno rojo...'
+                ? 'Rival...'
                 : turn === 'flying'
-                  ? 'En vuelo...'
+                  ? 'Vuelo...'
                   : turn === 'remote_wait'
-                    ? 'Pulsa FIRE arriba'
+                    ? 'FIRE ↑'
                     : isCharging
-                      ? `CARGANDO ${chargePower}%`
-                      : `DISPARAR (${BOMB_TYPES[selectedBomb].short})`}
+                      ? `${chargePower}%`
+                      : `Disparar`}
             </span>
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-100/90 font-semibold">
-        <span className="inline-flex items-center gap-1">
-          <Shield className="w-3.5 h-3.5 text-sky-300" />
-          <span>Ayudas en paracaídas: <b>S</b> Escudo · <b>+</b> +2 Munición</span>
-        </span>
-        <span className="truncate">{log}</span>
-      </div>
-
-      {/* Unified Retro Gamepad Controller */}
+      {/* Unified Retro Gamepad Controller — Up/Down directly control the pointed aiming bar! */}
       <RetroGamepad
         fullscreen={fullscreen}
         centerLabel={`${angle}° · ${chargePower}%`}
-        dpadLabels={{ up: 'Subir ángulo', down: 'Bajar ángulo', left: 'Mover izq.', right: 'Mover der.' }}
+        dpadLabels={{ up: 'Subir mira', down: 'Bajar mira', left: 'Izq.', right: 'Der.' }}
         onDirectionPress={(dir) => {
           if (dir === 'left' && turn === 'green') moveActiveWorm(-16);
           if (dir === 'right' && turn === 'green') moveActiveWorm(16);
@@ -1257,10 +1386,10 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
             },
           },
           {
-            id: 'angle_up',
-            label: 'Áng +',
-            sublabel: `${angle}°`,
-            onPress: () => setAngle((a) => Math.min(85, a + 6)),
+            id: 'jump',
+            label: 'Saltar',
+            disabled: turn !== 'green',
+            onPress: jumpActiveWorm,
           },
           {
             id: 'fire',

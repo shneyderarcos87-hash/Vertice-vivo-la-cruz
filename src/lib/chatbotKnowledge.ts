@@ -211,7 +211,7 @@ const KNOWLEDGE_BASE: KnowledgeEntry[] = [
     keywords: ['volver', 'atras', 'actualizar', 'recargar', 'f5', 'inicio', 'ventana', 'pantalla', 'silencio', 'sonido', 'audio', 'oscuro', 'claro', 'tema', 'instalar', 'apk', 'pwa'],
     phrases: ['boton atras', 'volver atras', 'al actualizar se devuelve', 'modo oscuro', 'instalar app'],
     answer:
-      'Tips rápidos de navegación:\n• **Actualizar sin perder la ventana**: al recargar (F5) te quedas en la misma pantalla donde estabas.\n• **Botón Volver**: regresa **un paso o una ventana atrás** (si hay una ventana abierta la cierra primero), igual que el botón atrás de tu celular.\n• **Audio y tema**: arriba tienes **silencio global** y **modo claro/oscuro**.\n• **Instalar y actualizar**: pulsa **Instalar** para tenerla como app; las apps instaladas buscan y aplican automáticamente cada nueva versión publicada.',
+      'Tips rápidos de navegación:\n• **Actualizar sin perder la ventana**: al recargar (F5) te quedas en la misma pantalla donde estabas.\n• **Botón Regresar**: regresa **una acción o una ventana atrás** (si hay una ventana abierta la cierra primero), igual que el botón atrás de tu celular.\n• **Comando de voz**: abajo a la izquierda tienes el botón **Voz** (o Alt+V) para dictar en cualquier campo y manejar toda la app por voz.\n• **Audio y tema**: arriba tienes **silencio global** y **modo claro/oscuro**.\n• **Instalar y actualizar**: pulsa **Instalar** para tenerla como app; las apps instaladas buscan y aplican automáticamente cada nueva versión publicada.',
     actions: [{ label: 'Ir al Inicio', screen: 'home' }],
   },
   {

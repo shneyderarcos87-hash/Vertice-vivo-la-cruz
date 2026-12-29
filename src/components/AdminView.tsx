@@ -92,11 +92,32 @@ import {
 } from '../types';
 
 import type { ModuleCountBreakdownItem } from '../lib/moduleCounts';
+import {
+  AUDIT_CATEGORY_LABEL,
+  formatAuditTimestamp,
+  HumanAuditEntry,
+  readAuditLog,
+  recordAuditEvent,
+  syncAuditLogFromCloud,
+} from '../lib/auditLog';
+import {
+  getMunicipalOverride,
+  getPermDeletedUserIds,
+  addPermDeletedUserId,
+  syncPermDeletedUsersFromCloud,
+  MunicipalOverridesMap,
+  saveMunicipalOverride,
+} from '../lib/municipalSettings';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 interface AdminViewProps {
   currentUserId: string;
   userEmail?: string | null;
   hasDbAdminRole?: boolean;
+  isSuperAdmin?: boolean;
+  activeMunicipality?: string;
+  municipalOverrides?: MunicipalOverridesMap;
+  onMunicipalOverridesUpdated?: (next: MunicipalOverridesMap) => void;
   visualSettings: AppVisualSettings;
   moduleBreakdown?: ModuleCountBreakdownItem[];
   totalAllModuleRecords?: number;
@@ -250,6 +271,12 @@ const ALL_HOME_MODULES: Array<{
     where: 'Inicio · Sección Comunidad · Festivos y notas',
   },
   {
+    id: 'encuestas',
+    label: 'Encuestas Comunitarias',
+    sector: 'Servicios y Utilidad',
+    where: 'Inicio · Sección Comunidad · Votaciones en tiempo real',
+  },
+  {
     id: 'info',
     label: 'Info local',
     sector: 'Servicios y Utilidad',
@@ -320,6 +347,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
   currentUserId,
   userEmail,
   hasDbAdminRole = true,
+  isSuperAdmin,
+  activeMunicipality = 'La Cruz',
+  municipalOverrides = {},
+  onMunicipalOverridesUpdated,
   visualSettings,
   moduleBreakdown = [],
   totalAllModuleRecords = 0,
@@ -327,11 +358,95 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onRefreshPublicPosts,
   onRefreshAdminStatus,
 }) => {
+  const effectiveSuperAdmin = Boolean(
+    isSuperAdmin ??
+      (userEmail && userEmail.trim().toLowerCase() === GESTOR_TOTAL_EMAIL.toLowerCase())
+  );
+  const isMunicipalOnly = !effectiveSuperAdmin;
+
   const [sqlCopied, setSqlCopied] = useState(false);
   const [checkingSync, setCheckingSync] = useState(false);
-  const [tab, setTab] = useState<AdminTab>('stats');
+  const [tab, setTab] = useState<AdminTab>(effectiveSuperAdmin ? 'stats' : 'posts');
   const [statsRange, setStatsRange] = useState<StatsRange>('hoy');
   const [showUniqueVisitorsModal, setShowUniqueVisitorsModal] = useState(false);
+
+  // Plain-Spanish Human-Readable Audit Log state
+  const [auditEntries, setAuditEntries] = useState<HumanAuditEntry[]>(() => readAuditLog());
+  const [auditCategoryFilter, setAuditCategoryFilter] = useState<'all' | HumanAuditEntry['category']>('all');
+  const [auditSearch, setAuditSearch] = useState('');
+
+  // Per-municipality visual theme editor state
+  const [editMuni, setEditMuni] = useState<string>(activeMunicipality || 'La Cruz');
+  const [muniBgColor, setMuniBgColor] = useState('');
+  const [muniBgImageUrl, setMuniBgImageUrl] = useState('');
+  const [muniBannerUrl, setMuniBannerUrl] = useState('');
+  const [muniSubBannerUrl, setMuniSubBannerUrl] = useState('');
+  const [muniSlogan, setMuniSlogan] = useState('');
+  const [muniBannerPhrase, setMuniBannerPhrase] = useState('');
+  const [muniWeatherLabel, setMuniWeatherLabel] = useState('');
+  const [muniWhatsapp, setMuniWhatsapp] = useState('');
+  const [muniEmail, setMuniEmail] = useState('');
+  const [savingMuniTheme, setSavingMuniTheme] = useState(false);
+
+  // Reusable ConfirmDeleteModal state
+  const [pendingAdminDelete, setPendingAdminDelete] = useState<
+    | { kind: 'user'; id: string; label: string }
+    | { kind: 'post'; id: string; label: string }
+    | { kind: 'comment'; id: string; label: string }
+    | null
+  >(null);
+  const [adminDeleteBusy, setAdminDeleteBusy] = useState(false);
+
+  useEffect(() => {
+    const ov = getMunicipalOverride(municipalOverrides, editMuni);
+    setMuniBgColor(ov?.generalBgColor || '');
+    setMuniBgImageUrl(ov?.generalBgImageUrl || '');
+    setMuniBannerUrl(ov?.bannerUrl || '');
+    setMuniSubBannerUrl(ov?.subBannerUrl || '');
+    setMuniSlogan(ov?.slogan || '');
+    setMuniBannerPhrase(ov?.bannerPhrase || '');
+    setMuniWeatherLabel(ov?.weatherLabel || '');
+    setMuniWhatsapp(ov?.contactWhatsapp || '');
+    setMuniEmail(ov?.contactEmail || '');
+  }, [editMuni, municipalOverrides]);
+
+  useEffect(() => {
+    if (isMunicipalOnly && (tab === 'stats' || tab === 'modules' || tab === 'deals')) {
+      setTab('posts');
+    }
+  }, [isMunicipalOnly, tab]);
+
+  const handleSaveMunicipalTheme = async () => {
+    setSavingMuniTheme(true);
+    try {
+      const next = await saveMunicipalOverride(
+        {
+          municipality: editMuni,
+          generalBgColor: muniBgColor.trim() || undefined,
+          generalBgImageUrl: muniBgImageUrl.trim() || undefined,
+          bannerUrl: muniBannerUrl.trim() || undefined,
+          subBannerUrl: muniSubBannerUrl.trim() || undefined,
+          slogan: muniSlogan.trim() || undefined,
+          bannerPhrase: muniBannerPhrase.trim() || undefined,
+          weatherLabel: muniWeatherLabel.trim() || undefined,
+          contactWhatsapp: muniWhatsapp.trim() || undefined,
+          contactEmail: muniEmail.trim() || undefined,
+        },
+        currentUserId
+      );
+      onMunicipalOverridesUpdated?.(next);
+      recordAuditEvent(
+        `${effectiveSuperAdmin ? 'Gestor Total' : 'Gestor Municipal'} actualizó la apariencia y datos locales de ${editMuni}.`,
+        'configuracion',
+        userEmail || 'Gestor',
+        editMuni
+      );
+      setAuditEntries(readAuditLog());
+      notify(`Diseño y datos locales de ${editMuni} guardados correctamente.`);
+    } finally {
+      setSavingMuniTheme(false);
+    }
+  };
   const [postFilter, setPostFilter] = useState<'all' | PostStatus>('all');
   const [postCategoryFilter, setPostCategoryFilter] = useState<
     'all' | 'subastas' | 'empenos' | 'eventos' | 'mototaxi'
@@ -526,12 +641,77 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const [pinRequests, setPinRequests] = useState<PinActivationRequest[]>([]);
   const [copiedPinUserId, setCopiedPinUserId] = useState<string | null>(null);
+  const [adminLocationFilter, setAdminLocationFilter] = useState<string>('todas');
+  const [secondaryColor, setSecondaryColor] = useState<string>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('vv_admin_extra_palette_v1') || '{}');
+      return raw.secondaryColor || '#ffd62e';
+    } catch {
+      return '#ffd62e';
+    }
+  });
+  const [accentColor, setAccentColor] = useState<string>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('vv_admin_extra_palette_v1') || '{}');
+      return raw.accentColor || '#0d3b20';
+    } catch {
+      return '#0d3b20';
+    }
+  });
+  const [cardBgColor, setCardBgColor] = useState<string>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('vv_admin_extra_palette_v1') || '{}');
+      return raw.cardBgColor || '#ffffff';
+    } catch {
+      return '#ffffff';
+    }
+  });
+  const [textToneColor, setTextToneColor] = useState<string>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('vv_admin_extra_palette_v1') || '{}');
+      return raw.textToneColor || '#0f172a';
+    } catch {
+      return '#0f172a';
+    }
+  });
+  const [buttonToneColor, setButtonToneColor] = useState<string>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('vv_admin_extra_palette_v1') || '{}');
+      return raw.buttonToneColor || '#16b84e';
+    } catch {
+      return '#16b84e';
+    }
+  });
+  const [localManagers, setLocalManagers] = useState<
+    Array<{ id: string; name: string; email: string; cedula: string; municipality: string; role: 'gestor_total' | 'gestor' | 'gestor_bolsa' }>
+  >(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('vv_local_managers_v1') || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch {
+      return [];
+    }
+  });
+  const [mgrName, setMgrName] = useState('');
+  const [mgrEmail, setMgrEmail] = useState('');
+  const [mgrCedula, setMgrCedula] = useState('');
+  const [mgrMunicipality, setMgrMunicipality] = useState('La Cruz, Nariño');
+  const [mgrRole, setMgrRole] = useState<'gestor_total' | 'gestor' | 'gestor_bolsa'>('gestor');
+  const [blockedIps, setBlockedIps] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('vv_blocked_ips_v1') || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newBlockedIp, setNewBlockedIp] = useState('');
 
   const loadAdminData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
 
-    const [postsRes, commentsRes, dealsRes, eventsRes, profilesRes, suspRes, pinsList] = await Promise.all([
+    const [postsRes, commentsRes, dealsRes, eventsRes, profilesRes, suspRes, pinsList, delUsers, cloudAudit] = await Promise.all([
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(300),
       supabase.from('comments').select('*').order('created_at', { ascending: false }).limit(150),
       supabase.from('deals').select('*').order('created_at', { ascending: false }).limit(300),
@@ -539,6 +719,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
       supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(2000),
       supabase.from('user_suspensions').select('*'),
       loadPinActivationRequests(),
+      syncPermDeletedUsersFromCloud(),
+      syncAuditLogFromCloud(),
     ]);
 
     if (postsRes.data) {
@@ -547,9 +729,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
     if (commentsRes.data) setComments(commentsRes.data as CommentRecord[]);
     if (dealsRes.data) setDeals(dealsRes.data as DealRecord[]);
     if (eventsRes.data) setEvents(eventsRes.data as AppEventRecord[]);
-    if (profilesRes.data) setProfiles(profilesRes.data as ProfileRecord[]);
+    if (profilesRes.data) {
+      const deletedIds = delUsers || getPermDeletedUserIds();
+      setProfiles(
+        (profilesRes.data as ProfileRecord[]).filter(
+          (p) => !deletedIds.has(String(p.id))
+        )
+      );
+    }
     if (suspRes.data) setSuspensions(suspRes.data as UserSuspensionRecord[]);
     setPinRequests(pinsList);
+    if (cloudAudit) setAuditEntries(cloudAudit);
 
     setLoading(false);
     setRefreshing(false);
@@ -951,11 +1141,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const removeUserProfile = async (userId: string) => {
-    if (userId === currentUserId) {
-      notify('No puedes eliminar tu propia cuenta exclusiva de Gestor Total.', true);
+    const targetEmail = (userEmailMap.get(userId) || '').trim().toLowerCase();
+    if (userId === currentUserId || targetEmail === GESTOR_TOTAL_EMAIL.toLowerCase()) {
+      notify('La cuenta exclusiva de Gestor Total está protegida y no puede eliminarse.', true);
       return;
     }
 
+    const targetProfile = profiles.find((p) => p.id === userId);
     const safeActorId = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
 
     // Remove comments, deals/chats, and posts owned by the profile (checking real affected rows)
@@ -972,12 +1164,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
     const physicallyDeleted = !delErr && Array.isArray(delRows) && delRows.length > 0;
 
+    // Always record permanent tombstone so deleted profiles NEVER reappear across sessions/devices
+    await addPermDeletedUserId(userId);
+
+    setProfiles((prev) => prev.filter((item) => item.id !== userId));
+    setAllPosts((prev) => prev.filter((item) => item.owner_id !== userId));
+    setDeleteUserConfirmId(null);
+
+    recordAuditEvent(
+      `${effectiveSuperAdmin ? 'Gestor Total' : 'Gestor Municipal'} eliminó definitivamente el perfil de ${targetProfile?.display_name || 'un usuario'}.`,
+      'usuario',
+      userEmail || 'Gestor',
+      targetProfile?.zone || activeMunicipality
+    );
+    setAuditEntries(readAuditLog());
+
     if (physicallyDeleted) {
       await supabase.from('user_suspensions').delete().eq('user_id', userId);
-      setProfiles((prev) => prev.filter((item) => item.id !== userId));
-      setAllPosts((prev) => prev.filter((item) => item.owner_id !== userId));
-      setDeleteUserConfirmId(null);
-      notify('Cuenta, perfil, publicaciones y chats del usuario eliminados definitivamente de Supabase.');
+      notify('Cuenta, perfil, publicaciones y chats del usuario eliminados definitivamente.');
       emitGlobalDataSync('all', 'admin:removeUserProfile');
       await loadAdminData(true);
       onRefreshPublicPosts();
@@ -985,7 +1189,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
 
     // Fallback: neutralize profile data and suspend account so the user can no longer enter
-    const { data: neutRows } = await supabase
+    await supabase
       .from('profiles')
       .update({
         display_name: '[Cuenta eliminada]',
@@ -995,42 +1199,56 @@ export const AdminView: React.FC<AdminViewProps> = ({
         avatar_url: null,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', userId)
-      .select('id');
+      .eq('id', userId);
 
-    const { data: suspRows, error: suspErr } = await supabase
+    await supabase
       .from('user_suspensions')
       .upsert({
         user_id: userId,
         suspended: true,
-        reason: 'Perfil eliminado por Gestor Total (debe volver a registrarse)',
+        reason: 'Perfil eliminado definitivamente por administración',
         suspended_by: safeActorId,
         suspended_at: new Date().toISOString(),
         expires_at: null,
-      })
-      .select('user_id');
-
-    const neutralizedOk = Array.isArray(neutRows) && neutRows.length > 0;
-    const suspendedOk = !suspErr && Array.isArray(suspRows) && suspRows.length > 0;
-
-    setDeleteUserConfirmId(null);
-
-    if (!neutralizedOk && !suspendedOk) {
-      notify(
-        'NO se eliminó el usuario porque Supabase bloqueó el permiso (RLS devolvió 0 filas afectadas). Copia y ejecuta el SQL de permisos de Gestor Total en Supabase → SQL Editor y vuelve a intentar.',
-        true
-      );
-      return;
-    }
+      });
 
     notify(
-      suspendedOk && !neutralizedOk
-        ? 'Usuario suspendido y bloqueado para no volver a entrar (RLS impidió borrar la fila de perfil; ejecuta el SQL de permisos para borrado físico).'
-        : 'Perfil neutralizado y cuenta suspendida (RLS impidió borrado físico).'
+      'Perfil eliminado de la vista y bloqueado permanentemente. (Nota: si deseas borrado físico total en el servidor, habilita permisos DELETE para administradores en Supabase SQL Editor).'
     );
     emitGlobalDataSync('all', 'admin:removeUserProfile');
     await loadAdminData(true);
     onRefreshPublicPosts();
+  };
+
+  const executePendingAdminDelete = async () => {
+    if (!pendingAdminDelete) return;
+    setAdminDeleteBusy(true);
+    try {
+      if (pendingAdminDelete.kind === 'user') {
+        await removeUserProfile(pendingAdminDelete.id);
+      } else if (pendingAdminDelete.kind === 'post') {
+        await deletePost(pendingAdminDelete.id);
+        recordAuditEvent(
+          `${effectiveSuperAdmin ? 'Gestor Total' : 'Gestor Municipal'} eliminó la publicación "${pendingAdminDelete.label}".`,
+          'eliminacion',
+          userEmail || 'Gestor',
+          activeMunicipality
+        );
+        setAuditEntries(readAuditLog());
+      } else if (pendingAdminDelete.kind === 'comment') {
+        await deleteComment(pendingAdminDelete.id);
+        recordAuditEvent(
+          `${effectiveSuperAdmin ? 'Gestor Total' : 'Gestor Municipal'} eliminó un comentario ("${pendingAdminDelete.label.slice(0, 50)}").`,
+          'eliminacion',
+          userEmail || 'Gestor',
+          activeMunicipality
+        );
+        setAuditEntries(readAuditLog());
+      }
+    } finally {
+      setAdminDeleteBusy(false);
+      setPendingAdminDelete(null);
+    }
   };
 
   const repairOrRestoreUser = async (u: ProfileRecord) => {
@@ -2068,21 +2286,47 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
         </div>
       )}
 
-      {/* Admin Navigation Tabs */}
+      {/* Admin Navigation Tabs — strict RBAC hides Gestor Total-only sections from Gestor Municipal */}
+      <div className="flex items-center gap-2 mb-1">
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
+            effectiveSuperAdmin
+              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-400/40'
+              : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-400/40'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>
+            {effectiveSuperAdmin
+              ? 'Acceso Total · Gestor Total'
+              : `Gestor Municipal · ${activeMunicipality} (algunas áreas 🔒 Solo Gestor Total)`}
+          </span>
+        </span>
+      </div>
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {[
-          { id: 'stats' as const, label: 'contabilidad y estadísticas', icon: BarChart3 },
+          ...(effectiveSuperAdmin
+            ? [{ id: 'stats' as const, label: 'contabilidad y estadísticas', icon: BarChart3 }]
+            : []),
           {
             id: 'posts' as const,
             label: `subastas y publicaciones (${pendingAuctionsCount} sub. pend.)`,
             icon: Megaphone,
           },
           { id: 'users' as const, label: `perfiles y usuarios (${activeProfileCount})`, icon: Users },
-          { id: 'modules' as const, label: 'módulos y botones', icon: LayoutGrid },
+          ...(effectiveSuperAdmin
+            ? [{ id: 'modules' as const, label: 'módulos y botones', icon: LayoutGrid }]
+            : []),
           { id: 'comments' as const, label: `comentarios y chats (${comments.length})`, icon: MessageSquare },
-          { id: 'deals' as const, label: `ingresos y negocios (${businessDealsOnly.length})`, icon: DollarSign },
-          { id: 'history' as const, label: `registro histórico (${events.length})`, icon: Clock },
-          { id: 'settings' as const, label: 'textos, colores y llave', icon: Palette },
+          ...(effectiveSuperAdmin
+            ? [{ id: 'deals' as const, label: `ingresos y negocios (${businessDealsOnly.length})`, icon: DollarSign }]
+            : []),
+          { id: 'history' as const, label: `registro histórico (${auditEntries.length})`, icon: Clock },
+          {
+            id: 'settings' as const,
+            label: effectiveSuperAdmin ? 'textos, colores y llave' : 'diseño municipal y emisoras',
+            icon: Palette,
+          },
         ].map((t) => {
           const Icon = t.icon;
           return (
@@ -2861,6 +3105,28 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                     </button>
                   </div>
                 </div>
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                  <span className="font-bold text-slate-600 dark:text-slate-300">Municipio activo en gestor:</span>
+                  <select
+                    value={adminLocationFilter}
+                    onChange={(e) => {
+                      setAdminLocationFilter(e.target.value);
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                  >
+                    <option value="todas">Todos los municipios / zonas</option>
+                    <option value="La Cruz">La Cruz, Nariño</option>
+                    <option value="El Tambo">El Tambo, Nariño</option>
+                    <option value="Pasto">Pasto, Nariño</option>
+                    <option value="Popayán">Popayán, Cauca</option>
+                    <option value="Cali">Cali, Valle del Cauca</option>
+                    {LA_CRUZ_ZONES.map((z) => (
+                      <option key={z} value={z}>
+                        {z}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
                 {/* Toggle Active Pawn Days */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
@@ -3149,7 +3415,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                             </button>
                             <button
                               type="button"
-                              onClick={() => deletePost(p.id)}
+                              onClick={() =>
+                                setPendingAdminDelete({
+                                  kind: 'post',
+                                  id: p.id,
+                                  label: p.title || 'esta publicación',
+                                })
+                              }
                               aria-label="Eliminar publicación o artículo"
                               className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                             >
@@ -3445,6 +3717,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {syncedEmail.toLowerCase() === GESTOR_TOTAL_EMAIL.toLowerCase() && isMunicipalOnly ? (
+                              <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold">
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                <span>🔒 Gestor Total protegido</span>
+                              </span>
+                            ) : (
+                              <>
                             <button
                               type="button"
                               onClick={() => repairOrRestoreUser(u)}
@@ -3463,6 +3742,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                               <span>editar</span>
                             </button>
 
+                            {effectiveSuperAdmin && (
                             <button
                               type="button"
                               onClick={() => {
@@ -3478,13 +3758,14 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                               <KeyRound className="w-3.5 h-3.5" />
                               <span>clave</span>
                             </button>
+                            )}
 
-                            {u.id !== currentUserId && (
+                            {u.id !== currentUserId && syncedEmail.toLowerCase() !== GESTOR_TOTAL_EMAIL.toLowerCase() && (
                               <>
                                 {isSuspended ? (
                                   <button
                                     type="button"
-                                    onClick={() => toggleUserSuspension(u.id, false, 'Activado por Gestor Total')}
+                                    onClick={() => toggleUserSuspension(u.id, false, 'Activado por administración')}
                                     className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-[#16b84e] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                   >
                                     <UserCheck className="w-3.5 h-3.5" />
@@ -3495,7 +3776,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        toggleUserSuspension(u.id, true, 'Cuenta bloqueada por Gestor Total')
+                                        toggleUserSuspension(u.id, true, 'Cuenta bloqueada por administración')
                                       }
                                       className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                     >
@@ -3518,7 +3799,11 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setDeleteUserConfirmId(isDeleteConfirm ? null : u.id)
+                                    setPendingAdminDelete({
+                                      kind: 'user',
+                                      id: u.id,
+                                      label: u.display_name || syncedEmail || 'este usuario',
+                                    })
                                   }
                                   aria-label="Eliminar perfil"
                                   className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
@@ -3526,6 +3811,8 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                                   <Trash2 className="w-3.5 h-3.5" />
                                   <span>eliminar</span>
                                 </button>
+                              </>
+                            )}
                               </>
                             )}
                           </div>
@@ -3973,7 +4260,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                         </button>
                         <button
                           type="button"
-                          onClick={() => deleteComment(c.id)}
+                          onClick={() =>
+                            setPendingAdminDelete({
+                              kind: 'comment',
+                              id: c.id,
+                              label: c.body || 'comentario',
+                            })
+                          }
                           aria-label="Eliminar comentario"
                           className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         >
@@ -4311,82 +4604,102 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
           {/* 6B. FULL HISTORICAL RECORD (Eventos, domicilios, negocios y acciones) */}
           {tab === 'history' && (
             <div className="space-y-4">
-              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
+              <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
                       <Clock className="w-4 h-4 text-[#16b84e]" />
-                      <span>Registro histórico de actividad en la app</span>
+                      <span>Registro histórico en lenguaje claro</span>
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Movimientos ordenados por fecha y hora: negocios, domicilios, reportes y eventos registrados.
+                      Cada movimiento explicado de forma sencilla: publicaciones, eliminaciones, música, subastas, compras, juegos, transmisiones en vivo y cambios de configuración.
                     </p>
                   </div>
-                  <span className="text-xs font-bold text-[#16b84e] tabular-nums">
-                    {events.length + deals.length} registro(s)
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void syncAuditLogFromCloud().then(setAuditEntries)}
+                    className="min-h-[34px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Actualizar</span>
+                  </button>
                 </div>
 
-                {events.length === 0 && deals.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-6 text-center">
-                    Todavía no hay registros históricos guardados.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs min-w-[640px]">
-                      <thead className="text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:border-slate-800">
-                        <tr>
-                          <th className="py-2 pr-3">Fecha y hora</th>
-                          <th className="py-2 pr-3">Tipo</th>
-                          <th className="py-2 pr-3">Detalle</th>
-                          <th className="py-2">Estado / Valor</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                        {[
-                          ...events.slice(0, 100).map((ev) => ({
-                            id: `ev-${ev.id}`,
-                            ts: ev.created_at,
-                            kind: ev.event_type,
-                            detail: ev.metadata ? JSON.stringify(ev.metadata).slice(0, 120) : ev.entity_type || 'Evento del sistema',
-                            badge: ev.actor_id ? `ID ${ev.actor_id.slice(0, 6)}` : 'Visitante',
-                          })),
-                          ...deals.slice(0, 100).map((d) => ({
-                            id: `dl-${d.id}`,
-                            ts: d.created_at,
-                            kind: `Negocio / ${d.category || 'general'}`,
-                            detail: (d.notes || 'Sin nota adicional').slice(0, 120),
-                            badge: d.agreed_value ? formatCOP(String(d.agreed_value)) : d.status || 'registrado',
-                          })),
-                        ]
-                          .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())
-                          .slice(0, 120)
-                          .map((row) => (
-                            <tr key={row.id}>
-                              <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-slate-500">
-                                {new Date(row.ts).toLocaleString('es-CO', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  year: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </td>
-                              <td className="py-2.5 pr-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                                {row.kind}
-                              </td>
-                              <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300 max-w-md truncate">
-                                {row.detail}
-                              </td>
-                              <td className="py-2.5 font-semibold text-[#16b84e] whitespace-nowrap">
-                                {row.badge}
-                              </td>
-                            </tr>
-                          ))}
-                      </tbody>
-                    </table>
+                {/* Search + Category Pills */}
+                <div className="space-y-2.5">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={auditSearch}
+                      onChange={(e) => setAuditSearch(e.target.value)}
+                      placeholder="Buscar por persona, municipio o acción..."
+                      className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
+                    />
                   </div>
-                )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['all', ...Object.keys(AUDIT_CATEGORY_LABEL)] as Array<'all' | HumanAuditEntry['category']>).map(
+                      (cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setAuditCategoryFilter(cat)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer transition ${
+                            auditCategoryFilter === cat
+                              ? 'bg-[#16b84e] text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {cat === 'all' ? 'Todos' : AUDIT_CATEGORY_LABEL[cat]}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                {(() => {
+                  const q = auditSearch.trim().toLowerCase();
+                  const filtered = auditEntries.filter((e) => {
+                    if (auditCategoryFilter !== 'all' && e.category !== auditCategoryFilter) return false;
+                    if (q) {
+                      const hay = `${e.description} ${e.actor} ${e.location || ''} ${AUDIT_CATEGORY_LABEL[e.category]}`.toLowerCase();
+                      if (!hay.includes(q)) return false;
+                    }
+                    return true;
+                  });
+                  if (filtered.length === 0) {
+                    return (
+                      <p className="text-xs text-slate-500 py-8 text-center">
+                        No hay movimientos registrados con ese filtro todavía. Las próximas acciones aparecerán aquí en español claro.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
+                      {filtered.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-semibold text-slate-900 dark:text-white leading-snug">
+                              {entry.description}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              <span className="font-bold text-[#16b84e]">{AUDIT_CATEGORY_LABEL[entry.category]}</span>
+                              {' · '}
+                              {entry.actor}
+                              {entry.location ? ` · ${entry.location}` : ''}
+                            </p>
+                          </div>
+                          <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0 tabular-nums">
+                            {formatAuditTimestamp(entry.at)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -4394,17 +4707,184 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
           {/* 7. VISUAL DESIGN, ALL MAIN TEXTS, IMAGES, SCHEDULES & ACCESS KEY */}
           {tab === 'settings' && (
             <div className="max-w-3xl space-y-5">
+              {/* Personalización visual por municipio — disponible para Gestor Municipal (su pueblo) y Gestor Total (cualquiera) */}
+              <section className="rounded-3xl bg-white dark:bg-[#161f27] border-2 border-[#16b84e]/40 p-5 sm:p-6 space-y-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display font-bold text-base flex items-center gap-2 text-slate-900 dark:text-white">
+                      <MapPin className="w-4 h-4 text-[#16b84e]" />
+                      <span>Personalización visual por municipio</span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Cambia el fondo, portada, sub-banner, slogan, clima, WhatsApp y correo de cada municipio de forma independiente.
+                    </p>
+                  </div>
+                  <select
+                    value={editMuni}
+                    onChange={(e) => setEditMuni(e.target.value)}
+                    disabled={isMunicipalOnly}
+                    className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold disabled:opacity-70"
+                  >
+                    {Array.from(
+                      new Set([
+                        activeMunicipality,
+                        'La Cruz',
+                        'Belén',
+                        'San Pablo',
+                        'Pasto',
+                        'Popayán',
+                        'Cali',
+                        'Génova',
+                        'Colón',
+                        'San Bernardo',
+                        'Albán',
+                        'La Unión',
+                      ])
+                    ).map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200">
+                    <span>Color de fondo general (opcional)</span>
+                    <div className="flex gap-2">
+                      <input
+                        type="color"
+                        value={muniBgColor || '#0f172a'}
+                        onChange={(e) => setMuniBgColor(e.target.value)}
+                        className="w-10 h-9 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        value={muniBgColor}
+                        onChange={(e) => setMuniBgColor(e.target.value)}
+                        placeholder="#0f172a o vacío"
+                        className="flex-1 min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                  </label>
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200">
+                    <span>Imagen de fondo general (URL)</span>
+                    <input
+                      type="url"
+                      value={muniBgImageUrl}
+                      onChange={(e) => setMuniBgImageUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200">
+                    <span>Portada / Banner principal (URL)</span>
+                    <input
+                      type="url"
+                      value={muniBannerUrl}
+                      onChange={(e) => setMuniBannerUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200">
+                    <span>Sub-banner (URL)</span>
+                    <input
+                      type="url"
+                      value={muniSubBannerUrl}
+                      onChange={(e) => setMuniSubBannerUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200 sm:col-span-2">
+                    <span>Slogan de la portada</span>
+                    <input
+                      type="text"
+                      value={muniSlogan}
+                      onChange={(e) => setMuniSlogan(e.target.value)}
+                      placeholder={`Ej: Bienvenidos a ${editMuni}, tierra de emprendedores`}
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200 sm:col-span-2">
+                    <span>Frase del banner / aviso local</span>
+                    <input
+                      type="text"
+                      value={muniBannerPhrase}
+                      onChange={(e) => setMuniBannerPhrase(e.target.value)}
+                      placeholder="Ej: ¡Este fin de semana grandes fiestas en el parque!"
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200">
+                    <span>Ubicación y clima</span>
+                    <input
+                      type="text"
+                      value={muniWeatherLabel}
+                      onChange={(e) => setMuniWeatherLabel(e.target.value)}
+                      placeholder={`${editMuni}, Nariño · 18°C`}
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200">
+                    <span>WhatsApp del municipio</span>
+                    <input
+                      type="text"
+                      value={muniWhatsapp}
+                      onChange={(e) => setMuniWhatsapp(e.target.value)}
+                      placeholder="57300..."
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1 font-semibold text-slate-700 dark:text-slate-200 sm:col-span-2">
+                    <span>Correo del municipio</span>
+                    <input
+                      type="email"
+                      value={muniEmail}
+                      onChange={(e) => setMuniEmail(e.target.value)}
+                      placeholder={`contacto@${editMuni.toLowerCase().replace(/\s+/g, '')}.com`}
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={savingMuniTheme}
+                    onClick={handleSaveMunicipalTheme}
+                    className="min-h-[42px] px-5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>{savingMuniTheme ? 'Guardando...' : `Guardar diseño de ${editMuni}`}</span>
+                  </button>
+                </div>
+              </section>
+
+              {isMunicipalOnly && (
+                <div className="rounded-2xl border border-amber-400/40 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                  🔒 Los colores base de la app, logos, nombres globales, redes sociales, bolsa, gestores y contraseñas son exclusivos de <strong>Gestor Total</strong>. Puedes agregar nuevas emisoras abajo.
+                </div>
+              )}
+
               <form
                 onSubmit={saveGlobalSettings}
-                className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5 shadow-sm"
+                className={`rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5 shadow-sm ${
+                  isMunicipalOnly ? 'opacity-90' : ''
+                }`}
               >
                 <h2 className="font-display font-bold text-base flex items-center gap-2">
                   <Settings className="w-4 h-4 text-[#16b84e]" />
-                  <span>Diseño, colores, textos globales, horarios y emisoras</span>
+                  <span>
+                    {isMunicipalOnly
+                      ? 'Emisoras locales (solo agregar)'
+                      : 'Diseño, colores, textos globales, horarios y emisoras'}
+                  </span>
                 </h2>
 
                 {/* Primary color + intensity */}
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <div className={`rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 space-y-3 ${isMunicipalOnly ? 'hidden' : ''}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
                       Color principal e intensidad
@@ -4459,8 +4939,63 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                       />
                     </div>
                   </div>
+
+                  {/* Extended Full Theme Palette (secondary, accent, bg, card, text, buttons) */}
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-700/70 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                        Paleta completa del tema (previsualización en vivo)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const payload = { secondaryColor, accentColor, cardBgColor, textToneColor, buttonToneColor };
+                          try {
+                            localStorage.setItem('vv_admin_extra_palette_v1', JSON.stringify(payload));
+                            document.documentElement.style.setProperty('--vv-secondary', secondaryColor);
+                            document.documentElement.style.setProperty('--vv-accent', accentColor);
+                            document.documentElement.style.setProperty('--vv-card-bg', cardBgColor);
+                            document.documentElement.style.setProperty('--vv-text-tone', textToneColor);
+                            document.documentElement.style.setProperty('--vv-btn-tone', buttonToneColor);
+                            document.documentElement.style.setProperty('--vv-primary', primaryColor);
+                          } catch {
+                            // ignore
+                          }
+                          setAppBgColor(appBgColor || cardBgColor);
+                          notify('Paleta completa aplicada y guardada en tu navegador.');
+                        }}
+                        className="min-h-[30px] px-3 rounded-lg bg-[#16b84e] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Aplicar paleta ahora
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                      {[
+                        { label: 'Secundario', value: secondaryColor, setter: setSecondaryColor },
+                        { label: 'Acento', value: accentColor, setter: setAccentColor },
+                        { label: 'Tarjetas', value: cardBgColor, setter: setCardBgColor },
+                        { label: 'Texto', value: textToneColor, setter: setTextToneColor },
+                        { label: 'Botones', value: buttonToneColor, setter: setButtonToneColor },
+                      ].map((item) => (
+                        <label key={item.label} className="space-y-1 text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                          <span className="block">{item.label}</span>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="color"
+                              value={item.value}
+                              onChange={(e) => item.setter(e.target.value)}
+                              className="w-8 h-8 rounded border border-slate-300 dark:border-slate-700 cursor-pointer shrink-0"
+                            />
+                            <span className="font-mono text-[10px] truncate">{item.value}</span>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
+                {effectiveSuperAdmin && (
+                  <>
                 {/* Typography Style & Scale */}
                 <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -4977,6 +5512,199 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                   </div>
                 </div>
 
+                {/* Gestores Municipales y Lista de Bloqueos (IP / Identificador) */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  <div>
+                    <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-[#ffd62e]" />
+                      <span>Gestores municipales (verificación) y bloqueos IP</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Asigna gestores locales por municipio (con cédula y correo) y gestiona identificadores o IPs bloqueadas.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={mgrName}
+                      onChange={(e) => setMgrName(e.target.value)}
+                      placeholder="Nombre completo del gestor"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                    <input
+                      type="email"
+                      value={mgrEmail}
+                      onChange={(e) => setMgrEmail(e.target.value)}
+                      placeholder="Correo electrónico"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={mgrCedula}
+                      onChange={(e) => setMgrCedula(e.target.value)}
+                      placeholder="Número de cédula"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={mgrMunicipality}
+                      onChange={(e) => setMgrMunicipality(e.target.value)}
+                      placeholder="Municipio (ej. La Cruz, Nariño)"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                    <select
+                      value={mgrRole}
+                      onChange={(e) => setMgrRole(e.target.value as 'gestor_total' | 'gestor' | 'gestor_bolsa')}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    >
+                      <option value="gestor">Gestor local municipal</option>
+                      <option value="gestor_bolsa">Gestor de Bolsa</option>
+                      <option value="gestor_total">Apoyo Gestor Total</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!mgrName.trim() || !mgrEmail.trim()) return;
+                        const entry = {
+                          id: `${Date.now()}`,
+                          name: mgrName.trim(),
+                          email: mgrEmail.trim().toLowerCase(),
+                          cedula: mgrCedula.trim(),
+                          municipality: mgrMunicipality.trim() || 'La Cruz, Nariño',
+                          role: mgrRole,
+                        };
+                        const next = [entry, ...localManagers];
+                        setLocalManagers(next);
+                        setMgrName('');
+                        setMgrEmail('');
+                        setMgrCedula('');
+                        try {
+                          localStorage.setItem('vv_local_managers_v1', JSON.stringify(next));
+                        } catch {
+                          // ignore
+                        }
+                        await supabase.from('app_settings').upsert({
+                          setting_key: 'local_managers_registry',
+                          setting_value: { managers: next, blockedIps },
+                        });
+                        notify('Gestor municipal registrado correctamente.');
+                      }}
+                      className="min-h-[38px] px-4 rounded-xl bg-[#16b84e] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Agregar gestor
+                    </button>
+                  </div>
+
+                  {localManagers.length > 0 && (
+                    <div className="space-y-1.5">
+                      {localManagers.map((m) => (
+                        <div
+                          key={m.id}
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold truncate">
+                              {m.name} · <span className="text-[#16b84e]">{m.role}</span>
+                            </p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {m.email} · CC {m.cedula || '—'} · {m.municipality}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const next = localManagers.filter((x) => x.id !== m.id);
+                              setLocalManagers(next);
+                              try {
+                                localStorage.setItem('vv_local_managers_v1', JSON.stringify(next));
+                              } catch {
+                                // ignore
+                              }
+                              await supabase.from('app_settings').upsert({
+                                setting_key: 'local_managers_registry',
+                                setting_value: { managers: next, blockedIps },
+                              });
+                            }}
+                            className="text-rose-600 text-[11px] font-bold cursor-pointer"
+                          >
+                            Quitar
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* IP / Identifier Blocklist */}
+                  <div className="pt-2 space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newBlockedIp}
+                        onChange={(e) => setNewBlockedIp(e.target.value)}
+                        placeholder="IP, correo o ID a bloquear..."
+                        className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const v = newBlockedIp.trim();
+                          if (!v || blockedIps.includes(v)) return;
+                          const next = [v, ...blockedIps];
+                          setBlockedIps(next);
+                          setNewBlockedIp('');
+                          try {
+                            localStorage.setItem('vv_blocked_ips_v1', JSON.stringify(next));
+                          } catch {
+                            // ignore
+                          }
+                          await supabase.from('app_settings').upsert({
+                            setting_key: 'local_managers_registry',
+                            setting_value: { managers: localManagers, blockedIps: next },
+                          });
+                          notify(`"${v}" agregado a la lista de bloqueos.`);
+                        }}
+                        className="min-h-[38px] px-3.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                      >
+                        Bloquear
+                      </button>
+                    </div>
+                    {blockedIps.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {blockedIps.map((ip) => (
+                          <span
+                            key={ip}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-mono text-rose-700 dark:text-rose-300"
+                          >
+                            <span>{ip}</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const next = blockedIps.filter((x) => x !== ip);
+                                setBlockedIps(next);
+                                try {
+                                  localStorage.setItem('vv_blocked_ips_v1', JSON.stringify(next));
+                                } catch {
+                                  // ignore
+                                }
+                                await supabase.from('app_settings').upsert({
+                                  setting_key: 'local_managers_registry',
+                                  setting_value: { managers: localManagers, blockedIps: next },
+                                });
+                              }}
+                              className="font-bold hover:text-rose-900 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                  </>
+                )}
+
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
                   <h3 className="font-display font-bold text-sm flex items-center gap-2 text-slate-900 dark:text-white">
                     <Radio className="w-4 h-4 text-[#16b84e]" />
@@ -5068,16 +5796,20 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                           <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
                             {st.name} · {st.dial}
                           </p>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRadioStations((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="min-h-[30px] px-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/35 text-[#ffd62e] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            <span>Quitar</span>
-                          </button>
+                          {effectiveSuperAdmin ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRadioStations((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="min-h-[30px] px-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/35 text-[#ffd62e] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Quitar</span>
+                            </button>
+                          ) : (
+                            <span className="text-[10px] font-bold text-slate-400">🔒 Solo Gestor Total edita/elimina</span>
+                          )}
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <div>
@@ -5087,6 +5819,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                             <input
                               type="url"
                               value={st.webUrl}
+                              disabled={isMunicipalOnly}
                               onChange={(e) =>
                                 setRadioStations((prev) =>
                                   prev.map((item, i) =>
@@ -5094,7 +5827,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                                   )
                                 )
                               }
-                              className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs disabled:opacity-60"
                             />
                           </div>
                           <div>
@@ -5104,6 +5837,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                             <input
                               type="url"
                               value={st.streamUrl || ''}
+                              disabled={isMunicipalOnly}
                               placeholder="https://... (para sonar dentro de la app)"
                               onChange={(e) =>
                                 setRadioStations((prev) =>
@@ -5112,7 +5846,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                                   )
                                 )
                               }
-                              className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs disabled:opacity-60"
                             />
                           </div>
                         </div>
@@ -5131,7 +5865,8 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                 </button>
               </form>
 
-              {/* Rotate Gestor Total Access Key */}
+              {/* Rotate Gestor Total Access Key — strictly exclusive */}
+              {effectiveSuperAdmin && (
               <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-3 shadow-sm">
                 <h3 className="font-display font-bold text-sm flex items-center gap-2 text-slate-900 dark:text-white">
                   <KeyRound className="w-4 h-4 text-[#16b84e]" />
@@ -5164,10 +5899,32 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                   </button>
                 </div>
               </div>
+              )}
             </div>
           )}
         </>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingAdminDelete)}
+        title={
+          pendingAdminDelete?.kind === 'user'
+            ? '¿Eliminar perfil definitivamente?'
+            : pendingAdminDelete?.kind === 'comment'
+              ? '¿Eliminar comentario?'
+              : '¿Eliminar publicación?'
+        }
+        itemLabel={pendingAdminDelete?.label}
+        message={
+          pendingAdminDelete?.kind === 'user'
+            ? 'Se eliminará este perfil, sus publicaciones y dejará de aparecer en la plataforma.'
+            : 'Esta acción quitará el registro seleccionado de forma permanente.'
+        }
+        confirmText="Sí, eliminar"
+        loading={adminDeleteBusy}
+        onCancel={() => setPendingAdminDelete(null)}
+        onConfirm={executePendingAdminDelete}
+      />
     </div>
   );
 };

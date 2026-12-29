@@ -228,7 +228,8 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
           }
         }
       } else if (opponentInCheck) {
-        setStatusText(`Jaque · Turno de ${nextTurn === 'w' ? 'blancas' : 'negras'}`);
+        arcadeSfx.checkAlert(muted);
+        setStatusText(`¡Jaque! · Turno de ${nextTurn === 'w' ? 'blancas' : 'negras'}`);
       } else {
         setStatusText(`Turno de ${nextTurn === 'w' ? 'blancas' : 'negras'}`);
       }
@@ -558,10 +559,10 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
           </div>
         </div>
 
-        <div className="[perspective:1100px] py-1">
+        <div className="relative [perspective:950px] py-2">
           <div
-            className={`aspect-square max-w-[580px] mx-auto rounded-2xl overflow-hidden border-[6px] border-[#3e2723] shadow-[0_18px_40px_rgba(0,0,0,0.45),0_4px_0_#1e1210] grid grid-cols-8 transition-transform duration-300 ${
-              boardTilt ? '[transform:rotateX(16deg)_scale(0.96)]' : ''
+            className={`aspect-square max-w-[620px] mx-auto rounded-2xl overflow-visible border-[6px] border-[#3e2723] shadow-[0_24px_48px_rgba(0,0,0,0.58),0_6px_0_#1e1210] grid grid-cols-8 transition-transform duration-300 [transform-style:preserve-3d] ${
+              boardTilt ? '[transform:rotateX(34deg)_scale(0.92)]' : ''
             }`}
           >
             {rows.map((r) =>
@@ -580,7 +581,7 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
                     type="button"
                     onClick={() => handleSquareClick(r, c)}
                     aria-label={`Casilla ${r}-${c}`}
-                    className={`relative aspect-square flex items-center justify-center select-none transition-colors duration-200 cursor-pointer ${
+                    className={`relative aspect-square flex items-center justify-center select-none transition-colors duration-200 cursor-pointer [transform-style:preserve-3d] ${
                       cursor.r === r && cursor.c === c ? 'ring-2 ring-inset ring-sky-400 z-10' : ''
                     } ${
                       isSelected
@@ -594,13 +595,25 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
                             : 'bg-gradient-to-br from-[#f0fdf4] to-[#d1fae5]'
                     }`}
                   >
+                    {piece && boardTilt && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-[16%] w-[60%] h-[20%] rounded-full bg-black/45 blur-[2px] pointer-events-none"
+                      />
+                    )}
                     {piece && (
                       <span
-                        className={`w-full h-full flex items-center justify-center transition-all duration-200 ease-out ${
-                          isSelected ? 'scale-110 -translate-y-1' : 'hover:scale-105'
+                        className={`w-full h-full flex items-center justify-center transition-transform duration-300 ease-out origin-bottom ${
+                          boardTilt
+                            ? isSelected
+                              ? '[transform:rotateX(-34deg)_translateZ(22px)_translateY(-22%)_scale(1.22)] drop-shadow-[0_14px_10px_rgba(0,0,0,0.65)] z-30'
+                              : '[transform:rotateX(-34deg)_translateZ(12px)_translateY(-12%)_scale(1.12)] drop-shadow-[0_10px_6px_rgba(0,0,0,0.58)] z-20'
+                            : isSelected
+                              ? 'scale-110 -translate-y-1'
+                              : 'hover:scale-105'
                         }`}
                       >
-                        {renderChessSvg(piece.type, piece.color, pieces3D)}
+                        {renderChessSvg(piece.type, piece.color, pieces3D || boardTilt)}
                       </span>
                     )}
 
@@ -619,6 +632,28 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
               })
             )}
           </div>
+
+          {winnerState && (
+            <div className="absolute inset-0 max-w-[620px] mx-auto rounded-2xl bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-6 text-center text-white z-20">
+              <Trophy className="w-14 h-14 text-[#ffd62e]" />
+              <h3 className="font-display font-black text-2xl sm:text-3xl">
+                {winnerState === 'draw'
+                  ? '¡Tablas!'
+                  : winnerState === 'w'
+                    ? '¡Ganaron las Blancas!'
+                    : '¡Ganaron las Negras!'}
+              </h3>
+              <p className="text-xs sm:text-sm text-emerald-200">{statusText}</p>
+              <button
+                type="button"
+                onClick={() => resetGame(true)}
+                className="min-h-[44px] px-6 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-black text-sm cursor-pointer inline-flex items-center gap-2"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Nueva partida</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

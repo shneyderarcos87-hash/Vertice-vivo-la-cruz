@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Grid3X3,
   LayoutGrid,
+  MessageCircle,
   Pause,
   Play,
   RotateCcw,
+  Send,
   Shuffle,
   Sparkles,
   Trophy,
@@ -13,15 +15,18 @@ import {
   X,
 } from 'lucide-react';
 import { DpadDirection, GamepadActionButton, RetroGamepad } from './RetroGamepad';
+import { useBackInterceptor } from '../../lib/backInterceptor';
+
+import { recordAuditEvent } from '../../lib/auditLog';
 
 interface BingoGameProps {
   onMatchFinish: (result: 'win' | 'loss' | 'draw', score: number) => void;
+  playerName?: string;
   fullscreen?: boolean;
   muted?: boolean;
 }
 
 type BingoLetter = 'B' | 'I' | 'N' | 'G' | 'O';
-type SpeedKey = 'slow' | 'normal' | 'fast';
 
 interface BingoCard {
   id: number; // 1..100
@@ -48,17 +53,23 @@ const LETTER_META: Record<BingoLetter, { bg: string; ring: string; text: string;
   O: { bg: 'from-purple-400 to-purple-700', ring: 'border-purple-200', text: 'text-purple-300', range: [61, 75] },
 };
 
-const SPEED_MS: Record<SpeedKey, number> = {
-  slow: 4200,
-  normal: 2900,
-  fast: 1800,
-};
+const MIN_BALL_SEC = 1.2;
+const MAX_BALL_SEC = 5.5;
+const DEFAULT_BALL_SEC = 2.9;
 
-const SPEED_LABELS: Record<SpeedKey, string> = {
-  slow: 'Lento',
-  normal: 'Normal',
-  fast: 'Rápido',
-};
+const BINGO_QUICK_CHAT = [
+  '¡Buena suerte a todos!',
+  '¡Casi línea!',
+  '¡Qué buena ronda!',
+  '¡Vamos por ese Bingo!',
+];
+
+const BANNED_CHAT_WORDS = ['tonto', 'idiota', 'estupido', 'estúpido', 'mierda', 'puta', 'maldito', 'basura'];
+
+function isFriendlyChat(text: string): boolean {
+  const lower = text.toLowerCase();
+  return !BANNED_CHAT_WORDS.some((w) => lower.includes(w));
+}
 
 function getBallLetter(n: number): BingoLetter {
   if (n <= 15) return 'B';
@@ -187,6 +198,7 @@ function readStoredChips(): number {
 
 export const BingoGame: React.FC<BingoGameProps> = ({
   onMatchFinish,
+  playerName = 'Jugador',
   fullscreen = false,
   muted = false,
 }) => {
@@ -202,13 +214,22 @@ export const BingoGame: React.FC<BingoGameProps> = ({
   const [drawn, setDrawn] = useState<number[]>([]);
   const [isSpinning, setIsSpinning] = useState(false);
   const [autoCall, setAutoCall] = useState(true);
-  const [speed, setSpeed] = useState<SpeedKey>('normal');
+  const [ballIntervalSec, setBallIntervalSec] = useState<number>(DEFAULT_BALL_SEC);
+  const [autoMark, setAutoMark] = useState(true);
+  const [manualMarked, setManualMarked] = useState<Set<number>>(() => new Set());
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [showMasterBoard, setShowMasterBoard] = useState(false);
   const [showCardPicker, setShowCardPicker] = useState(false);
-  const [statusBanner, setStatusBanner] = useState('Elige de 1 a 6 cartones y empieza el sorteo');
+  const [autoSortBest, setAutoSortBest] = useState(true);
+  const [statusBanner, setStatusBanner] = useState('Elige de 1 a 10 tablas y empieza el sorteo');
   const [claimedLine, setClaimedLine] = useState<Record<number, boolean>>({});
   const [claimedCorners, setClaimedCorners] = useState<Record<number, boolean>>({});
+  const [chatMessages, setChatMessages] = useState<{ id: number; sender: string; text: string }[]>([
+    { id: 1, sender: 'Sala La Cruz', text: '¡Bienvenidos! Recuerden mantener un chat positivo.' },
+  ]);
+  const [chatInput, setChatInput] = useState('');
+
+  useBackInterceptor(showCardPicker, () => setShowCardPicker(false));
   const [lastPayout, setLastPayout] = useState<number>(0);
   const [roundBonusTotal, setRoundBonusTotal] = useState<number>(0);
 
@@ -263,7 +284,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = selectedVoiceRef.current?.lang || 'es-CO';
         if (selectedVoiceRef.current) utter.voice = selectedVoiceRef.current;
-        utter.rate = speed === 'fast' ? 1.15 : speed === 'slow' ? 0.88 : 1.0;
+        utter.rate = ballIntervalSec <= 1.8 ? 1.18 : ballIntervalSec >= 4.2 ? 0.88 : 1.0;
         utter.pitch = 1.05;
         utter.volume = 1.0;
         window.speechSynthesis.speak(utter);
@@ -271,7 +292,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
         // ignore speech errors
       }
     },
-    [muted, voiceEnabled, speed]
+    [muted, voiceEnabled, ballIntervalSec]
   );
 
   const playPopSfx = useCallback(
@@ -336,16 +357,63 @@ export const BingoGame: React.FC<BingoGameProps> = ({
   );
 
   const drawnSet = useMemo(() => new Set(drawn), [drawn]);
+  const effectiveMarkedSet = useMemo(() => {
+    if (autoMark) return drawnSet;
+    const synced = new Set<number>();
+    manualMarked.forEach((n) => {
+      if (drawnSet.has(n)) synced.add(n);
+    });
+    return synced;
+  }, [autoMark, drawnSet, manualMarked]);
+
   const currentBall = drawn.length > 0 ? drawn[drawn.length - 1] : null;
   const totalBet = selectedCardIds.length * betPerCard;
 
   const evaluations = useMemo(
-    () => selectedCards.map((c) => evaluateCard(c, drawnSet)),
-    [selectedCards, drawnSet]
+    () => selectedCards.map((c) => evaluateCard(c, effectiveMarkedSet)),
+    [selectedCards, effectiveMarkedSet]
   );
 
   const hasMissingOne = evaluations.some((ev) => ev.missingOne && !ev.full);
   const hasFullBingo = evaluations.some((ev) => ev.full);
+
+  const handleManualMarkNumber = useCallback(
+    (num: number) => {
+      if (autoMark || phase !== 'playing') return;
+      if (!drawnSet.has(num)) {
+        setStatusBanner(`La balota ${getBallLetter(num)}-${num} aún no ha salido.`);
+        return;
+      }
+      setManualMarked((prev) => {
+        if (prev.has(num)) return prev;
+        const next = new Set(prev);
+        next.add(num);
+        return next;
+      });
+      playPopSfx('hit');
+      const count = selectedCards.filter((card) =>
+        card.grid.some((row) => row.includes(num))
+      ).length;
+      setStatusBanner(
+        `Marcado ${getBallLetter(num)}-${num} en ${count} ${count === 1 ? 'cartón' : 'cartones'} a la vez`
+      );
+    },
+    [autoMark, phase, drawnSet, playPopSfx, selectedCards]
+  );
+
+  const sendChatMessage = useCallback(
+    (rawText?: string) => {
+      const msg = (rawText ?? chatInput).trim();
+      if (!msg) return;
+      if (!isFriendlyChat(msg)) {
+        setStatusBanner('Mantengamos un ambiente positivo en el chat de mesa.');
+        return;
+      }
+      setChatMessages((prev) => [...prev.slice(-11), { id: Date.now(), sender: 'Tú', text: msg }]);
+      if (!rawText) setChatInput('');
+    },
+    [chatInput]
+  );
 
   // Stop timers helper
   const clearTimers = () => {
@@ -427,19 +495,20 @@ export const BingoGame: React.FC<BingoGameProps> = ({
       }
 
       if (fullHit) {
-        setStatusBanner(`¡BINGO! ¡Cartón lleno! +${newBonus} fichas`);
-        speakSpanish('¡Bingo! ¡Cartón lleno! ¡Felicitaciones!');
+        setStatusBanner(`¡BINGO! Ganó ${playerName} · Cartón lleno (+${newBonus} fichas)`);
+        speakSpanish(`¡Bingo! ¡Ganó ${playerName}! ¡Cartón lleno! ¡Felicitaciones!`);
+        recordAuditEvent(`${playerName} ganó en Bingo La Cruz (+${newBonus} fichas)`, 'juego', playerName);
         setPhase('won');
         onMatchFinish('win', Math.max(200, newBonus + totalBet * 5));
         return;
       }
 
       if (lineJustHit) {
-        setStatusBanner(`¡Línea completada! +${newBonus} fichas`);
-        speakSpanish('¡Línea!');
+        setStatusBanner(`¡Línea de ${playerName}! +${newBonus} fichas`);
+        speakSpanish(`¡Línea para ${playerName}!`);
       } else if (cornerJustHit) {
-        setStatusBanner(`¡Cuatro esquinas! +${newBonus} fichas`);
-        speakSpanish('¡Cuatro esquinas!');
+        setStatusBanner(`¡Cuatro esquinas de ${playerName}! +${newBonus} fichas`);
+        speakSpanish(`¡Cuatro esquinas para ${playerName}!`);
       } else if (hitCount > 0) {
         setStatusBanner(`¡Salió ${letter}-${nextBall}! Marcado en ${hitCount} ${hitCount === 1 ? 'cartón' : 'cartones'}`);
       } else {
@@ -482,14 +551,14 @@ export const BingoGame: React.FC<BingoGameProps> = ({
     }
     drawTimerRef.current = window.setInterval(() => {
       drawNextBall();
-    }, SPEED_MS[speed]);
+    }, Math.round(ballIntervalSec * 1000));
     return () => {
       if (drawTimerRef.current) {
         window.clearInterval(drawTimerRef.current);
         drawTimerRef.current = null;
       }
     };
-  }, [phase, autoCall, speed, drawNextBall]);
+  }, [phase, autoCall, ballIntervalSec, drawNextBall]);
 
   const startRound = () => {
     if (chips <= 0) {
@@ -509,6 +578,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
     setChips((prev) => prev - totalBet);
     setDeck(buildFairDeck());
     setDrawn([]);
+    setManualMarked(new Set());
     setClaimedLine({});
     setClaimedCorners({});
     setLastPayout(0);
@@ -527,8 +597,9 @@ export const BingoGame: React.FC<BingoGameProps> = ({
       setLastPayout(bonus);
       setPhase('won');
       playPopSfx('win');
-      speakSpanish('¡Bingo confirmado! ¡Ganaste el premio mayor!', true);
-      setStatusBanner(`¡BINGO! +${bonus} fichas extra`);
+      setStatusBanner(`¡BINGO! ¡Ganó ${playerName}! (+${bonus} fichas extra)`);
+      speakSpanish(`¡Bingo confirmado! ¡Ganó ${playerName} el premio mayor!`, true);
+      recordAuditEvent(`${playerName} cantó ¡BINGO! y ganó el premio mayor (+${bonus} fichas)`, 'juego', playerName);
       onMatchFinish('win', Math.max(300, bonus + roundBonusTotal));
       return;
     }
@@ -554,7 +625,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
   };
 
   const setCardCount = (count: number) => {
-    const safe = Math.max(1, Math.min(6, count));
+    const safe = Math.max(1, Math.min(10, count));
     setSelectedCardIds((prev) => {
       if (prev.length === safe) return prev;
       if (prev.length > safe) return prev.slice(0, safe);
@@ -575,7 +646,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
     const picked = fisherYates(pool, Math.random).slice(0, count).sort((a, b) => a - b);
     setSelectedCardIds(picked);
     setFocusedCardIdx(0);
-    setStatusBanner(`Cartones aleatorios listos (${picked.map((id) => `#${String(id).padStart(3, '0')}`).join(', ')})`);
+    setStatusBanner(`Tablas aleatorias listas (${picked.length})`);
   };
 
   const toggleCardId = (id: number) => {
@@ -584,7 +655,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
         if (prev.length <= 1) return prev;
         return prev.filter((item) => item !== id);
       }
-      if (prev.length >= 6) return [...prev.slice(1), id].sort((a, b) => a - b);
+      if (prev.length >= 10) return [...prev.slice(1), id].sort((a, b) => a - b);
       return [...prev, id].sort((a, b) => a - b);
     });
   };
@@ -603,9 +674,9 @@ export const BingoGame: React.FC<BingoGameProps> = ({
         setBetPerCard((b) => Math.min(5, b + 1));
       }
     } else if (dir === 'up') {
-      setSpeed((s) => (s === 'slow' ? 'normal' : s === 'normal' ? 'fast' : 'fast'));
+      setBallIntervalSec((s) => Math.max(MIN_BALL_SEC, Number((s - 0.3).toFixed(1))));
     } else if (dir === 'down') {
-      setSpeed((s) => (s === 'fast' ? 'normal' : s === 'normal' ? 'slow' : 'slow'));
+      setBallIntervalSec((s) => Math.min(MAX_BALL_SEC, Number((s + 0.3).toFixed(1))));
     }
   };
 
@@ -691,21 +762,35 @@ export const BingoGame: React.FC<BingoGameProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {(['slow', 'normal', 'fast'] as SpeedKey[]).map((sk) => (
-            <button
-              key={sk}
-              type="button"
-              onClick={() => setSpeed(sk)}
-              className={`min-h-[30px] px-2.5 rounded-full text-[10px] font-black cursor-pointer border transition-colors ${
-                speed === sk
-                  ? 'bg-[#ffd62e] border-white text-slate-950 shadow'
-                  : 'bg-[#1a224d]/80 border-white/20 text-blue-100 hover:border-white/50'
-              }`}
-            >
-              {SPEED_LABELS[sk]}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1a224d]/85 border border-white/20 text-[10px] font-black text-blue-100">
+            <span>Ritmo</span>
+            <input
+              type="range"
+              min={MIN_BALL_SEC}
+              max={MAX_BALL_SEC}
+              step={0.1}
+              value={ballIntervalSec}
+              onChange={(e) => setBallIntervalSec(Number(e.target.value))}
+              aria-label="Velocidad de salida de balotas"
+              className="w-20 sm:w-24 accent-[#ffd62e] cursor-pointer"
+            />
+            <span className="text-[#ffe370] tabular-nums min-w-[44px] text-right">
+              {ballIntervalSec.toFixed(1)}s/b
+            </span>
+          </label>
+          <button
+            type="button"
+            onClick={() => setAutoMark((v) => !v)}
+            className={`min-h-[30px] px-2.5 rounded-full text-[10px] font-black cursor-pointer border transition-colors ${
+              autoMark
+                ? 'bg-[#16b84e] border-emerald-200 text-white shadow'
+                : 'bg-amber-500 border-amber-100 text-slate-950 shadow'
+            }`}
+            title="Cambiar entre marcado automático o manual (al tocar un número se marca en todos tus cartones)"
+          >
+            {autoMark ? 'Auto-marcar' : 'Manual'}
+          </button>
           <button
             type="button"
             onClick={() => setShowMasterBoard((v) => !v)}
@@ -733,14 +818,28 @@ export const BingoGame: React.FC<BingoGameProps> = ({
             </button>
           )}
           {phase === 'playing' && (
-            <button
-              type="button"
-              onClick={drawNextBall}
-              disabled={isSpinning}
-              className="min-h-[36px] px-4 rounded-full bg-gradient-to-b from-[#ffe46b] to-[#f0a50a] border-2 border-white text-[#3a2200] font-display font-black text-xs cursor-pointer disabled:opacity-50 shadow"
-            >
-              Sacar bola
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setAutoCall((a) => !a)}
+                className={`min-h-[36px] px-3.5 rounded-full border-2 font-display font-black text-xs inline-flex items-center gap-1 cursor-pointer shadow ${
+                  autoCall
+                    ? 'bg-sky-600 hover:bg-sky-500 border-sky-200 text-white'
+                    : 'bg-emerald-500 hover:bg-emerald-400 border-emerald-100 text-slate-950'
+                }`}
+              >
+                {autoCall ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                <span>{autoCall ? 'Pausa' : 'Reanudar'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={drawNextBall}
+                disabled={isSpinning}
+                className="min-h-[36px] px-4 rounded-full bg-gradient-to-b from-[#ffe46b] to-[#f0a50a] border-2 border-white text-[#3a2200] font-display font-black text-xs cursor-pointer disabled:opacity-50 shadow"
+              >
+                Sacar bola
+              </button>
+            </>
           )}
           {(phase === 'won' || phase === 'gameover') && (
             <button
@@ -758,14 +857,14 @@ export const BingoGame: React.FC<BingoGameProps> = ({
       {/* Lobby Configurator */}
       {phase === 'lobby' && (
         <div className="rounded-2xl bg-[#10173d]/75 border border-white/15 p-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-black text-blue-100 mr-0.5">Cartones:</span>
-            {[1, 2, 3, 4, 5, 6].map((cnt) => (
+          <div className="flex items-center gap-1 flex-wrap">
+            <span className="text-[11px] font-black text-blue-100 mr-0.5">Tablas (máx 10):</span>
+            {[1, 2, 3, 4, 5, 6, 8, 10].map((cnt) => (
               <button
                 key={cnt}
                 type="button"
                 onClick={() => setCardCount(cnt)}
-                className={`w-7 h-7 rounded-full font-black text-xs cursor-pointer border ${
+                className={`min-w-[26px] h-7 px-1 rounded-full font-black text-[11px] cursor-pointer border ${
                   selectedCardIds.length === cnt
                     ? 'bg-[#ffd62e] text-slate-950 border-white shadow'
                     : 'bg-[#1c265a] text-blue-100 border-white/20 hover:border-white/50'
@@ -788,7 +887,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
               className="min-h-[28px] px-2.5 rounded-full bg-[#1c265a] hover:bg-[#2a387d] border border-[#ffd62e]/50 text-[10px] font-bold text-[#ffd62e] inline-flex items-center gap-1 cursor-pointer"
             >
               <LayoutGrid className="w-3 h-3" />
-              <span>100 cartones</span>
+              <span>100 tablas</span>
             </button>
           </div>
 
@@ -935,125 +1034,183 @@ export const BingoGame: React.FC<BingoGameProps> = ({
           </div>
         </div>
 
-        {/* CENTER COLUMN: Glossy Cream/Beige Rounded Playable Card(s) */}
-        <div
-          className={`grid gap-3 ${
-            selectedCards.length === 1
-              ? 'grid-cols-1 max-w-sm mx-auto w-full'
-              : selectedCards.length === 2
-                ? 'grid-cols-1 sm:grid-cols-2'
-                : 'grid-cols-1 sm:grid-cols-2'
-          }`}
-        >
-          {selectedCards.map((card, idx) => {
-            const ev = evaluations[idx];
-            const isFocused = idx === focusedCardIdx;
-            const colHeaders: Record<BingoLetter, string> = {
-              B: 'from-[#f2786d] to-[#cc4338]',
-              I: 'from-[#ffdc63] to-[#e09d12]',
-              N: 'from-[#a0e65c] to-[#4fa827]',
-              G: 'from-[#5ad9be] to-[#1e917d]',
-              O: 'from-[#cf92ec] to-[#8f44b8]',
-            };
-            const dabRings = [
-              'bg-gradient-to-b from-[#ff7a6b] to-[#c92820] border-[#ffd3ce] text-white',
-              'bg-gradient-to-b from-[#ffe259] to-[#d99109] border-[#fff4bf] text-[#3a2200]',
-              'bg-gradient-to-b from-[#89ee4c] to-[#32991e] border-[#dcffd0] text-white',
-              'bg-gradient-to-b from-[#54c8ff] to-[#1d75c9] border-[#cfefff] text-white',
-              'bg-gradient-to-b from-[#da88ff] to-[#8b30bd] border-[#f4d8ff] text-white',
-            ];
-            return (
-              <div
-                key={card.id}
-                className={`rounded-3xl bg-white p-2 shadow-[0_10px_28px_rgba(0,0,0,0.45)] border-[3px] transition-all ${
-                  ev.full
-                    ? 'border-[#ffd62e] ring-4 ring-[#ffd62e]/70'
-                    : ev.line || ev.corners
-                      ? 'border-[#4ade80] ring-2 ring-[#4ade80]/50'
-                      : isFocused
-                        ? 'border-[#ff9c42]'
-                        : 'border-[#e85d52]'
+        {/* CENTER COLUMN: Compact Responsive Playable Cards (up to 10 visible at once, auto-sorted by closest win) */}
+        <div className="space-y-2 min-w-0">
+          {selectedCards.length >= 3 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[#0e1538]/80 border border-white/15 text-[10px]">
+              <span className="font-bold text-blue-100">
+                Vista compacta: {selectedCards.length} tablas en pantalla
+              </span>
+              <button
+                type="button"
+                onClick={() => setAutoSortBest((v) => !v)}
+                className={`px-2 py-0.5 rounded-full font-black cursor-pointer border ${
+                  autoSortBest
+                    ? 'bg-[#16b84e] border-emerald-200 text-white'
+                    : 'bg-slate-800 border-white/20 text-slate-200'
                 }`}
               >
-                <div className="flex items-center justify-between px-1 mb-1">
-                  <span className="text-[11px] font-display font-black text-[#472c18]">
-                    Cartón {card.label}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {ev.full && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#ffd62e] text-slate-950 text-[9px] font-black">
-                        ¡BINGO!
-                      </span>
-                    )}
-                    {!ev.full && ev.line && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#16b84e] text-white text-[9px] font-black">
-                        LÍNEA
-                      </span>
-                    )}
-                    {!ev.full && ev.corners && (
-                      <span className="px-2 py-0.5 rounded-full bg-sky-500 text-white text-[9px] font-black">
-                        4 ESQ
-                      </span>
-                    )}
-                    {!ev.full && ev.missingOne && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black">
-                        FALTA 1
-                      </span>
-                    )}
-                  </div>
-                </div>
+                {autoSortBest ? 'Orden: más cerca primero' : 'Orden: numérico'}
+              </button>
+            </div>
+          )}
 
-                {/* Colorful Glossy B I N G O Header */}
-                <div className="grid grid-cols-5 gap-1 mb-1">
-                  {LETTERS.map((l) => (
-                    <div
-                      key={l}
-                      className={`h-9 sm:h-10 rounded-xl bg-gradient-to-b ${colHeaders[l]} text-white font-display font-black text-xl sm:text-2xl flex items-center justify-center shadow-[inset_0_2px_2px_rgba(255,255,255,0.45),0_2px_4px_rgba(0,0,0,0.2)] [text-shadow:0_2px_0_rgba(61,32,12,0.85)]`}
-                    >
-                      {l}
+          {!autoMark && phase === 'playing' && (
+            <div className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-300/60 text-[10px] font-bold text-amber-100">
+              Modo manual activo: toca cualquier número que ya salió para marcarlo en todos tus cartones a la vez.
+            </div>
+          )}
+
+          <div
+            className={`max-h-[430px] overflow-y-auto pr-1 grid gap-2 ${
+              selectedCards.length === 1
+                ? 'grid-cols-1 max-w-xs mx-auto w-full'
+                : selectedCards.length === 2
+                  ? 'grid-cols-2 max-w-xl mx-auto w-full'
+                  : selectedCards.length <= 4
+                    ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
+                    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+            }`}
+          >
+            {selectedCards
+              .map((card, idx) => {
+                const ev = evaluations[idx];
+                const hits = card.grid.reduce(
+                  (acc, row) => acc + row.filter((n) => n === null || effectiveMarkedSet.has(n)).length,
+                  0
+                );
+                const priority =
+                  (ev.full ? 1000 : 0) +
+                  (ev.line ? 400 : 0) +
+                  (ev.corners ? 250 : 0) +
+                  (ev.missingOne ? 120 : 0) +
+                  hits;
+                return { card, idx, ev, hits, priority };
+              })
+              .sort((a, b) => (autoSortBest && phase === 'playing' ? b.priority - a.priority : a.idx - b.idx))
+              .map(({ card, idx, ev, hits }) => {
+                const isFocused = idx === focusedCardIdx;
+                const isDense = selectedCards.length >= 3;
+                const isUltraDense = selectedCards.length >= 5;
+                const colHeaders: Record<BingoLetter, string> = {
+                  B: 'from-[#f2786d] to-[#cc4338]',
+                  I: 'from-[#ffdc63] to-[#e09d12]',
+                  N: 'from-[#a0e65c] to-[#4fa827]',
+                  G: 'from-[#5ad9be] to-[#1e917d]',
+                  O: 'from-[#cf92ec] to-[#8f44b8]',
+                };
+                const dabRings = [
+                  'bg-gradient-to-b from-[#ff7a6b] to-[#c92820] border-[#ffd3ce] text-white',
+                  'bg-gradient-to-b from-[#ffe259] to-[#d99109] border-[#fff4bf] text-[#3a2200]',
+                  'bg-gradient-to-b from-[#89ee4c] to-[#32991e] border-[#dcffd0] text-white',
+                  'bg-gradient-to-b from-[#54c8ff] to-[#1d75c9] border-[#cfefff] text-white',
+                  'bg-gradient-to-b from-[#da88ff] to-[#8b30bd] border-[#f4d8ff] text-white',
+                ];
+                return (
+                  <div
+                    key={card.id}
+                    className={`rounded-2xl bg-white ${isUltraDense ? 'p-1' : 'p-1.5'} shadow-md border-2 transition-all ${
+                      ev.full
+                        ? 'border-[#ffd62e] ring-2 ring-[#ffd62e]'
+                        : ev.line || ev.corners
+                          ? 'border-[#4ade80] ring-2 ring-[#4ade80]/60'
+                          : ev.missingOne
+                            ? 'border-amber-400 ring-1 ring-amber-300'
+                            : isFocused
+                              ? 'border-[#ff9c42]'
+                              : 'border-[#e85d52]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between px-0.5 mb-0.5 gap-1">
+                      <span className={`${isUltraDense ? 'text-[9px]' : 'text-[10px]'} font-display font-black text-[#472c18] tabular-nums`}>
+                        {card.label} · {hits}/25
+                      </span>
+                      <div className="flex items-center gap-0.5">
+                        {ev.full && (
+                          <span className="px-1 py-px rounded bg-[#ffd62e] text-slate-950 text-[7.5px] font-black">
+                            BINGO
+                          </span>
+                        )}
+                        {!ev.full && ev.line && (
+                          <span className="px-1 py-px rounded bg-[#16b84e] text-white text-[7.5px] font-black">
+                            LÍNEA
+                          </span>
+                        )}
+                        {!ev.full && ev.corners && (
+                          <span className="px-1 py-px rounded bg-sky-500 text-white text-[7.5px] font-black">
+                            4E
+                          </span>
+                        )}
+                        {!ev.full && ev.missingOne && (
+                          <span className="px-1 py-px rounded bg-amber-500 text-slate-950 text-[7.5px] font-black">
+                            -1
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  ))}
-                </div>
 
-                {/* 5x5 Cream Glossy Grid with Circular Dab Rings */}
-                <div className="grid grid-cols-5 gap-1">
-                  {card.grid.map((row, r) =>
-                    row.map((num, c) => {
-                      const isFree = num === null;
-                      const marked = isFree || drawnSet.has(num);
-                      const isLatest = num !== null && num === currentBall;
-                      return (
+                    {/* Compact Colorful B I N G O Header */}
+                    <div className={`grid grid-cols-5 ${isDense ? 'gap-0.5 mb-0.5' : 'gap-1 mb-1'}`}>
+                      {LETTERS.map((l) => (
                         <div
-                          key={`${r}-${c}`}
-                          className={`aspect-square rounded-xl bg-gradient-to-b from-[#f3e7c9] to-[#dfcea6] border border-[#cfbc90] shadow-[inset_0_1px_1px_rgba(255,255,255,0.75)] flex items-center justify-center relative ${
-                            isLatest ? 'ring-2 ring-[#ffe35b]' : ''
-                          }`}
+                          key={l}
+                          className={`${isUltraDense ? 'h-4 text-[10px] rounded' : isDense ? 'h-5 text-xs rounded-md' : 'h-7 text-sm rounded-lg'} bg-gradient-to-b ${colHeaders[l]} text-white font-display font-black flex items-center justify-center shadow-inner`}
                         >
-                          {isFree ? (
-                            <span className="w-[82%] h-[82%] rounded-full bg-gradient-to-b from-[#9ef55a] to-[#3ca621] border-2 border-[#e2ffd1] shadow-md flex items-center justify-center text-white font-black text-[10px]">
-                              ★
-                            </span>
-                          ) : marked ? (
-                            <span
-                              className={`w-[84%] h-[84%] rounded-full border-2 shadow-[0_2px_6px_rgba(0,0,0,0.25),inset_0_2px_3px_rgba(255,255,255,0.5)] flex items-center justify-center font-display font-black text-sm sm:text-lg tabular-nums transition-transform ${
-                                dabRings[c % dabRings.length]
-                              } ${isLatest ? 'scale-110 animate-pulse' : ''}`}
-                            >
-                              {num}
-                            </span>
-                          ) : (
-                            <span className="font-display font-black text-base sm:text-xl text-[#2d1a0d] tabular-nums">
-                              {num}
-                            </span>
-                          )}
+                          {l}
                         </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                      ))}
+                    </div>
+
+                    {/* Compact 5x5 Cream Grid */}
+                    <div className={`grid grid-cols-5 ${isDense ? 'gap-0.5' : 'gap-1'}`}>
+                      {card.grid.map((row, r) =>
+                        row.map((num, c) => {
+                          const isFree = num === null;
+                          const marked = isFree || effectiveMarkedSet.has(num);
+                          const calledPending = !autoMark && num !== null && drawnSet.has(num) && !marked;
+                          const isLatest = num !== null && num === currentBall;
+                          return (
+                            <button
+                              key={`${r}-${c}`}
+                              type="button"
+                              disabled={isFree || autoMark || phase !== 'playing'}
+                              onClick={() => {
+                                if (num !== null) handleManualMarkNumber(num);
+                              }}
+                              className={`aspect-square ${isUltraDense ? 'rounded-[4px]' : 'rounded-md'} bg-gradient-to-b from-[#f3e7c9] to-[#dfcea6] border flex items-center justify-center relative ${
+                                calledPending
+                                  ? 'border-amber-500 ring-2 ring-amber-400/90 animate-pulse cursor-pointer'
+                                  : isLatest
+                                    ? 'border-[#cfbc90] ring-1 ring-[#ffe35b]'
+                                    : 'border-[#cfbc90]'
+                              } ${!autoMark && !isFree && phase === 'playing' ? 'cursor-pointer active:scale-95' : 'cursor-default'}`}
+                            >
+                              {isFree ? (
+                                <span className={`w-[82%] h-[82%] rounded-full bg-gradient-to-b from-[#9ef55a] to-[#3ca621] border border-[#e2ffd1] flex items-center justify-center text-white font-black ${isUltraDense ? 'text-[7px]' : 'text-[9px]'}`}>
+                                  ★
+                                </span>
+                              ) : marked ? (
+                                <span
+                                  className={`w-[88%] h-[88%] rounded-full border flex items-center justify-center font-display font-black tabular-nums ${
+                                    isUltraDense ? 'text-[8.5px] sm:text-[10px]' : isDense ? 'text-[10px] sm:text-xs' : 'text-xs sm:text-sm'
+                                  } ${dabRings[c % dabRings.length]} ${isLatest ? 'scale-110 animate-pulse' : ''}`}
+                                >
+                                  {num}
+                                </span>
+                              ) : (
+                                <span className={`font-display font-black text-[#2d1a0d] tabular-nums ${isUltraDense ? 'text-[8.5px] sm:text-[10px]' : isDense ? 'text-[10px] sm:text-xs' : 'text-xs sm:text-sm'}`}>
+                                  {num}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
         </div>
 
         {/* RIGHT COLUMN: "Otros jugadores" Mini-Cards Strip */}
@@ -1101,6 +1258,60 @@ export const BingoGame: React.FC<BingoGameProps> = ({
         </div>
       </div>
 
+      {/* Compact Positive-Only Chat de mesa */}
+      <div className="rounded-2xl bg-[#111942]/80 border border-white/15 p-2 space-y-1.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 text-[10px] font-black text-sky-200 uppercase tracking-wide">
+            <MessageCircle className="w-3.5 h-3.5 text-[#ffe370]" />
+            <span>Chat de mesa</span>
+          </div>
+          <div className="flex items-center gap-1 flex-wrap">
+            {BINGO_QUICK_CHAT.map((phrase) => (
+              <button
+                key={phrase}
+                type="button"
+                onClick={() => sendChatMessage(phrase)}
+                className="px-2 py-0.5 rounded-full bg-[#1c265a] hover:bg-[#2a387d] border border-white/15 text-[10px] font-bold text-blue-100 cursor-pointer"
+              >
+                {phrase}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="max-h-16 overflow-y-auto space-y-0.5 pr-1">
+          {chatMessages.map((m) => (
+            <p key={m.id} className="text-[11px] leading-snug text-blue-100">
+              <span className="font-black text-[#ffe370]">{m.sender}: </span>
+              <span>{m.text}</span>
+            </p>
+          ))}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendChatMessage();
+          }}
+          className="flex items-center gap-1.5"
+        >
+          <input
+            type="text"
+            value={chatInput}
+            onChange={(e) => setChatInput(e.target.value)}
+            maxLength={90}
+            placeholder="Escribe un saludo o ánimo positivo..."
+            className="flex-1 min-h-[32px] px-3 rounded-full bg-[#0d1233] border border-white/20 text-[11px] text-white placeholder:text-slate-400 focus:outline-none focus:border-[#ffe370]"
+          />
+          <button
+            type="submit"
+            aria-label="Enviar mensaje al chat de mesa"
+            className="min-h-[32px] px-3 rounded-full bg-[#16b84e] hover:bg-[#1ed45b] text-white text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Send className="w-3 h-3" />
+            <span className="hidden sm:inline">Enviar</span>
+          </button>
+        </form>
+      </div>
+
       {/* Game Over / Win Overlay Banner */}
       {phase === 'gameover' && (
         <div className="rounded-2xl bg-slate-950/95 border-2 border-[#ffd62e] p-5 text-center space-y-2.5">
@@ -1129,7 +1340,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
                   Los 100 cartones oficiales de Bingo La Cruz
                 </h3>
                 <p className="text-[11px] text-slate-300">
-                  Seleccionados: {selectedCardIds.length} / 6 ({selectedCardIds.map((id) => `#${String(id).padStart(3, '0')}`).join(', ')})
+                  Seleccionadas: {selectedCardIds.length} / 10 ({selectedCardIds.map((id) => `#${String(id).padStart(3, '0')}`).join(', ')})
                 </p>
               </div>
               <button

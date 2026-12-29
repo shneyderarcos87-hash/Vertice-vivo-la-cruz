@@ -81,6 +81,7 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
   onRequireAuth,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'public' | 'my_gallery'>('public');
   const [showUploadForm, setShowUploadForm] = useState(false);
 
   const [photoTitle, setPhotoTitle] = useState('');
@@ -99,6 +100,8 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+
   const galleryPosts = useMemo(() => {
     const merged = new Map<string, ParsedPost>();
     posts
@@ -110,13 +113,33 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
         if (!merged.has(p.id)) merged.set(p.id, p);
       });
 
-    const list = Array.from(merged.values()).sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
+    const now = Date.now();
+    const list = Array.from(merged.values())
+      .filter((p) => {
+        if (viewMode === 'my_gallery') {
+          return Boolean(currentUserId && p.owner_id === currentUserId);
+        }
+        // Public gallery photos stay visible for 5 days, then remain only in author's personal gallery
+        const ageMs = now - new Date(p.created_at).getTime();
+        return ageMs <= FIVE_DAYS_MS;
+      })
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
     if (selectedCategory === 'all') return list;
     return list.filter((p) => p.meta.specs?.['Categoría'] === selectedCategory);
-  }, [posts, myPosts, selectedCategory]);
+  }, [posts, myPosts, selectedCategory, viewMode, currentUserId]);
+
+  const myGalleryCount = useMemo(() => {
+    if (!currentUserId) return 0;
+    const ids = new Set<string>();
+    posts.forEach((p) => {
+      if (p.category === 'lugares' && p.owner_id === currentUserId) ids.add(p.id);
+    });
+    myPosts.forEach((p) => {
+      if (p.category === 'lugares' && p.owner_id === currentUserId) ids.add(p.id);
+    });
+    return ids.size;
+  }, [posts, myPosts, currentUserId]);
 
   const handleOpenUpload = () => {
     if (!currentUserId || isGuest) {
@@ -226,7 +249,7 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
             <span>Mejores Lugares y Fotos de La Cruz</span>
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Captura con tu celular paisajes, ocasos, montañas y sitios turísticos. Califica con 5 estrellas y comenta cada foto.
+            Las mejores fotos se destacan públicamente por <b>5 días</b> y quedan guardadas para siempre en <b>tu galería personal</b>.
           </p>
         </div>
 
@@ -471,6 +494,40 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
         </form>
       )}
 
+      {/* Mode Tabs: Public 5-day Gallery vs Personal Permanent Gallery */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setViewMode('public')}
+          className={`min-h-[42px] px-4 py-2 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-2 cursor-pointer ${
+            viewMode === 'public'
+              ? 'bg-[#16b84e] text-white border-[#16b84e]'
+              : 'bg-white dark:bg-[#161f27] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+          }`}
+        >
+          <Mountain className="w-4 h-4" />
+          <span>Mejores fotos (últimos 5 días)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (!currentUserId || isGuest) {
+              onRequireAuth();
+              return;
+            }
+            setViewMode('my_gallery');
+          }}
+          className={`min-h-[42px] px-4 py-2 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-2 cursor-pointer ${
+            viewMode === 'my_gallery'
+              ? 'bg-[#ffd62e] text-slate-950 border-[#ffd62e]'
+              : 'bg-white dark:bg-[#161f27] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+          }`}
+        >
+          <ImageIcon className="w-4 h-4" />
+          <span>Mi galería personal ({myGalleryCount})</span>
+        </button>
+      </div>
+
       {/* Filter Bar */}
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {PHOTO_CATEGORIES.map((cat) => (
@@ -570,11 +627,21 @@ export const PhotoPlacesView: React.FC<PhotoPlacesViewProps> = ({
                     />
                     <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-xs text-white font-semibold">
                       <span className="truncate">{subCat}</span>
-                      {post.status === 'pending' && (
-                        <span className="text-[11px] text-[#ffd62e] shrink-0">
-                          Pendiente de aprobación
-                        </span>
-                      )}
+                      {(() => {
+                        const ageMs = Date.now() - new Date(post.created_at).getTime();
+                        const daysLeft = Math.ceil((FIVE_DAYS_MS - ageMs) / (24 * 60 * 60 * 1000));
+                        if (post.status === 'pending') {
+                          return <span className="text-[11px] text-[#ffd62e] shrink-0">Pendiente</span>;
+                        }
+                        if (daysLeft <= 0) {
+                          return <span className="text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-amber-300 shrink-0">Solo en tu galería</span>;
+                        }
+                        return (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-emerald-300 shrink-0">
+                            {daysLeft}d pública
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
 
