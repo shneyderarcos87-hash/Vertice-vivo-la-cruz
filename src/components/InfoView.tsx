@@ -1,8 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  CheckCircle2,
   Compass,
+  Download,
   Eye,
+  FileText,
   HelpCircle,
+  Loader2,
   MessageCircle,
   Mountain,
   PhoneCall,
@@ -51,6 +55,32 @@ export const InfoView: React.FC<InfoViewProps> = ({
   const ytUrl = normalizeUrl(socialYoutube);
   const xUrl = normalizeUrl(socialX);
   const thUrl = normalizeUrl(socialThreads);
+  const [guideStatus, setGuideStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+
+  const handleDownloadGuide = async () => {
+    try {
+      setGuideStatus('loading');
+      const res = await fetch('/Guia_Completa_Vertice_Vivo.docx', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buffer = await res.arrayBuffer();
+      const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Guia_Completa_Vertice_Vivo.docx';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setGuideStatus('done');
+      setTimeout(() => setGuideStatus('idle'), 5000);
+    } catch {
+      setGuideStatus('error');
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -113,6 +143,54 @@ export const InfoView: React.FC<InfoViewProps> = ({
               Consolidar a Vértice Vivo como el motor económico y social de La Cruz y el norte de Nariño, fortaleciendo la economía circular local para que cada peso invertido dinamice los negocios y oportunidades de nuestra tierra.
             </p>
           </div>
+        </div>
+      </div>
+
+      {/* Downloadable Official Word Guide */}
+      <div className="rounded-3xl bg-gradient-to-br from-[#0f172a] via-[#0d3b20] to-[#16b84e] text-white p-5 sm:p-6 shadow-md flex flex-col sm:flex-row sm:items-center gap-4 border border-emerald-400/30">
+        <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+          <FileText className="w-6 h-6 text-[#ffd62e]" />
+        </div>
+        <div className="flex-1 space-y-1">
+          <h2 className="font-display text-lg font-extrabold text-white">
+            Guía Oficial Completa de Vértice Vivo (.docx)
+          </h2>
+          <p className="text-xs sm:text-sm text-emerald-50/90 leading-relaxed">
+            Documento de Word organizado en 12 capítulos con 15 imágenes: misión, economía circular, roles, comercio, empeños, mototaxis, farmacias, Vértice Box, los 12 juegos y panel administrador (1,34 MB).
+          </p>
+          {guideStatus === 'done' && (
+            <p className="text-xs font-bold text-[#ffd62e] flex items-center gap-1.5 pt-0.5">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>¡Descarga iniciada! Revisa la carpeta de Descargas de tu dispositivo.</span>
+            </p>
+          )}
+          {guideStatus === 'error' && (
+            <p className="text-xs font-semibold text-amber-200 pt-0.5">
+              No se pudo iniciar la descarga automática. Prueba el enlace directo de respaldo.
+            </p>
+          )}
+        </div>
+        <div className="flex flex-col sm:items-end gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleDownloadGuide}
+            disabled={guideStatus === 'loading'}
+            className="min-h-[46px] px-5 py-2.5 rounded-2xl bg-[#ffd62e] hover:bg-amber-300 text-[#0f172a] font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer disabled:opacity-75"
+          >
+            {guideStatus === 'loading' ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            <span>{guideStatus === 'loading' ? 'Descargando...' : 'Descargar Word (.docx)'}</span>
+          </button>
+          <a
+            href="/Guia_Completa_Vertice_Vivo.docx"
+            download="Guia_Completa_Vertice_Vivo.docx"
+            className="text-[11px] font-semibold text-emerald-100 hover:text-white underline text-center"
+          >
+            Enlace directo de respaldo
+          </a>
         </div>
       </div>
 

@@ -170,6 +170,33 @@ export default defineConfig(() => {
           return null;
         },
       },
+      // Serve Word (.docx) files with explicit OOXML MIME type and attachment header
+      // so direct navigation triggers an immediate download instead of an unknown stream.
+      {
+        name: 'serve-docx-download',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const rawUrl = (req.url || '').split('?')[0];
+            if (!rawUrl.toLowerCase().endsWith('.docx')) {
+              return next();
+            }
+            const safeRel = path.normalize(rawUrl).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^\/+/, '');
+            const filePath = path.resolve(__dirname, 'public', safeRel);
+            if (!filePath.startsWith(path.resolve(__dirname, 'public')) || !fs.existsSync(filePath)) {
+              return next();
+            }
+            const filename = path.basename(filePath);
+            res.setHeader(
+              'Content-Type',
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            );
+            res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+            res.setHeader('Cache-Control', 'no-cache');
+            return fs.createReadStream(filePath).pipe(res);
+          });
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
