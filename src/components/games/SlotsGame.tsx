@@ -35,35 +35,43 @@ interface SlotSymbol {
   emoji: string;
 }
 
-// 14 glossy cartoon casino symbols inspired by the user's slot spritesheet (no watermarks)
+// Expanded glossy fruits, objects & animals casino symbols (3-reel matrix with exciting win odds)
 const SYMBOLS: SlotSymbol[] = [
-  { id: 'seven', label: '7 Dorado', weight: 4, m3: 15, m4: 45, m5: 150, accent: '#38bdf8', badge: '7', emoji: '7️⃣' },
-  { id: 'diamond', label: 'Diamante', weight: 6, m3: 10, m4: 30, m5: 90, accent: '#60a5fa', emoji: '💎' },
-  { id: 'trophy', label: 'Copa Oro', weight: 7, m3: 8, m4: 22, m5: 65, accent: '#facc15', emoji: '🏆' },
-  { id: 'coin', label: 'Moneda', weight: 9, m3: 6, m4: 18, m5: 50, accent: '#fbbf24', emoji: '🪙' },
-  { id: 'horseshoe', label: 'Herradura', weight: 10, m3: 5, m4: 14, m5: 38, accent: '#f59e0b', emoji: '🧲' },
-  { id: 'clover', label: 'Trébol', weight: 11, m3: 4, m4: 12, m5: 32, accent: '#4ade80', emoji: '🍀' },
-  { id: 'dollar', label: 'Dólar $', weight: 11, m3: 4, m4: 11, m5: 28, accent: '#22c55e', badge: '$', emoji: '💲' },
-  { id: 'heart', label: 'Corazón', weight: 12, m3: 3, m4: 9, m5: 24, accent: '#fb7185', emoji: '💖' },
-  { id: 'ace', label: 'As (A)', weight: 13, m3: 3, m4: 8, m5: 20, accent: '#ef4444', badge: 'A', emoji: '🅰️' },
-  { id: 'strawberry', label: 'Fresa', weight: 14, m3: 2.5, m4: 6, m5: 16, accent: '#f43f5e', emoji: '🍓' },
-  { id: 'watermelon', label: 'Sandía', weight: 15, m3: 2, m4: 5, m5: 12, accent: '#22c55e', emoji: '🍉' },
-  { id: 'cherry', label: 'Cerezas', weight: 16, m3: 1.5, m4: 4, m5: 10, accent: '#ef4444', emoji: '🍒' },
-  { id: 'lemon', label: 'Limón', weight: 16, m3: 1.5, m4: 4, m5: 10, accent: '#fde047', emoji: '🍋' },
+  { id: 'seven', label: '7 Dorado', weight: 6, m3: 20, m4: 50, m5: 150, accent: '#38bdf8', badge: '7', emoji: '7️⃣' },
+  { id: 'diamond', label: 'Diamante', weight: 7, m3: 14, m4: 35, m5: 90, accent: '#60a5fa', emoji: '💎' },
+  { id: 'crown', label: 'Corona', weight: 8, m3: 12, m4: 28, m5: 75, accent: '#facc15', emoji: '👑' },
+  { id: 'trophy', label: 'Copa Oro', weight: 9, m3: 10, m4: 24, m5: 65, accent: '#facc15', emoji: '🏆' },
+  { id: 'star', label: 'Estrella', weight: 10, m3: 8, m4: 20, m5: 55, accent: '#fde047', emoji: '⭐' },
+  { id: 'bell', label: 'Campana', weight: 11, m3: 7, m4: 18, m5: 48, accent: '#fbbf24', emoji: '🔔' },
+  { id: 'coin', label: 'Moneda', weight: 12, m3: 6, m4: 16, m5: 44, accent: '#fbbf24', emoji: '🪙' },
+  { id: 'lion', label: 'León', weight: 11, m3: 8, m4: 20, m5: 52, accent: '#f59e0b', emoji: '🦁' },
+  { id: 'tiger', label: 'Tigre', weight: 11, m3: 8, m4: 20, m5: 52, accent: '#fb923c', emoji: '🐯' },
+  { id: 'panda', label: 'Panda', weight: 12, m3: 6, m4: 16, m5: 40, accent: '#e2e8f0', emoji: '🐼' },
+  { id: 'eagle', label: 'Águila', weight: 11, m3: 7, m4: 18, m5: 46, accent: '#94a3b8', emoji: '🦅' },
+  { id: 'butterfly', label: 'Mariposa', weight: 12, m3: 6, m4: 15, m5: 38, accent: '#38bdf8', emoji: '🦋' },
+  { id: 'clover', label: 'Trébol', weight: 13, m3: 5, m4: 12, m5: 32, accent: '#4ade80', emoji: '🍀' },
+  { id: 'strawberry', label: 'Fresa', weight: 15, m3: 4, m4: 9, m5: 22, accent: '#f43f5e', emoji: '🍓' },
+  { id: 'watermelon', label: 'Sandía', weight: 15, m3: 4, m4: 8, m5: 20, accent: '#22c55e', emoji: '🍉' },
+  { id: 'grape', label: 'Uva', weight: 16, m3: 3.5, m4: 7, m5: 18, accent: '#a855f7', emoji: '🍇' },
+  { id: 'orange', label: 'Naranja', weight: 16, m3: 3.5, m4: 7, m5: 18, accent: '#fb923c', emoji: '🍊' },
+  { id: 'banana', label: 'Banana', weight: 16, m3: 3, m4: 6, m5: 15, accent: '#fde047', emoji: '🍌' },
+  { id: 'cherry', label: 'Cerezas', weight: 18, m3: 3, m4: 6, m5: 14, accent: '#ef4444', emoji: '🍒' },
+  { id: 'lemon', label: 'Limón', weight: 18, m3: 2.5, m4: 5, m5: 12, accent: '#fde047', emoji: '🍋' },
 ];
 
 const TOTAL_WEIGHT = SYMBOLS.reduce((acc, s) => acc + s.weight, 0);
 const INITIAL_DEMO_COINS = 500;
 const BET_STEPS = [10, 20, 50, 100, 200] as const;
+const CELL_H = 78; // Exact pixel height per reel cell (3 rows = 234px viewport)
+const STRIP_LEN = 22; // Total symbols rendered per continuous vertical reel strip
 
-// 6 classic paylines over a 4x4 grid (row index 0..3 per reel 0..3)
-const PAYLINES: Array<{ name: string; color: string; rows: [number, number, number, number] }> = [
-  { name: 'Fila 1', color: '#38bdf8', rows: [0, 0, 0, 0] },
-  { name: 'Fila 2', color: '#fde047', rows: [1, 1, 1, 1] },
-  { name: 'Fila 3', color: '#4ade80', rows: [2, 2, 2, 2] },
-  { name: 'Fila 4', color: '#c084fc', rows: [3, 3, 3, 3] },
-  { name: 'Diagonal ↘', color: '#f472b6', rows: [0, 1, 2, 3] },
-  { name: 'Diagonal ↗', color: '#fb923c', rows: [3, 2, 1, 0] },
+// 5 classic paylines over a 3x3 grid (row index 0..2 per reel 0..2)
+const PAYLINES: Array<{ name: string; color: string; rows: [number, number, number] }> = [
+  { name: 'Fila 1', color: '#38bdf8', rows: [0, 0, 0] },
+  { name: 'Fila 2', color: '#fde047', rows: [1, 1, 1] },
+  { name: 'Fila 3', color: '#4ade80', rows: [2, 2, 2] },
+  { name: 'Diagonal ↘', color: '#f472b6', rows: [0, 1, 2] },
+  { name: 'Diagonal ↗', color: '#fb923c', rows: [2, 1, 0] },
 ];
 
 function pickSym(): SlotSymbol {
@@ -76,7 +84,34 @@ function pickSym(): SlotSymbol {
 }
 
 function makeGrid(): SlotSymbol[][] {
-  return Array.from({ length: 4 }, () => [pickSym(), pickSym(), pickSym(), pickSym()]);
+  // Subtle luck boost for rewarding play
+  const col0 = [pickSym(), pickSym(), pickSym()];
+  const lucky = Math.random() < 0.28;
+  const luckyRow = Math.floor(Math.random() * 3);
+  const col1 = [pickSym(), pickSym(), pickSym()];
+  const col2 = [pickSym(), pickSym(), pickSym()];
+  if (lucky) {
+    col1[luckyRow] = col0[luckyRow];
+    if (Math.random() < 0.58) col2[luckyRow] = col0[luckyRow];
+  }
+  return [col0, col1, col2];
+}
+
+function buildReelStrip(topSymbols: SlotSymbol[], tailSymbols?: SlotSymbol[]): SlotSymbol[] {
+  const middle = Array.from({ length: STRIP_LEN - 6 }, () => pickSym());
+  const bottom = tailSymbols ?? [pickSym(), pickSym(), pickSym()];
+  return [...topSymbols, ...middle, ...bottom];
+}
+
+interface WinCoinParticle {
+  id: number;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  delay: number;
+  scale: number;
+  glyph: string;
 }
 
 function storageKey(playerId?: string | null) {
@@ -227,31 +262,30 @@ function evaluateGrid(grid: SlotSymbol[][], totalBet: number): { totalWin: numbe
 
   PAYLINES.forEach((line, lineIdx) => {
     const first = grid[0][line.rows[0]];
-    let count = 1;
-    for (let r = 1; r < 4; r += 1) {
-      if (grid[r][line.rows[r]].id === first.id) {
-        count += 1;
-      } else {
-        break;
-      }
-    }
-    if (count >= 3) {
-      const mult = count >= 4 ? first.m4 : first.m3;
-      const payout = Math.round(perLineBet * mult);
+    const second = grid[1][line.rows[1]];
+    const third = grid[2][line.rows[2]];
+    if (first.id === second.id && second.id === third.id) {
+      const payout = Math.round(perLineBet * first.m3 * 1.6);
       if (payout > 0) {
         totalWin += payout;
-        wins.push({ lineIdx, count, sym: first, payout });
+        wins.push({ lineIdx, count: 3, sym: first, payout });
+      }
+    } else if (first.id === second.id && (first.id === 'seven' || first.id === 'diamond' || first.id === 'crown' || first.id === 'trophy' || first.id === 'coin')) {
+      const payout = Math.round(perLineBet * 1.8);
+      if (payout > 0) {
+        totalWin += payout;
+        wins.push({ lineIdx, count: 2, sym: first, payout });
       }
     }
   });
 
-  // Bonus mini-win: any 3+ diamonds or 7s anywhere (scatter)
+  // Bonus mini-win: any 2+ 7s anywhere (scatter)
   const flat = grid.flat();
   const sevenCount = flat.filter((s) => s.id === 'seven').length;
-  if (sevenCount >= 3 && !wins.some((w) => w.sym.id === 'seven')) {
-    const bonus = Math.round(totalBet * (sevenCount >= 4 ? 10 : 3));
+  if (sevenCount >= 2 && !wins.some((w) => w.sym.id === 'seven')) {
+    const bonus = Math.round(totalBet * (sevenCount >= 3 ? 6 : 1.5));
     totalWin += bonus;
-    wins.push({ lineIdx: 0, count: sevenCount, sym: SYMBOLS[0], payout: bonus });
+    wins.push({ lineIdx: 1, count: Math.min(3, sevenCount), sym: SYMBOLS[0], payout: bonus });
   }
 
   return { totalWin, wins };
@@ -268,13 +302,19 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
   const [coins, setCoins] = useState<number>(() => loadCoins(playerId));
   const [bet, setBet] = useState<number>(20);
   const [grid, setGrid] = useState<SlotSymbol[][]>(() => makeGrid());
-  const [reelSpinning, setReelSpinning] = useState<boolean[]>([false, false, false, false]);
-  const [reelBounce, setReelBounce] = useState<boolean[]>([false, false, false, false]);
+  const [strips, setStrips] = useState<SlotSymbol[][]>(() =>
+    [0, 1, 2].map((r) => buildReelStrip(grid[r] || [SYMBOLS[0], SYMBOLS[1], SYMBOLS[2]]))
+  );
+  const [reelSpinning, setReelSpinning] = useState<boolean[]>([false, false, false]);
+  const [reelBounce, setReelBounce] = useState<boolean[]>([false, false, false]);
   const [spinning, setSpinning] = useState(false);
   const [autoSpin, setAutoSpin] = useState(false);
   const [lastWin, setLastWin] = useState<number>(0);
+  const [winBurst, setWinBurst] = useState<WinCoinParticle[]>([]);
+  const [showSheen, setShowSheen] = useState(false);
+  const [marqueeTick, setMarqueeTick] = useState(0);
   const [winningLines, setWinningLines] = useState<WinLineResult[]>([]);
-  const [statusMsg, setStatusMsg] = useState('¡500 fichas demo gratis! Pulsa SPIN para jugar.');
+  const [statusMsg, setStatusMsg] = useState('¡500 fichas demo gratis! Jala la palanca o pulsa SPIN.');
   const [panel, setPanel] = useState<'none' | 'paytable' | 'settings' | 'info'>('none');
   const [localMuted, setLocalMuted] = useState(false);
   const [spinSpeed, setSpinSpeed] = useState<number>(3); // 1 lento .. 5 turbo
@@ -284,12 +324,21 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
   const effectiveMuted = muted || localMuted;
   const audioRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
+  const leverRafRef = useRef<number | null>(null);
+  const stripRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
+  const leverArmRef = useRef<HTMLDivElement | null>(null);
+  const leverShadowRef = useRef<HTMLDivElement | null>(null);
   const stopTimesRef = useRef<number[]>([]);
   const targetGridRef = useRef<SlotSymbol[][]>(grid);
+  const gridRef = useRef<SlotSymbol[][]>(grid);
   const betRef = useRef(bet);
   const coinsRef = useRef(coins);
   const autoRef = useRef(autoSpin);
   const spinningRef = useRef(false);
+  const lastWinRef = useRef(0);
+
+  gridRef.current = grid;
+  lastWinRef.current = lastWin;
 
   useEffect(() => {
     betRef.current = bet;
@@ -337,18 +386,116 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    if (leverRafRef.current !== null) {
+      cancelAnimationFrame(leverRafRef.current);
+      leverRafRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
     return () => stopAll();
   }, [stopAll]);
 
+  // Chasing marquee lights around cabinet frame
+  useEffect(() => {
+    const interval = spinning ? 85 : lastWin > 0 ? 110 : 420;
+    const id = window.setInterval(() => {
+      setMarqueeTick((t) => (t + 1) % 24);
+    }, interval);
+    return () => window.clearInterval(id);
+  }, [spinning, lastWin]);
+
+  const animateLeverHarmonic = useCallback(() => {
+    if (leverRafRef.current !== null) cancelAnimationFrame(leverRafRef.current);
+    const start = performance.now();
+    const pullMs = 190;
+    const holdMs = 80;
+    const returnMs = 420;
+    const total = pullMs + holdMs + returnMs;
+
+    const frame = (now: number) => {
+      const elapsed = now - start;
+      let p = 0; // 0 = upright resting, 1 = pulled all the way down
+      if (elapsed < pullMs) {
+        const t = elapsed / pullMs;
+        p = 1 - Math.pow(1 - t, 3); // brisk mechanical pull-down
+      } else if (elapsed < pullMs + holdMs) {
+        p = 1;
+      } else if (elapsed < total) {
+        const t = (elapsed - pullMs - holdMs) / returnMs;
+        // Damped spring overshoot return
+        p = Math.exp(-5.2 * t) * Math.cos(t * Math.PI * 2.15);
+      } else {
+        p = 0;
+      }
+
+      const armEl = leverArmRef.current;
+      const shEl = leverShadowRef.current;
+      if (armEl) {
+        const tiltDeg = -18 + p * 126; // rotates in 3D space from upright back to pulled forward/down
+        const dropPx = p * 92;
+        const scale = 1 + Math.sin(Math.max(0, Math.min(1, p)) * Math.PI) * 0.14;
+        armEl.style.transform = `translate3d(0, ${dropPx.toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotateX(${(p * 52).toFixed(1)}deg)`;
+        armEl.dataset.tilt = tiltDeg.toFixed(0);
+      }
+      if (shEl) {
+        shEl.style.transform = `translate3d(0, ${(p * 94).toFixed(1)}px, 0) scaleX(${(0.85 + p * 0.35).toFixed(2)})`;
+        shEl.style.opacity = `${(0.22 + p * 0.38).toFixed(2)}`;
+      }
+
+      if (elapsed < total) {
+        leverRafRef.current = requestAnimationFrame(frame);
+      } else {
+        leverRafRef.current = null;
+      }
+    };
+
+    leverRafRef.current = requestAnimationFrame(frame);
+  }, []);
+
+  const spawnWinBurst = useCallback((big: boolean) => {
+    const count = big ? 22 : 12;
+    const glyphs = ['🪙', '✨', '⭐', '💎'];
+    const parts: WinCoinParticle[] = Array.from({ length: count }).map((_, i) => {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+      const dist = (big ? 130 : 88) + Math.random() * 90;
+      return {
+        id: Date.now() + i,
+        x: 50,
+        y: 50,
+        tx: Math.cos(ang) * dist,
+        ty: Math.sin(ang) * dist - 28,
+        delay: (i % 5) * 35,
+        scale: 0.75 + Math.random() * 0.6,
+        glyph: glyphs[i % glyphs.length],
+      };
+    });
+    setWinBurst(parts);
+    setShowSheen(true);
+    window.setTimeout(() => setWinBurst([]), 1250);
+    window.setTimeout(() => setShowSheen(false), 1100);
+  }, []);
+
+  const playLeverChucChuc = useCallback(() => {
+    playSfx(145, 0.06, 'sawtooth', 0.07, 0);
+    playSfx(105, 0.07, 'square', 0.05, 0.06);
+    playSfx(175, 0.06, 'sawtooth', 0.07, 0.13);
+    playSfx(120, 0.08, 'square', 0.055, 0.19);
+  }, [playSfx]);
+
   const finishSpin = useCallback(
     (finalGrid: SlotSymbol[][], spentCoins: number, wager: number) => {
       spinningRef.current = false;
       setSpinning(false);
-      setReelSpinning([false, false, false, false]);
+      setReelSpinning([false, false, false]);
       setGrid(finalGrid);
+      for (let r = 0; r < 3; r += 1) {
+        const el = stripRefs.current[r];
+        if (el) {
+          el.style.transform = 'translate3d(0, 0px, 0)';
+          el.style.filter = 'none';
+        }
+      }
 
       const { totalWin, wins } = evaluateGrid(finalGrid, wager);
       const nextBalance = spentCoins + totalWin;
@@ -364,6 +511,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             ? `¡GRAN PREMIO! +${totalWin.toLocaleString('es-CO')} fichas (${wins.length} línea${wins.length > 1 ? 's' : ''})`
             : `¡Ganaste +${totalWin.toLocaleString('es-CO')} fichas!`
         );
+        spawnWinBurst(big);
         arcadeSfx.victory(effectiveMuted);
         const notes = big ? [523, 659, 784, 1046, 1318, 1568] : [523, 659, 784, 1046];
         notes.forEach((f, i) => playSfx(f, 0.22, big ? 'sawtooth' : 'triangle', big ? 0.05 : 0.06, i * 0.075));
@@ -384,7 +532,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bestWin, onMatchFinish, playSfx]
+    [bestWin, effectiveMuted, onMatchFinish, playSfx, spawnWinBurst]
   );
 
   const bigPause = (win: number, wager: number) => (win >= wager * 5 ? 1600 : win > 0 ? 1100 : 650);
@@ -407,60 +555,102 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
     setSpinning(true);
     setWinningLines([]);
     setLastWin(0);
+    setWinBurst([]);
     setSpins((s) => s + 1);
-    setReelSpinning([true, true, true, true]);
-    setReelBounce([false, false, false, false]);
+    setReelSpinning([true, true, true]);
+    setReelBounce([false, false, false]);
     setStatusMsg('Girando rodillos...');
-    playSfx(240, 0.08, 'square', 0.045, 0);
-    playSfx(360, 0.09, 'triangle', 0.045, 0.05);
+
+    // Synchronize 3D lever pull + mechanical chuc-chuc SFX harmoniously!
+    animateLeverHarmonic();
+    playLeverChucChuc();
 
     const target = makeGrid();
     targetGridRef.current = target;
+    const prevGrid = gridRef.current;
+    const nextStrips = [0, 1, 2].map((r) => buildReelStrip(target[r], prevGrid[r]));
+    setStrips(nextStrips);
+
+    const startOffset = -(STRIP_LEN - 3) * CELL_H;
+    // Immediately place strips at bottom so current symbols stay visible before motion kicks in
+    for (let r = 0; r < 3; r += 1) {
+      const el = stripRefs.current[r];
+      if (el) {
+        el.style.transform = `translate3d(0, ${startOffset}px, 0)`;
+      }
+    }
+
     const base = performance.now();
     // Speed slider: 1 (muy lento) .. 5 (turbo)
-    const speedFactor = 1.65 - (spinSpeed - 1) * 0.28;
-    const stepMs = Math.round(250 * speedFactor);
-    const firstMs = Math.round(720 * speedFactor);
-    const swapInterval = Math.max(36, Math.round(62 * speedFactor));
-    const stops = [0, 1, 2, 3].map((i) => base + firstMs + i * stepMs);
+    const speedFactor = 1.55 - (spinSpeed - 1) * 0.26;
+    const stepMs = Math.round(340 * speedFactor);
+    const firstMs = Math.round(920 * speedFactor);
+    const reelStartDelays = [95, 165, 235]; // silky staggered launch right as lever crosses bottom!
+    const stops = [0, 1, 2].map((i) => base + reelStartDelays[i] + firstMs + i * stepMs);
     stopTimesRef.current = stops;
-    const stopped = [false, false, false, false];
-    let lastSwap = 0;
+    const stopped = [false, false, false];
+    const lastTickCell = [0, 0, 0];
 
     const tick = (now: number) => {
       let anyRunning = false;
-      const shouldSwap = now - lastSwap >= swapInterval;
-      if (shouldSwap) {
-        lastSwap = now;
-        arcadeSfx.reelTick(effectiveMuted);
-      }
-
-      const updated: SlotSymbol[][] = [];
       let newlyStopped = false;
 
-      for (let r = 0; r < 4; r += 1) {
-        if (!stopped[r] && now >= stops[r]) {
-          stopped[r] = true;
-          newlyStopped = true;
-          arcadeSfx.reelStop(effectiveMuted);
-          updated.push(target[r]);
-        } else if (stopped[r]) {
-          updated.push(target[r]);
+      for (let r = 0; r < 3; r += 1) {
+        const el = stripRefs.current[r];
+        const rStart = base + reelStartDelays[r];
+        const dur = stops[r] - rStart;
+        const t = Math.max(0, Math.min(1, (now - rStart) / dur));
+
+        if (t >= 1) {
+          if (!stopped[r]) {
+            stopped[r] = true;
+            newlyStopped = true;
+            arcadeSfx.reelStop(effectiveMuted);
+          }
+          if (el) {
+            el.style.transform = 'translate3d(0, 0px, 0)';
+            el.style.filter = 'none';
+          }
         } else {
           anyRunning = true;
-          updated.push(shouldSwap ? [pickSym(), pickSym(), pickSym(), pickSym()] : target[r]);
+          // Custom smooth reel curve: quick smooth start -> fluid scroll -> realistic cubic decel + subtle mechanical bounce!
+          let eased = 0;
+          if (t < 0.14) {
+            const p = t / 0.14;
+            eased = 0.08 * p * p;
+          } else if (t < 0.88) {
+            const p = (t - 0.14) / 0.74;
+            // Smooth continuous deceleration onto final stop
+            eased = 0.08 + 0.945 * (1 - Math.pow(1 - p, 2.25));
+          } else {
+            // Elastic mechanical latch-in (+2.5% overshoot back to exact 0)
+            const p = (t - 0.88) / 0.12;
+            eased = 1.025 - 0.025 * Math.sin(p * Math.PI * 0.5);
+          }
+
+          const yPx = startOffset * (1 - eased);
+          const velocityBlur = t > 0.08 && t < 0.72 ? Math.min(1.7, (1 - Math.abs(t - 0.35) / 0.45) * 1.8) : 0;
+          if (el) {
+            el.style.transform = `translate3d(0, ${yPx.toFixed(1)}px, 0)`;
+            el.style.filter = velocityBlur > 0.15 ? `blur(${velocityBlur.toFixed(2)}px)` : 'none';
+          }
+
+          const curCell = Math.floor(eased * (STRIP_LEN - 3));
+          if (curCell > lastTickCell[r]) {
+            lastTickCell[r] = curCell;
+            if (r === 0 || (r === 1 && stopped[0]) || (r === 2 && stopped[1])) {
+              arcadeSfx.reelTick(effectiveMuted);
+            }
+          }
         }
       }
 
-      if (shouldSwap || newlyStopped) {
-        setGrid(updated);
-      }
       if (newlyStopped) {
         setReelSpinning(stopped.map((s) => !s));
         setReelBounce([...stopped]);
         window.setTimeout(() => {
-          setReelBounce([false, false, false, false]);
-        }, 160);
+          setReelBounce([false, false, false]);
+        }, 170);
       }
 
       if (anyRunning) {
@@ -472,7 +662,22 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
     };
 
     rafRef.current = requestAnimationFrame(tick);
-  }, [effectiveMuted, spinSpeed, finishSpin, playSfx, stopAll]);
+  }, [animateLeverHarmonic, effectiveMuted, spinSpeed, finishSpin, playSfx, playLeverChucChuc, stopAll]);
+
+  const handlePullLever = () => {
+    if (spinningRef.current) {
+      handleInstantStop();
+      return;
+    }
+    triggerSpin();
+  };
+
+  const handleInsertCoins = () => {
+    setCoins((prev) => prev + 100);
+    playSfx(988, 0.09, 'triangle', 0.07, 0);
+    playSfx(1318, 0.14, 'triangle', 0.08, 0.07);
+    setStatusMsg('¡Insertaste +100 coins! Buena suerte.');
+  };
 
   const handleInstantStop = () => {
     if (!spinningRef.current) return;
@@ -500,7 +705,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
     const set = new Set<string>();
     winningLines.forEach((w) => {
       const line = PAYLINES[w.lineIdx];
-      for (let r = 0; r < Math.min(4, w.count); r += 1) {
+      for (let r = 0; r < Math.min(3, w.count); r += 1) {
         set.add(`${r}-${line.rows[r]}`);
       }
     });
@@ -587,8 +792,17 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             </div>
           </div>
 
-          {/* Right: Buy Coins + Mute + Player tag */}
-          <div className="flex items-center gap-1.5">
+          {/* Right: Insert Coins + Buy Coins + Mute */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={handleInsertCoins}
+              className="min-h-[34px] px-2.5 py-1 rounded-full bg-gradient-to-b from-[#fef08a] to-[#d97706] hover:brightness-110 border-2 border-white text-slate-950 text-[10px] sm:text-[11px] font-black inline-flex items-center gap-1 shadow-md cursor-pointer active:scale-95 transition-transform"
+              title="Insertar 100 coins demo"
+            >
+              <span>🪙</span>
+              <span>Insertar coins</span>
+            </button>
             {onOpenTokens && (
               <button
                 type="button"
@@ -596,7 +810,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-gradient-to-b from-[#4ade80] to-[#15803d] hover:brightness-110 border-2 border-white text-white text-[11px] font-black inline-flex items-center gap-1 shadow-md cursor-pointer"
               >
                 <PlusCircle className="w-3.5 h-3.5" />
-                <span>Comprar fichas</span>
+                <span>Comprar</span>
               </button>
             )}
             <button
@@ -623,74 +837,239 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
           }}
         />
 
-        <div className="relative mx-auto max-w-3xl rounded-2xl p-1.5 sm:p-2 bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#b45309] shadow-[0_12px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(250,204,21,0.35)]">
-          <div className="relative grid grid-cols-4 gap-1.5 sm:gap-2 rounded-xl bg-gradient-to-b from-[#06124d] via-[#071866] to-[#03092b] p-1.5 sm:p-2.5 overflow-hidden">
-            {/* Payline SVG overlay when winning */}
-            {winningLines.length > 0 && !spinning && (
-              <svg
-                viewBox="0 0 400 400"
-                preserveAspectRatio="none"
-                className="pointer-events-none absolute inset-0 w-full h-full z-20"
-              >
-                {winningLines.map((w, i) => {
-                  const line = PAYLINES[w.lineIdx];
-                  const pts = line.rows
-                    .map((rowIdx, r) => `${r * 100 + 50},${rowIdx * 100 + 50}`)
-                    .join(' ');
-                  return (
-                    <polyline
-                      key={i}
-                      points={pts}
-                      fill="none"
-                      stroke={line.color}
-                      strokeWidth="6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      opacity="0.88"
-                    />
-                  );
-                })}
-              </svg>
-            )}
+        <div className="relative mx-auto max-w-2xl flex items-center gap-1.5 sm:gap-2.5">
+          {/* Golden Cabinet with Chasing Marquee Lights */}
+          <div
+            className={`relative flex-1 rounded-3xl p-2.5 sm:p-3 bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#92400e] shadow-[0_14px_42px_rgba(0,0,0,0.72),0_0_28px_rgba(250,204,21,0.4)] transition-shadow ${
+              lastWin > 0 && !spinning ? 'shadow-[0_14px_48px_rgba(250,204,21,0.78),0_0_46px_rgba(254,240,138,0.65)]' : ''
+            }`}
+          >
+            {/* Top Marquee Bulbs */}
+            <div className="pointer-events-none flex items-center justify-around px-3 mb-1">
+              {Array.from({ length: 12 }).map((_, idx) => {
+                const lit = lastWin > 0 && !spinning ? (idx + marqueeTick) % 2 === 0 : (idx + marqueeTick) % 3 === 0;
+                return (
+                  <span
+                    key={`mt-${idx}`}
+                    className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full transition-all duration-100 ${
+                      lit
+                        ? 'bg-[#fffbeb] shadow-[0_0_10px_#fef08a,0_0_16px_#f59e0b] scale-110'
+                        : 'bg-[#78350f]/75 border border-[#b45309]/50'
+                    }`}
+                  />
+                );
+              })}
+            </div>
 
-            {grid.map((col, rIdx) => {
-              const isColSpinning = reelSpinning[rIdx];
-              const isBouncing = reelBounce[rIdx];
-              return (
+            <div className="relative grid grid-cols-3 gap-1.5 sm:gap-2.5 rounded-2xl bg-gradient-to-b from-[#040e3d] via-[#071866] to-[#020721] p-2 sm:p-2.5 overflow-hidden border-2 border-[#78350f]/80 shadow-[inset_0_8px_22px_rgba(0,0,0,0.85)]">
+              {/* Glass reflection top/bottom curvature shadow */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 rounded-2xl"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(0,0,0,0.52) 0%, rgba(255,255,255,0.06) 14%, rgba(255,255,255,0.0) 48%, rgba(255,255,255,0.05) 86%, rgba(0,0,0,0.56) 100%)',
+                }}
+              />
+
+              {/* Diagonal Golden Light Sweep VFX on Win */}
+              {showSheen && (
                 <div
-                  key={rIdx}
-                  className={`flex flex-col gap-1 sm:gap-1.5 rounded-lg bg-gradient-to-b from-[#0b2380]/70 via-[#040f42]/80 to-[#0b2380]/70 border border-[#60a5fa]/35 p-1 transition-transform duration-150 ${
-                    isBouncing ? 'scale-y-105' : ''
-                  }`}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-30 bg-gradient-to-r from-transparent via-[#fef08a]/55 to-transparent -skew-x-12 animate-pulse"
+                />
+              )}
+
+              {/* Payline SVG overlay when winning */}
+              {winningLines.length > 0 && !spinning && (
+                <svg
+                  viewBox="0 0 300 300"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute inset-0 w-full h-full z-20"
                 >
-                  {col.map((sym, rowIdx) => {
-                    const isWinCell = !spinning && winningCells.has(`${rIdx}-${rowIdx}`);
-                    const isSeven = sym.id === 'seven';
+                  {winningLines.map((w, i) => {
+                    const line = PAYLINES[w.lineIdx];
+                    const pts = line.rows
+                      .slice(0, Math.min(3, w.count))
+                      .map((rowIdx, r) => `${r * 100 + 50},${rowIdx * 100 + 50}`)
+                      .join(' ');
                     return (
-                      <div
-                        key={rowIdx}
-                        className={`relative h-[56px] sm:h-[68px] rounded-lg flex items-center justify-center overflow-hidden transition-all duration-150 ${
-                          isWinCell
-                            ? 'bg-gradient-to-b from-[#fef08a]/40 via-[#f59e0b]/45 to-[#0c4a6e]/60 ring-2 ring-[#fde047] shadow-[inset_0_0_16px_rgba(253,224,71,0.75)] scale-[1.04] z-10'
-                            : isSeven
-                              ? 'bg-gradient-to-b from-amber-500/30 via-[#0a1d6b]/70 to-amber-600/20 ring-1 ring-amber-300/60'
-                              : 'bg-gradient-to-b from-[#0e2d96]/45 via-[#061556]/60 to-[#0a1d6b]/45'
-                        }`}
-                      >
-                        <div
-                          className={`transition-all duration-100 ${
-                            isColSpinning ? 'blur-[2px] translate-y-2 scale-90 opacity-85 animate-pulse' : 'scale-100 opacity-100'
-                          }`}
-                        >
-                          <SlotGlyph sym={sym} />
-                        </div>
-                      </div>
+                      <polyline
+                        key={i}
+                        points={pts}
+                        fill="none"
+                        stroke={line.color}
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity="0.95"
+                        style={{ filter: `drop-shadow(0 0 8px ${line.color})` }}
+                      />
                     );
                   })}
+                </svg>
+              )}
+
+              {/* Floating Golden Coin Burst Particles on Win */}
+              {winBurst.length > 0 && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-40 overflow-hidden">
+                  {winBurst.map((p) => (
+                    <span
+                      key={p.id}
+                      className="absolute text-xl sm:text-2xl transition-all duration-700 ease-out animate-ping"
+                      style={{
+                        left: `calc(${p.x}% + ${Math.round(p.tx * 0.55)}px)`,
+                        top: `calc(${p.y}% + ${Math.round(p.ty * 0.55)}px)`,
+                        animationDelay: `${p.delay}ms`,
+                        transform: `translate(-50%, -50%) scale(${p.scale.toFixed(2)})`,
+                      }}
+                    >
+                      {p.glyph}
+                    </span>
+                  ))}
                 </div>
-              );
-            })}
+              )}
+
+              {/* 3 Continuous 60fps Vertical Scrolling Reel Columns */}
+              {[0, 1, 2].map((rIdx) => {
+                const isColSpinning = reelSpinning[rIdx];
+                const isBouncing = reelBounce[rIdx];
+                const colStrip = strips[rIdx] || buildReelStrip(grid[rIdx]);
+                return (
+                  <div
+                    key={rIdx}
+                    className={`relative rounded-xl bg-gradient-to-b from-[#0b2380]/75 via-[#030b33]/90 to-[#0b2380]/75 border border-[#60a5fa]/40 overflow-hidden transition-transform duration-150 ${
+                      isBouncing ? 'scale-y-[1.03]' : ''
+                    }`}
+                    style={{ height: `${CELL_H * 3}px` }}
+                  >
+                    <div
+                      ref={(el) => {
+                        stripRefs.current[rIdx] = el;
+                      }}
+                      className="flex flex-col will-change-transform"
+                      style={{ transform: 'translate3d(0, 0px, 0)' }}
+                    >
+                      {colStrip.map((sym, sIdx) => {
+                        const isVisibleFinal = sIdx < 3;
+                        const isWinCell = !spinning && !isColSpinning && isVisibleFinal && winningCells.has(`${rIdx}-${sIdx}`);
+                        const isSeven = sym.id === 'seven';
+                        return (
+                          <div
+                            key={`${rIdx}-${sIdx}`}
+                            className={`relative flex items-center justify-center shrink-0 transition-shadow duration-150 ${
+                              isWinCell
+                                ? 'bg-gradient-to-b from-[#fef08a]/45 via-[#f59e0b]/45 to-[#0c4a6e]/65 ring-2 ring-inset ring-[#fde047] shadow-[inset_0_0_20px_rgba(253,224,71,0.85)] z-10'
+                                : isSeven
+                                  ? 'bg-gradient-to-b from-amber-500/25 via-[#0a1d6b]/65 to-amber-600/20'
+                                  : ''
+                            }`}
+                            style={{ height: `${CELL_H}px` }}
+                          >
+                            <div className={isWinCell ? 'animate-bounce' : ''}>
+                              <SlotGlyph sym={sym} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Bottom Marquee Bulbs */}
+            <div className="pointer-events-none flex items-center justify-around px-3 mt-1">
+              {Array.from({ length: 12 }).map((_, idx) => {
+                const lit = lastWin > 0 && !spinning ? (idx + marqueeTick + 1) % 2 === 0 : (11 - idx + marqueeTick) % 3 === 0;
+                return (
+                  <span
+                    key={`mb-${idx}`}
+                    className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full transition-all duration-100 ${
+                      lit
+                        ? 'bg-[#fffbeb] shadow-[0_0_10px_#fef08a,0_0_16px_#f59e0b] scale-110'
+                        : 'bg-[#78350f]/75 border border-[#b45309]/50'
+                    }`}
+                  />
+                );
+              })}
+            </div>
           </div>
+
+          {/* Realistic 3D Metallic Chrome & Ruby Ball Pull Lever (Palanquita 3D sincronizada) */}
+          <button
+            type="button"
+            onClick={handlePullLever}
+            disabled={!spinning && coins < bet}
+            aria-label="Jalar palanquita 3D"
+            title="¡Jala la palanca!"
+            className="relative w-14 sm:w-16 h-56 sm:h-60 shrink-0 flex items-center justify-center cursor-pointer disabled:opacity-50 group"
+            style={{ perspective: '420px' }}
+          >
+            {/* Riveted Chrome Mounting Housing Plate */}
+            <div
+              className="absolute left-0 top-1/2 -translate-y-1/2 w-6 h-36 sm:h-40 rounded-r-2xl border-2 border-[#fef08a] shadow-[6px_8px_18px_rgba(0,0,0,0.75),inset_2px_0_6px_rgba(255,255,255,0.65)]"
+              style={{
+                background: 'linear-gradient(180deg, #e2e8f0 0%, #94a3b8 28%, #475569 65%, #1e293b 100%)',
+              }}
+            >
+              {/* Recessed dark vertical slot channel */}
+              <div className="absolute left-2 top-3 bottom-3 w-2 rounded-full bg-gradient-to-r from-[#020617] via-[#0f172a] to-[#334155] shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)]" />
+              {/* Brass corner rivets */}
+              <span className="absolute top-1.5 right-1 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#fef08a] to-[#92400e] shadow" />
+              <span className="absolute bottom-1.5 right-1 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#fef08a] to-[#92400e] shadow" />
+            </div>
+
+            {/* Dynamic cast shadow following lever pull */}
+            <div
+              ref={leverShadowRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-9 right-2 w-10 h-6 rounded-full bg-black/55 blur-md"
+              style={{ transform: 'translate3d(0, 0px, 0)', opacity: 0.24 }}
+            />
+
+            {/* Articulated 3D Chrome Shaft + Glossy Ruby Knob */}
+            <div
+              ref={leverArmRef}
+              className="relative z-10 flex flex-col items-center self-start mt-5 ml-3 will-change-transform"
+              style={{ transform: 'translate3d(0, 0px, 0)', transformOrigin: 'center bottom' }}
+            >
+              {/* 3D Glossy Ruby Sphere Knob */}
+              <span
+                className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 border-[#fef08a]/90 shadow-[0_8px_18px_rgba(0,0,0,0.7),0_0_16px_rgba(220,38,38,0.65)] group-hover:brightness-110 transition-[filter]"
+                style={{
+                  background:
+                    'radial-gradient(circle at 32% 26%, #ffffff 0%, #ff8a8a 14%, #ef4444 38%, #991b1b 74%, #450a0a 100%)',
+                }}
+              >
+                {/* Crisp specular reflection oval */}
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 left-2 w-4 h-2.5 rounded-full bg-white/80 blur-[0.5px] -rotate-25"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-1.5 right-2 w-3 h-1.5 rounded-full bg-[#fca5a5]/45 rotate-25"
+                />
+              </span>
+              {/* Brushed Chrome Steel Collar */}
+              <span
+                className="w-5 h-2 rounded-sm -mt-0.5 border border-slate-700/70 shadow-sm"
+                style={{ background: 'linear-gradient(90deg, #64748b 0%, #f8fafc 45%, #475569 100%)' }}
+              />
+              {/* 3D Chrome Steel Arm Rod */}
+              <span
+                className="w-3 h-24 sm:h-28 rounded-b-lg shadow-[3px_4px_10px_rgba(0,0,0,0.65)]"
+                style={{
+                  background: 'linear-gradient(90deg, #475569 0%, #cbd5e1 28%, #ffffff 50%, #94a3b8 75%, #1e293b 100%)',
+                }}
+              />
+            </div>
+
+            <span className="absolute bottom-0 left-1 right-0 text-center text-[8.5px] font-black uppercase text-[#fde047] tracking-wider drop-shadow">
+              {spinning ? 'STOP' : 'JALAR'}
+            </span>
+          </button>
         </div>
 
         {/* Status ribbon */}
@@ -712,7 +1091,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             <div className="flex items-center justify-between">
               <span className="font-display font-black text-[#fde047] uppercase">
                 {panel === 'paytable'
-                  ? 'Tabla de premios (4×4 · 6 líneas)'
+                  ? 'Tabla de premios (3×3 · 5 líneas)'
                   : panel === 'settings'
                     ? 'Ajustes del Tragamonedas'
                     : 'Información y reglas'}
@@ -734,7 +1113,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
                     <div className="min-w-0 leading-tight">
                       <p className="font-bold text-[10px] truncate text-sky-100">{s.label}</p>
                       <p className="text-[9px] text-[#fde047] font-mono tabular-nums">
-                        3×{s.m3} · 4×{s.m4} · 5×{s.m5}
+                        3×{s.m3}
                       </p>
                     </div>
                   </div>
@@ -774,8 +1153,8 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
             {panel === 'info' && (
               <div className="space-y-1 text-[11px] text-sky-100/90">
                 <p>Jugador: <b>{playerName}</b> · Giros realizados: <b>{spins}</b> · Récord: <b>{bestWin}</b> fichas.</p>
-                <p>Matriz <b>4×4</b> con 6 líneas de pago activas (Filas 1–4, Diagonal ↘ y Diagonal ↗). Además, 3+ símbolos <b>7 Dorado</b> en cualquier posición pagan bono especial.</p>
-                <p className="text-[#fde047]">Barra espaciadora gira o detiene al instante.</p>
+                <p>Matriz clásica <b>3×3</b> con 5 líneas de pago activas (Filas 1–3, Diagonal ↘ y Diagonal ↗). Además, 2+ símbolos <b>7 Dorado</b> en cualquier posición pagan bono especial.</p>
+                <p className="text-[#fde047]">Jala la palanca derecha o usa barra espaciadora para girar.</p>
               </div>
             )}
           </div>

@@ -274,6 +274,8 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const [reviewText, setReviewText] = useState('');
   const [showPlayersModal, setShowPlayersModal] = useState(false);
   const [gameFullscreen, setGameFullscreen] = useState(false);
+  const [betNotice, setBetNotice] = useState(false);
+  const [bgPausedBanner, setBgPausedBanner] = useState<string | null>(null);
   const [hideOptions, setHideOptions] = useState(false);
   const fullscreenStageRef = useRef<HTMLDivElement | null>(null);
 
@@ -363,6 +365,37 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const myName = profile?.display_name || 'Vecino de La Cruz';
   const myZone = profile?.zone || 'La Cruz';
   const myAvatar = profile?.avatar_url || null;
+
+  // Auto-pause active games when user switches away to another app (keeps radio playing!)
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        if (activeRoom && roomChannelReady) {
+          roomChannelReady.send({
+            type: 'broadcast',
+            event: 'game:pause',
+            payload: { playerName: myName, paused: true },
+          });
+        }
+        setBgPausedBanner('Juego en pausa automática mientras estabas en otra app. Pulsa Continuar para seguir.');
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [activeRoom, myName, roomChannelReady]);
+
+  // Listen for opponent pause notices in online rooms
+  useEffect(() => {
+    if (!roomChannelReady) return;
+    roomChannelReady.on('broadcast', { event: 'game:pause' }, ({ payload }) => {
+      if (!payload) return;
+      if (payload.paused) {
+        setBgPausedBanner(`El jugador ${String(payload.playerName || 'rival')} pausó el juego. Si hay apuesta, acuerden ganador o tablas por mensajes.`);
+      } else {
+        setBgPausedBanner(null);
+      }
+    });
+  }, [roomChannelReady]);
 
   useEffect(() => {
     try {
@@ -1118,6 +1151,21 @@ export const GamesView: React.FC<GamesViewProps> = ({
               <span className="hidden sm:inline">activos</span>
             </button>
 
+            {!showCatalog && selectedGame !== 'slots' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBetNotice(true);
+                  window.setTimeout(() => setBetNotice(false), 3200);
+                }}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/50 text-amber-700 dark:text-amber-300 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer opacity-80"
+                title="Próximamente"
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>Apuestas</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setMuted((m) => !m)}
@@ -1127,6 +1175,37 @@ export const GamesView: React.FC<GamesViewProps> = ({
               {muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-[#16b84e]" />}
             </button>
           </div>
+        </div>
+      )}
+
+      {betNotice && (
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-400/70 px-4 py-2.5 text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+          <span>Próximamente: las apuestas en juegos estarán disponibles pronto.</span>
+          <button type="button" onClick={() => setBetNotice(false)} className="cursor-pointer font-black">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {bgPausedBanner && !showCatalog && (
+        <div className="rounded-2xl bg-slate-900 border border-[#ffd62e]/70 px-4 py-2.5 text-xs font-bold text-[#ffd62e] flex flex-wrap items-center justify-between gap-2 shadow">
+          <span>{bgPausedBanner}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setBgPausedBanner(null);
+              if (activeRoom && roomChannelReady) {
+                roomChannelReady.send({
+                  type: 'broadcast',
+                  event: 'game:pause',
+                  payload: { playerName: myName, paused: false },
+                });
+              }
+            }}
+            className="px-3 py-1 rounded-lg bg-[#16b84e] text-white text-[11px] font-black cursor-pointer"
+          >
+            Continuar
+          </button>
         </div>
       )}
 

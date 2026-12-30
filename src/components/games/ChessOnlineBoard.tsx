@@ -561,7 +561,7 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
 
         <div className="relative [perspective:950px] py-2">
           <div
-            className={`aspect-square max-w-[620px] mx-auto rounded-2xl overflow-visible border-[6px] border-[#3e2723] shadow-[0_24px_48px_rgba(0,0,0,0.58),0_6px_0_#1e1210] grid grid-cols-8 transition-transform duration-300 [transform-style:preserve-3d] ${
+            className={`aspect-square max-w-[620px] mx-auto rounded-2xl overflow-visible border-[7px] border-slate-400/80 shadow-[0_24px_48px_rgba(0,0,0,0.68),0_6px_0_#334155,inset_0_2px_6px_rgba(255,255,255,0.45)] grid grid-cols-8 transition-transform duration-500 ease-out [transform-style:preserve-3d] ${
               boardTilt ? '[transform:rotateX(34deg)_scale(0.92)]' : ''
             }`}
           >
@@ -581,36 +581,36 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
                     type="button"
                     onClick={() => handleSquareClick(r, c)}
                     aria-label={`Casilla ${r}-${c}`}
-                    className={`relative aspect-square flex items-center justify-center select-none transition-colors duration-200 cursor-pointer [transform-style:preserve-3d] ${
+                    className={`relative aspect-square flex items-center justify-center select-none transition-all duration-300 cursor-pointer [transform-style:preserve-3d] ${
                       cursor.r === r && cursor.c === c ? 'ring-2 ring-inset ring-sky-400 z-10' : ''
                     } ${
                       isSelected
-                        ? 'bg-[#ffd62e] shadow-[inset_0_0_0_2px_rgba(0,0,0,0.25)]'
+                        ? 'bg-gradient-to-br from-[#fde047] via-[#facc15] to-[#ca8a04] shadow-[inset_0_0_0_2px_rgba(0,0,0,0.3)]'
                         : isLastMoveSq
                           ? isDark
-                            ? 'bg-gradient-to-br from-[#3b7a3c] to-[#235428]'
-                            : 'bg-gradient-to-br from-[#fef08a] to-[#fde047]'
+                            ? 'bg-gradient-to-br from-slate-500 to-slate-700'
+                            : 'bg-gradient-to-br from-amber-100 to-amber-300'
                           : isDark
-                            ? 'bg-gradient-to-br from-[#146540] to-[#0b3f27]'
-                            : 'bg-gradient-to-br from-[#f0fdf4] to-[#d1fae5]'
+                            ? 'bg-gradient-to-br from-[#334155] via-[#1e293b] to-[#0f172a]'
+                            : 'bg-gradient-to-br from-[#f1f5f9] via-[#cbd5e1] to-[#94a3b8]'
                     }`}
                   >
                     {piece && boardTilt && (
                       <span
                         aria-hidden="true"
-                        className="absolute bottom-[16%] w-[60%] h-[20%] rounded-full bg-black/45 blur-[2px] pointer-events-none"
+                        className="absolute bottom-[16%] w-[60%] h-[20%] rounded-full bg-black/50 blur-[2px] pointer-events-none"
                       />
                     )}
                     {piece && (
                       <span
-                        className={`w-full h-full flex items-center justify-center transition-transform duration-300 ease-out origin-bottom ${
+                        className={`w-full h-full flex items-center justify-center transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-bottom [filter:contrast(1.12)_drop-shadow(0_3px_4px_rgba(0,0,0,0.55))] ${
                           boardTilt
                             ? isSelected
-                              ? '[transform:rotateX(-34deg)_translateZ(22px)_translateY(-22%)_scale(1.22)] drop-shadow-[0_14px_10px_rgba(0,0,0,0.65)] z-30'
-                              : '[transform:rotateX(-34deg)_translateZ(12px)_translateY(-12%)_scale(1.12)] drop-shadow-[0_10px_6px_rgba(0,0,0,0.58)] z-20'
+                              ? '[transform:rotateX(-34deg)_translateZ(24px)_translateY(-24%)_scale(1.24)] drop-shadow-[0_16px_12px_rgba(0,0,0,0.72)] z-30'
+                              : '[transform:rotateX(-34deg)_translateZ(13px)_translateY(-13%)_scale(1.14)] drop-shadow-[0_10px_8px_rgba(0,0,0,0.62)] z-20'
                             : isSelected
-                              ? 'scale-110 -translate-y-1'
-                              : 'hover:scale-105'
+                              ? 'scale-112 -translate-y-1.5'
+                              : 'hover:scale-108'
                         }`}
                       >
                         {renderChessSvg(piece.type, piece.color, pieces3D || boardTilt)}

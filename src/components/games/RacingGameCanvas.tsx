@@ -109,6 +109,30 @@ const MINIMAP_PATH = Array.from({ length: 44 }, (_, i) => {
   return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
 }).join(' ');
 
+const POWER_NAMES = [
+  'Turbo x2',
+  'Escudo',
+  'Misil',
+  'Aceite',
+  'Rayo EMP',
+  'Salto',
+  'Imán',
+  'Nitro Infinito',
+  'Reparación',
+  'Onda Expansiva',
+] as const;
+
+const CAR_COLOR_SWATCHES = [
+  '#ffd62e',
+  '#ef4444',
+  '#0ea5e9',
+  '#16b84e',
+  '#a855f7',
+  '#f97316',
+  '#f8fafc',
+  '#ec4899',
+];
+
 export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
   onMatchFinish,
   muted = false,
@@ -116,6 +140,11 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 }) => {
   const [mode, setMode] = useState<RaceMode>('carros');
   const [totalRacers, setTotalRacers] = useState<number>(6);
+  const [p1Color, setP1Color] = useState<string>('#ffd62e');
+  const [isNight, setIsNight] = useState<boolean>(false);
+  const [lightsOn, setLightsOn] = useState<boolean>(true);
+  const [activePowerIdx, setActivePowerIdx] = useState<number>(0);
+  const [powerBanner, setPowerBanner] = useState<string>('');
   const [phase, setPhase] = useState<'menu' | 'racing' | 'finished'>('menu');
   const [elapsedMs, setElapsedMs] = useState(0);
   const [standings, setStandings] = useState<StandingsRow[]>([]);
@@ -126,7 +155,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     turbosLeft: 3,
     hits: 0,
     damagedOut: false,
-    powersLeft: 4,
+    powersLeft: 10,
     gear: 1,
     pct: 0,
     offRoad: 0,
@@ -134,6 +163,12 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
   const [winnerInfo, setWinnerInfo] = useState<{ name: string; color: string; isP1: boolean } | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const effectiveSoundOn = soundOn && !muted;
+  const isNightRef = useRef(isNight);
+  const lightsOnRef = useRef(lightsOn);
+  const p1ColorRef = useRef(p1Color);
+  isNightRef.current = isNight;
+  lightsOnRef.current = lightsOn;
+  p1ColorRef.current = p1Color;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const skyGradientRef = useRef<{ h: number; grad: CanvasGradient } | null>(null);
@@ -162,7 +197,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       list.push({
         id: i,
         name: RACER_NAMES[i] || `R${i + 1}`,
-        color: RACER_COLORS[i % RACER_COLORS.length],
+        color: isP1 ? p1ColorRef.current : RACER_COLORS[i % RACER_COLORS.length],
         dist: (totalRacers - i) * 9,
         lane: i % 2 === 0 ? -0.32 : 0.32,
         steerVel: 0,
@@ -173,7 +208,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         hits: 0,
         damagedOut: false,
         explodeTimer: 0,
-        powersLeft: 4,
+        powersLeft: 10,
         boostTimer: 0,
         crashTimer: 0,
         hitCooldown: 0,
@@ -321,13 +356,34 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     const r = racersRef.current[0];
     if (!r || phase !== 'racing' || r.damagedOut || r.powersLeft <= 0) return;
     r.powersLeft -= 1;
-    powerBoltsRef.current.push({
-      lane: r.lane,
-      dist: r.dist + 8,
-      speed: Math.max(r.speed * 2.1, cfg.boostSpeed * 1.45),
-      ownerId: r.id,
-      life: 1.8,
-    });
+    const pName = POWER_NAMES[activePowerIdx % POWER_NAMES.length];
+    setActivePowerIdx((i) => (i + 1) % POWER_NAMES.length);
+    setPowerBanner(`⚡ ${pName}`);
+    window.setTimeout(() => setPowerBanner(''), 1400);
+
+    if (pName === 'Turbo x2' || pName === 'Nitro Infinito') {
+      r.boostTimer = 3200;
+      r.speed = Math.min(cfg.boostSpeed * 1.25, r.speed + 120);
+      if (pName === 'Nitro Infinito') r.turbosLeft = 3;
+    } else if (pName === 'Reparación' || pName === 'Escudo') {
+      r.hits = 0;
+      r.hitCooldown = 2600;
+    } else if (pName === 'Onda Expansiva' || pName === 'Rayo EMP') {
+      racersRef.current.forEach((other) => {
+        if (other.id !== r.id && Math.abs(other.dist - r.dist) < 120) {
+          other.crashTimer = 1400;
+          other.speed *= 0.45;
+        }
+      });
+    } else {
+      powerBoltsRef.current.push({
+        lane: r.lane,
+        dist: r.dist + 8,
+        speed: Math.max(r.speed * 2.15, cfg.boostSpeed * 1.5),
+        ownerId: r.id,
+        life: 2.0,
+      });
+    }
   };
 
   useEffect(() => {
@@ -589,31 +645,48 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
   ) => {
     const horizonY = h * 0.37;
 
-    // Cached sky gradient for zero per-frame allocation overhead
-    if (!skyGradientRef.current || skyGradientRef.current.h !== h) {
-      const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    const night = isNightRef.current;
+    // Cached sky gradient (Day sunset / Night starry cosmos)
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    if (night) {
+      sky.addColorStop(0, '#020617');
+      sky.addColorStop(0.6, '#0f172a');
+      sky.addColorStop(1, '#1e293b');
+    } else {
       sky.addColorStop(0, '#091126');
       sky.addColorStop(0.55, '#1d4ed8');
       sky.addColorStop(0.88, '#f59e0b');
       sky.addColorStop(1, '#fde047');
-      skyGradientRef.current = { h, grad: sky };
     }
-    ctx.fillStyle = skyGradientRef.current.grad;
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, horizonY);
 
-    // Sun glow
+    // Sun or Moon + Stars
     const sunX = w * 0.5 - smoothCurve * 55;
-    ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
-    ctx.beginPath();
-    ctx.arc(sunX, horizonY - 18, 48, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(sunX, horizonY - 18, 25, 0, Math.PI * 2);
-    ctx.fill();
+    if (night) {
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      for (let st = 0; st < 22; st += 1) {
+        const sx = ((st * 97 + smoothCurve * 40) % w + w) % w;
+        const sy = 10 + (st * 29) % Math.max(20, horizonY - 24);
+        ctx.fillRect(sx, sy, st % 3 === 0 ? 2.5 : 1.5, st % 3 === 0 ? 2.5 : 1.5);
+      }
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.arc(sunX, horizonY - 38, 19, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
+      ctx.beginPath();
+      ctx.arc(sunX, horizonY - 18, 48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(sunX, horizonY - 18, 25, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Soft parallax clouds
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillStyle = night ? 'rgba(148,163,184,0.12)' : 'rgba(255,255,255,0.22)';
     for (let c = 0; c < 4; c += 1) {
       const cx = ((c * 240 - smoothCurve * 90 + nowMs * 0.008) % (w + 180)) - 90;
       const cy = 28 + (c % 2) * 24;
@@ -624,7 +697,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     }
 
     // Distant Andes mountains silhouette
-    ctx.fillStyle = '#0c3b2a';
+    ctx.fillStyle = night ? '#020617' : '#0c3b2a';
     ctx.beginPath();
     ctx.moveTo(0, horizonY);
     for (let x = 0; x <= w; x += 24) {
@@ -648,7 +721,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       const stripeAlt = Math.floor(zWorld / 15) % 2 === 0;
 
       // Grass shoulders
-      ctx.fillStyle = stripeAlt ? '#15803d' : '#16a34a';
+      ctx.fillStyle = night ? (stripeAlt ? '#052e16' : '#064e3b') : stripeAlt ? '#15803d' : '#16a34a';
       ctx.fillRect(0, y0, w, y1 - y0 + 1);
 
       const centerOffset =
@@ -738,13 +811,36 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       drawDetailedSprite(ctx, sx, y, scale, r.color, raceMode, r.boostTimer > 0, r.name, r.steerDir, nowMs, r.crashTimer > 0);
     });
 
+    // Glowing twin headlight beams at night when Luces is active
+    if (isNightRef.current && lightsOnRef.current) {
+      ctx.save();
+      const beamGrad = ctx.createLinearGradient(w / 2, h - 70, w / 2, horizonY + 12);
+      beamGrad.addColorStop(0, 'rgba(254, 249, 195, 0.55)');
+      beamGrad.addColorStop(0.55, 'rgba(254, 240, 138, 0.22)');
+      beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 - 22, h - (fullscreen ? 78 : 40));
+      ctx.lineTo(w / 2 - 140, horizonY + 20);
+      ctx.lineTo(w / 2 - 12, horizonY + 20);
+      ctx.lineTo(w / 2 - 8, h - (fullscreen ? 78 : 40));
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + 8, h - (fullscreen ? 78 : 40));
+      ctx.lineTo(w / 2 + 12, horizonY + 20);
+      ctx.lineTo(w / 2 + 140, horizonY + 20);
+      ctx.lineTo(w / 2 + 22, h - (fullscreen ? 78 : 40));
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Player's own vehicle (crisp foreground hero scale)
     drawDetailedSprite(
       ctx,
       w / 2,
       h - (fullscreen ? 62 : 24),
       1.18,
-      viewer.color,
+      p1ColorRef.current,
       raceMode,
       viewer.boostTimer > 0,
       viewer.name,
@@ -824,19 +920,20 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       ctx.restore();
     }
 
+    const lap = viewer.dist >= finishDist * 0.5 ? 2 : 1;
     // Crisp single-screen HUD badges
     ctx.fillStyle = 'rgba(0,0,0,0.68)';
-    ctx.fillRect(14, 14, 142, 54);
+    ctx.fillRect(14, 14, 152, 54);
     ctx.strokeStyle = viewer.hits >= 4 ? '#ef4444' : '#ffd62e';
     ctx.lineWidth = 2;
-    ctx.strokeRect(14, 14, 142, 54);
+    ctx.strokeRect(14, 14, 152, 54);
     ctx.fillStyle = '#ffd62e';
-    ctx.font = 'bold 15px monospace';
-    ctx.fillText(`POS ${position}°/${allRacers.length}`, 24, 34);
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(`POS ${position}°/${allRacers.length} · V${lap}/2`, 22, 34);
     // Damage pips (5 hits max)
     ctx.font = 'bold 10px monospace';
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('DAÑO', 24, 54);
+    ctx.fillText('DAÑO', 22, 54);
     for (let p = 0; p < 5; p += 1) {
       ctx.fillStyle = p < viewer.hits ? '#ef4444' : '#16b84e';
       ctx.fillRect(58 + p * 16, 44, 12, 11);
@@ -851,7 +948,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     ctx.fillText(`${Math.round(viewer.speed)} km/h · ${viewer.gear}ª`, w - 196, 35);
     ctx.fillStyle = viewer.turbosLeft > 0 ? '#fb923c' : '#64748b';
     ctx.font = 'bold 12px monospace';
-    ctx.fillText(`TURBOS: ${viewer.turbosLeft}/3`, w - 196, 56);
+    ctx.fillText(`PODER: ${viewer.powersLeft}/10 · T:${viewer.turbosLeft}`, w - 196, 56);
   };
 
   // Paint initial preview frame on menu/finished so canvas is never blank
@@ -1184,6 +1281,41 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
 
           <button
             type="button"
+            onClick={() => setIsNight((n) => !n)}
+            className={`min-h-[36px] px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+              isNight ? 'bg-indigo-950 border-sky-400 text-sky-200' : 'bg-amber-400/20 border-amber-400 text-amber-300'
+            }`}
+          >
+            {isNight ? '🌙 Noche' : '☀️ Día'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLightsOn((l) => !l)}
+            className={`min-h-[36px] px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+              lightsOn ? 'bg-yellow-400/25 border-yellow-300 text-yellow-200' : 'bg-slate-800 border-slate-600 text-slate-400'
+            }`}
+          >
+            💡 {lightsOn ? 'Luces ON' : 'Luces OFF'}
+          </button>
+
+          <div className="flex items-center gap-1" title="Color de tu vehículo">
+            {CAR_COLOR_SWATCHES.map((swatch) => (
+              <button
+                key={swatch}
+                type="button"
+                onClick={() => setP1Color(swatch)}
+                className={`w-5 h-5 rounded-full border-2 cursor-pointer transition-transform ${
+                  p1Color === swatch ? 'border-white scale-115 shadow' : 'border-slate-600/80'
+                }`}
+                style={{ backgroundColor: swatch }}
+                aria-label={`Color ${swatch}`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
             onClick={() => setSoundOn((s) => !s)}
             className={`min-h-[36px] px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
               soundOn
@@ -1208,6 +1340,31 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
               height={400}
               className={fullscreen ? 'w-full h-full object-fill block' : 'w-full h-64 sm:h-80 md:h-[360px] block'}
             />
+            {powerBanner && (
+              <div className="absolute top-16 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-rose-600/90 border border-yellow-200 text-white font-display font-black text-xs shadow-lg animate-bounce pointer-events-none">
+                {powerBanner}
+              </div>
+            )}
+            {fullscreen && phase === 'racing' && (
+              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10">
+                <button
+                  type="button"
+                  onClick={() => setIsNight((n) => !n)}
+                  className="px-2 py-0.5 rounded-full bg-black/60 border border-white/35 text-[10px] font-black text-white cursor-pointer"
+                >
+                  {isNight ? '🌙 Noche' : '☀️ Día'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightsOn((l) => !l)}
+                  className={`px-2 py-0.5 rounded-full border text-[10px] font-black cursor-pointer ${
+                    lightsOn ? 'bg-yellow-400/80 border-white text-slate-950' : 'bg-black/60 border-white/35 text-slate-300'
+                  }`}
+                >
+                  💡 {lightsOn ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Smooth Hold-to-Steer + Single Gear + Turbo Bar */}

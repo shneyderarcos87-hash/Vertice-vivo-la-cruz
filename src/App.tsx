@@ -965,21 +965,18 @@ export default function App() {
           .select('*')
           .or(`status.eq.published,owner_id.eq.${uid}`)
           .order('created_at', { ascending: false })
-          .limit(400)
       : supabase
           .from('comments')
           .select('*')
           .eq('status', 'published')
-          .order('created_at', { ascending: false })
-          .limit(400);
+          .order('created_at', { ascending: false });
 
     const [postsRes, commentsRes] = await Promise.all([
       supabase
         .from('posts')
         .select('*')
         .eq('status', 'published')
-        .order('created_at', { ascending: false })
-        .limit(300),
+        .order('created_at', { ascending: false }),
       commentsQuery,
     ]);
 
@@ -998,8 +995,7 @@ export default function App() {
         .from('posts')
         .select('*')
         .eq('owner_id', uid)
-        .order('created_at', { ascending: false })
-        .limit(150);
+        .order('created_at', { ascending: false });
 
       if (ownErr) {
         console.warn('Error cargando mis publicaciones:', ownErr.message);
@@ -1057,8 +1053,7 @@ export default function App() {
         .select('*')
         .eq('category', 'mensaje')
         .or(`buyer_id.eq.${uid},seller_id.eq.${uid}`)
-        .order('created_at', { ascending: true })
-        .limit(200),
+        .order('created_at', { ascending: true }),
       syncPermDeletedMessagesFromCloud(),
     ]);
     const data = res.data;
@@ -4069,7 +4064,7 @@ export default function App() {
         onSelectLocation={handleSelectActiveLocation}
         onClose={() => setLocationModalOpen(false)}
       />
-      {screen !== 'foro' && (
+      {screen !== 'foro' && screen !== 'juegos' && (
         <>
           <FloatingChatBubble
             currentUserId={currentUserId}
@@ -4093,13 +4088,15 @@ export default function App() {
           />
         </>
       )}
-      <VoiceCommandControl
-        currentScreen={screen}
-        onNavigate={handleNavigate}
-        onGoBack={handleGoBack}
-        onToggleDark={toggleDark}
-        hasBottomMiniBar={Boolean(activeRadio)}
-      />
+      {screen !== 'juegos' && (
+        <VoiceCommandControl
+          currentScreen={screen}
+          onNavigate={handleNavigate}
+          onGoBack={handleGoBack}
+          onToggleDark={toggleDark}
+          hasBottomMiniBar={Boolean(activeRadio)}
+        />
+      )}
       <OfflineIndicator />
     </div>
   );

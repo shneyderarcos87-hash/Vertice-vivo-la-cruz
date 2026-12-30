@@ -712,11 +712,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
     else setRefreshing(true);
 
     const [postsRes, commentsRes, dealsRes, eventsRes, profilesRes, suspRes, pinsList, delUsers, cloudAudit] = await Promise.all([
-      supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(300),
-      supabase.from('comments').select('*').order('created_at', { ascending: false }).limit(150),
-      supabase.from('deals').select('*').order('created_at', { ascending: false }).limit(300),
-      supabase.from('app_events').select('*').order('created_at', { ascending: false }).limit(1000),
-      supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(2000),
+      supabase.from('posts').select('*').order('created_at', { ascending: false }),
+      supabase.from('comments').select('*').order('created_at', { ascending: false }),
+      supabase.from('deals').select('*').order('created_at', { ascending: false }),
+      supabase.from('app_events').select('*').order('created_at', { ascending: false }),
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('user_suspensions').select('*'),
       loadPinActivationRequests(),
       syncPermDeletedUsersFromCloud(),

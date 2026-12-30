@@ -1,6 +1,28 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Crown, RotateCcw, Sparkles, Star, Trophy, AlertTriangle } from 'lucide-react';
+import { ASSETS } from '../../constants/assets';
 import { RetroGamepad } from './RetroGamepad';
+
+function playCardSfx(freq = 520, dur = 0.06, type: OscillatorType = 'triangle') {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(120, freq * 0.45), ctx.currentTime + dur);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + dur);
+  } catch {
+    // ignore audio restrictions
+  }
+}
 
 interface Card {
   suit: '♠' | '♥' | '♦' | '♣';
@@ -260,15 +282,23 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
   const renderCard = (card: Card, hidden = false) => {
     if (hidden) {
       return (
-        <div className="w-13 h-20 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-br from-[#7c1d24] via-[#541016] to-[#2c0609] border-2 border-[#f4d37a] shadow-[0_10px_18px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.25)] flex items-center justify-center text-[#ffd62e] font-display font-black text-base tracking-wider transform -rotate-1">
-          VV
+        <div className="relative overflow-hidden w-13 h-20 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-br from-[#0f291c] via-[#173f2a] to-[#06120c] border-2 border-[#f4d37a] shadow-[0_10px_20px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.28)] flex flex-col items-center justify-center p-1 transition-all duration-500 vv-pop-in">
+          <img
+            src={ASSETS.APP_LOGO}
+            alt="Vértice Vivo"
+            className="w-10 h-10 sm:w-12 sm:h-12 object-contain mix-blend-screen opacity-90 drop-shadow-[0_0_6px_rgba(255,214,46,0.5)]"
+          />
+          <span className="text-[6.5px] font-black uppercase tracking-widest text-[#ffd62e]/85 leading-none">
+            Vértice
+          </span>
         </div>
       );
     }
     const isRed = card.suit === '♥' || card.suit === '♦';
     return (
       <div
-        className={`w-13 h-20 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-b from-white via-slate-50 to-slate-200 border border-slate-300 shadow-[0_10px_18px_rgba(0,0,0,0.52),0_2px_0_#94a3b8] p-1.5 flex flex-col justify-between font-display font-extrabold transition-transform hover:-translate-y-1 ${
+        onMouseEnter={() => playCardSfx(620, 0.03)}
+        className={`w-13 h-20 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-b from-white via-slate-50 to-slate-200 border border-slate-300 shadow-[0_10px_18px_rgba(0,0,0,0.52),0_2px_0_#94a3b8] p-1.5 flex flex-col justify-between font-display font-extrabold transition-all duration-300 ease-out hover:-translate-y-1.5 vv-pop-in ${
           isRed ? 'text-[#d9212e]' : 'text-slate-900'
         }`}
       >
@@ -280,9 +310,9 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
   };
 
   return (
-    <div className="rounded-[34px] p-2.5 sm:p-3.5 bg-gradient-to-b from-[#7a4622] via-[#4a2812] to-[#241207] border-2 border-[#c28e54]/70 shadow-[0_22px_45px_rgba(0,0,0,0.6),inset_0_2px_1px_rgba(255,255,255,0.25)]">
+    <div className="rounded-[34px] p-2.5 sm:p-3.5 bg-gradient-to-b from-slate-300 via-slate-600 to-slate-900 border-2 border-white/50 shadow-[0_22px_45px_rgba(0,0,0,0.7),inset_0_2px_2px_rgba(255,255,255,0.45)]">
       {/* Inner Casino Felt Surface */}
-      <div className="relative rounded-[26px] overflow-hidden bg-[radial-gradient(ellipse_at_top,#17964d_0%,#0c5c2d_52%,#042612_100%)] border-2 border-[#d4af37]/50 p-4 sm:p-6 text-white space-y-5 shadow-[inset_0_0_60px_rgba(0,0,0,0.6)]">
+      <div className="relative rounded-[26px] overflow-hidden bg-[radial-gradient(ellipse_at_top,#17964d_0%,#0c5c2d_52%,#042612_100%)] border-2 border-amber-300/70 p-4 sm:p-6 text-white space-y-5 shadow-[inset_0_0_60px_rgba(0,0,0,0.65)]">
         {/* Decorative Casino Felt Arc Legend */}
         <div
           aria-hidden="true"

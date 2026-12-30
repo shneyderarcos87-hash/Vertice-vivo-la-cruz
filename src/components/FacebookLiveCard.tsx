@@ -423,7 +423,7 @@ export const FacebookLiveCard: React.FC<FacebookLiveCardProps> = ({
               <span>En Vivo</span>
             </span>
             <p className="text-xs font-bold text-slate-100 truncate">
-              Eventos y carnavales en vivo · <span className="text-emerald-300">{activeMunicipality}</span>
+              Eventos y Shows en Vivo · <span className="text-emerald-300">{activeMunicipality}</span>
             </p>
           </div>
           <button
@@ -454,7 +454,7 @@ export const FacebookLiveCard: React.FC<FacebookLiveCardProps> = ({
                 type="text"
                 value={streamTitle}
                 onChange={(e) => setStreamTitle(e.target.value)}
-                placeholder="Título (ej: Carnaval de La Cruz en vivo)"
+                placeholder="Título (ej: Show musical en vivo)"
                 className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm"
                 required
               />
@@ -648,7 +648,7 @@ export const FacebookLiveCard: React.FC<FacebookLiveCardProps> = ({
   // ==================== EVENTOS SCREEN ====================
   return (
     <section
-      aria-label="Transmisiones en vivo de eventos y carnavales"
+      aria-label="Eventos y Shows en Vivo"
       className="mb-5 rounded-3xl bg-white dark:bg-[#161f27] border border-blue-200 dark:border-blue-900/70 shadow-sm overflow-hidden"
     >
       <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-red-600/10 via-blue-600/10 to-emerald-500/10 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
@@ -667,7 +667,7 @@ export const FacebookLiveCard: React.FC<FacebookLiveCardProps> = ({
               )}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Camarógrafos, comunidad y gestores pueden transmitir eventos y carnavales desde Facebook Live o YouTube Live.
+              Camarógrafos, comunidad y gestores pueden transmitir eventos y shows en vivo desde Facebook Live o YouTube Live.
             </p>
           </div>
         </div>
@@ -684,7 +684,7 @@ export const FacebookLiveCard: React.FC<FacebookLiveCardProps> = ({
               type="text"
               value={streamTitle}
               onChange={(e) => setStreamTitle(e.target.value)}
-              placeholder="Ej: Carnaval de Negros y Blancos en vivo"
+              placeholder="Ej: Festival / Show en vivo"
               className="min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
               required
             />

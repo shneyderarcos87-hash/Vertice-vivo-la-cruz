@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Plus,
   Radio,
+  Search,
   ShoppingBag,
   Store,
   Trophy,
@@ -197,6 +198,7 @@ export const MallView: React.FC<MallViewProps> = ({
   const [mallTab, setMallTab] = useState<'virtual' | 'fisica' | 'mapa' | 'ranking' | 'registrar'>('virtual');
   const [selectedCategory, setSelectedCategory] = useState<string>('todas');
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>('todas');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [deliveryTarget, setDeliveryTarget] = useState<ParsedPost | null>(null);
   const [userGps, setUserGps] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsMsg, setGpsMsg] = useState<string | null>(null);
@@ -207,6 +209,7 @@ export const MallView: React.FC<MallViewProps> = ({
 
   // Store registration form
   const [storeName, setStoreName] = useState('');
+  const [razonSocial, setRazonSocial] = useState('');
   const [storeType, setStoreType] = useState<'virtual' | 'fisica'>('fisica');
   const [storeCategory, setStoreCategory] = useState<string>('Supermercado');
   const [storeZone, setStoreZone] = useState<string>(LA_CRUZ_ZONES[0]);
@@ -365,9 +368,18 @@ export const MallView: React.FC<MallViewProps> = ({
         const hay = `${store.title} ${store.cleanDescription} ${JSON.stringify(store.meta.specs || {})}`.toLowerCase();
         if (!hay.includes(selectedSubcategory.toLowerCase())) return false;
       }
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        const hay = `${store.title} ${store.zone} ${store.meta.storeCategory || ''} ${store.meta.specs?.['Razón social'] || ''} ${store.cleanDescription}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
+    }).sort((a, b) => {
+      const ra = (a.meta.specs?.['Razón social'] || a.meta.storeCategory || '').toLowerCase();
+      const rb = (b.meta.specs?.['Razón social'] || b.meta.storeCategory || '').toLowerCase();
+      return ra.localeCompare(rb, 'es');
     });
-  }, [mallStores, mallTab, selectedCategory, selectedSubcategory]);
+  }, [mallStores, mallTab, selectedCategory, selectedSubcategory, searchQuery]);
 
   const mallRanking = useMemo(() => {
     return [...mallStores]
@@ -464,6 +476,7 @@ export const MallView: React.FC<MallViewProps> = ({
       specs: {
         Tipo: storeType === 'virtual' ? 'Tienda 100% Virtual' : 'Tienda Física',
         Categoría: storeCategory,
+        ...(razonSocial.trim() ? { 'Razón social': razonSocial.trim() } : { 'Razón social': storeCategory }),
         Horario: '7:00 a. m. – 6:00 p. m.',
         ...(ownerFullName.trim() ? { Propietario: ownerFullName.trim() } : {}),
         ...(ownerCedula.trim() ? { Documento: ownerCedula.trim() } : {}),
@@ -675,6 +688,17 @@ export const MallView: React.FC<MallViewProps> = ({
       {/* Stores listing (Virtual or Física) */}
       {(mallTab === 'virtual' || mallTab === 'fisica') && (
         <div className="space-y-4">
+          {/* Magnifying glass search bar */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar tiendas, razón social, heladería, ropa, celulares..."
+              className="w-full min-h-[42px] pl-10 pr-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161f27] text-sm focus:outline-none focus:border-[#16b84e]"
+            />
+          </div>
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {['todas', ...STORE_CATEGORIES].map((cat) => (
               <button
@@ -1013,6 +1037,16 @@ export const MallView: React.FC<MallViewProps> = ({
                 value={storeName}
                 onChange={(e) => setStoreName(e.target.value)}
                 placeholder="Ej. Asadero El Parcero / Moda Nariño"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold block mb-1">Razón social (ej. Heladería, Tienda de ropa, Celulares)</label>
+              <input
+                type="text"
+                value={razonSocial}
+                onChange={(e) => setRazonSocial(e.target.value)}
+                placeholder="Ej. Heladería, Tienda de ropa, Electrodomésticos..."
                 className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
               />
             </div>

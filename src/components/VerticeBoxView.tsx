@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Clapperboard,
   Disc3,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -24,8 +25,13 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  WifiOff,
   X,
 } from 'lucide-react';
+import {
+  isAudioSavedOffline,
+  saveAudioOffline,
+} from '../lib/offlineAudio';
 import {
   loadLocalPersonalRocola,
   PersonalRocolaTrack,
@@ -146,6 +152,36 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   const [cineSubTab, setCineSubTab] = useState<'peliculas' | 'trailers'>('peliculas');
   const [selectedGenre, setSelectedGenre] = useState<string>('Todos');
   const [movieGenre, setMovieGenre] = useState<string>(CINE_GENRES[0]);
+  const [customGenres, setCustomGenres] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('vv_custom_cine_genres_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newGenreInput, setNewGenreInput] = useState('');
+  const [offlineMsg, setOfflineMsg] = useState<string | null>(null);
+  const allGenres = useMemo(
+    () => Array.from(new Set([...CINE_GENRES, ...customGenres])),
+    [customGenres]
+  );
+  const handleAddCustomGenre = () => {
+    const clean = newGenreInput.trim();
+    if (!clean) return;
+    if (!allGenres.includes(clean)) {
+      const next = [...customGenres, clean];
+      setCustomGenres(next);
+      try {
+        localStorage.setItem('vv_custom_cine_genres_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+    }
+    setMovieGenre(clean);
+    setNewGenreInput('');
+  };
   const [musicSubTab, setMusicSubTab] = useState<'mp3' | 'personal'>('mp3');
   const [audioOnlyRocola, setAudioOnlyRocola] = useState(false);
   const [audioOnlyPersonal, setAudioOnlyPersonal] = useState(false);
@@ -1134,7 +1170,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       onChange={(e) => setMovieGenre(e.target.value)}
                       className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-normal"
                     >
-                      {CINE_GENRES.map((g) => (
+                      {allGenres.map((g) => (
                         <option key={g} value={g}>{g}</option>
                       ))}
                     </select>
@@ -1300,7 +1336,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
           {/* Cine Hoy Genres Filter (up to 10 links per genre) */}
           {cineSubTab === 'peliculas' && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {['Todos', ...CINE_GENRES].map((g) => (
+              {['Todos', ...allGenres].map((g) => (
                 <button
                   key={g}
                   type="button"
@@ -1317,6 +1353,31 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                   {g}
                 </button>
               ))}
+              {isSuperAdmin && (
+                <div className="flex items-center gap-1 shrink-0 ml-1">
+                  <input
+                    type="text"
+                    value={newGenreInput}
+                    onChange={(e) => setNewGenreInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomGenre();
+                      }
+                    }}
+                    placeholder="+ Nuevo género"
+                    className="min-h-[34px] w-28 px-2.5 rounded-xl text-[11px] font-bold bg-white dark:bg-[#161f27] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#ffd62e]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomGenre}
+                    className="min-h-[34px] px-2.5 rounded-xl bg-[#ffd62e] hover:bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer shrink-0"
+                    title="Agregar género personalizado"
+                  >
+                    +
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1813,36 +1874,65 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       </div>
 
                       {activePersonalYtId ? (
-                        <div
-                          className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all ${
-                            audioOnlyPersonal
-                              ? 'h-12 max-w-md opacity-90'
-                              : activePersonalTrack.kind === 'video'
+                        audioOnlyPersonal ? (
+                          <div className="rounded-xl bg-black/45 border border-emerald-400/35 px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-100">
+                            <span className="inline-flex items-center gap-1.5 font-bold">
+                              <Music2 className="w-4 h-4 text-[#16b84e]" />
+                              Modo solo audio activo (sin video visible)
+                            </span>
+                            <iframe
+                              key={`${activePersonalYtId}-${activePersonalTrack.kind}-${personalPlayNonce}`}
+                              src={`https://www.youtube.com/embed/${activePersonalYtId}?rel=0${personalPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                              title={activePersonalTrack.title}
+                              className="sr-only w-px h-px border-0 pointer-events-none"
+                              allow="autoplay; encrypted-media"
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all ${
+                              activePersonalTrack.kind === 'video'
                                 ? 'aspect-video max-w-2xl'
-                                : 'h-32 sm:h-40 max-w-xl'
-                          }`}
-                        >
-                          <iframe
-                            key={`${activePersonalYtId}-${activePersonalTrack.kind}-${personalPlayNonce}`}
-                            src={`https://www.youtube.com/embed/${activePersonalYtId}?rel=0${personalPlayNonce > 0 ? '&autoplay=1' : ''}`}
-                            title={activePersonalTrack.title}
-                            className="w-full h-full border-0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                          />
-                        </div>
+                                : 'aspect-video max-w-xl'
+                            }`}
+                          >
+                            <iframe
+                              key={`${activePersonalYtId}-${activePersonalTrack.kind}-${personalPlayNonce}`}
+                              src={`https://www.youtube.com/embed/${activePersonalYtId}?rel=0${personalPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                              title={activePersonalTrack.title}
+                              className="w-full h-full border-0"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                            />
+                          </div>
+                        )
                       ) : activePersonalTrack.kind === 'video' && isDirectVideoUrl(activePersonalTrack.url) ? (
-                        <video
-                          ref={personalVideoRef}
-                          key={`${activePersonalTrack.url}-${personalPlayNonce}`}
-                          src={activePersonalTrack.url}
-                          controls
-                          autoPlay={personalPlayNonce > 0}
-                          muted={globalMuted || audioMuted}
-                          className={`w-full mx-auto rounded-2xl bg-black ${
-                            audioOnlyPersonal ? 'h-12 max-w-md' : 'max-w-2xl aspect-video'
-                          }`}
-                        />
+                        audioOnlyPersonal ? (
+                          <div className="rounded-xl bg-black/45 border border-emerald-400/35 px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-100">
+                            <span className="inline-flex items-center gap-1.5 font-bold">
+                              <Music2 className="w-4 h-4 text-[#16b84e]" />
+                              Reproduciendo solo audio (sin video)
+                            </span>
+                            <video
+                              ref={personalVideoRef}
+                              key={`${activePersonalTrack.url}-${personalPlayNonce}`}
+                              src={activePersonalTrack.url}
+                              autoPlay={personalPlayNonce > 0}
+                              muted={globalMuted || audioMuted}
+                              className="sr-only w-px h-px"
+                            />
+                          </div>
+                        ) : (
+                          <video
+                            ref={personalVideoRef}
+                            key={`${activePersonalTrack.url}-${personalPlayNonce}`}
+                            src={activePersonalTrack.url}
+                            controls
+                            autoPlay={personalPlayNonce > 0}
+                            muted={globalMuted || audioMuted}
+                            className="w-full mx-auto rounded-2xl bg-black max-w-2xl aspect-video"
+                          />
+                        )
                       ) : audioError ? (
                         <p className="text-xs text-red-300 font-semibold">{audioError}</p>
                       ) : null}
@@ -1986,48 +2076,109 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       {audioOnlyRocola ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                       <span>{audioOnlyRocola ? 'Ver video' : 'Solo audio'}</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!activeTrackUrl) return;
+                        setOfflineMsg('Guardando para escuchar sin internet...');
+                        const res = await saveAudioOffline({
+                          id: activeTrack.id,
+                          title: activeTrack.title,
+                          url: activeTrackUrl,
+                        });
+                        setOfflineMsg(
+                          res.ok
+                            ? 'Guardado sin internet. Ya suena incluso sin datos o señal.'
+                            : res.error || 'No se pudo guardar sin internet.'
+                        );
+                      }}
+                      className="min-h-[34px] px-3 rounded-full bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {activeTrackUrl && isAudioSavedOffline(activeTrackUrl) ? (
+                        <WifiOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {activeTrackUrl && isAudioSavedOffline(activeTrackUrl)
+                          ? 'Sin internet ✓'
+                          : 'Guardar offline'}
+                      </span>
+                    </button>
                   </div>
+                  {offlineMsg && <p className="text-xs text-emerald-300 font-semibold">{offlineMsg}</p>}
                   {audioError && <p className="text-xs text-red-300 font-semibold">{audioError}</p>}
                 </div>
               </div>
 
               {activeTrackYtId ? (
-                <div
-                  className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all ${
-                    audioOnlyRocola ? 'h-12 max-w-md opacity-90' : 'aspect-video max-w-xl'
-                  }`}
-                >
-                  <iframe
-                    key={`${activeTrackYtId}-${trackPlayNonce}`}
-                    src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
-                    title={activeTrack.title}
-                    className="w-full h-full border-0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                </div>
+                audioOnlyRocola ? (
+                  <div className="rounded-xl bg-black/45 border border-emerald-400/35 px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-100">
+                    <span className="inline-flex items-center gap-1.5 font-bold">
+                      <Music2 className="w-4 h-4 text-[#16b84e]" />
+                      Modo solo audio activo (sin video visible)
+                    </span>
+                    <iframe
+                      key={`${activeTrackYtId}-${trackPlayNonce}`}
+                      src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                      title={activeTrack.title}
+                      className="sr-only w-px h-px border-0 pointer-events-none"
+                      allow="autoplay; encrypted-media"
+                    />
+                  </div>
+                ) : (
+                  <div className="mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all aspect-video max-w-xl">
+                    <iframe
+                      key={`${activeTrackYtId}-${trackPlayNonce}`}
+                      src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                      title={activeTrack.title}
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                )
               ) : isDirectVideoUrl(activeTrackUrl) && isSafeHttpUrl(activeTrackUrl) ? (
-                <div
-                  className={`mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all ${
-                    audioOnlyRocola ? 'h-12 max-w-md' : 'aspect-video max-w-xl'
-                  }`}
-                >
-                  <video
-                    ref={trackVideoRef}
-                    key={`${activeTrackUrl}-${trackPlayNonce}`}
-                    src={activeTrackUrl}
-                    controls
-                    autoPlay={trackPlayNonce > 0}
-                    muted={globalMuted || audioMuted}
-                    onPlay={() => {
-                      setIsPlayingAudio(true);
-                      onMediaOwnerChange?.('tocadisco');
-                    }}
-                    onPause={() => setIsPlayingAudio(false)}
-                    onEnded={() => handleNextPrevTrack(1)}
-                    className="w-full h-full bg-black"
-                  />
-                </div>
+                audioOnlyRocola ? (
+                  <div className="rounded-xl bg-black/45 border border-emerald-400/35 px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-100">
+                    <span className="inline-flex items-center gap-1.5 font-bold">
+                      <Music2 className="w-4 h-4 text-[#16b84e]" />
+                      Modo solo audio activo (sin video visible)
+                    </span>
+                    <video
+                      ref={trackVideoRef}
+                      key={`${activeTrackUrl}-${trackPlayNonce}`}
+                      src={activeTrackUrl}
+                      autoPlay={trackPlayNonce > 0}
+                      muted={globalMuted || audioMuted}
+                      onPlay={() => {
+                        setIsPlayingAudio(true);
+                        onMediaOwnerChange?.('tocadisco');
+                      }}
+                      onPause={() => setIsPlayingAudio(false)}
+                      onEnded={() => handleNextPrevTrack(1)}
+                      className="sr-only w-px h-px"
+                    />
+                  </div>
+                ) : (
+                  <div className="mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all aspect-video max-w-xl">
+                    <video
+                      ref={trackVideoRef}
+                      key={`${activeTrackUrl}-${trackPlayNonce}`}
+                      src={activeTrackUrl}
+                      controls
+                      autoPlay={trackPlayNonce > 0}
+                      muted={globalMuted || audioMuted}
+                      onPlay={() => {
+                        setIsPlayingAudio(true);
+                        onMediaOwnerChange?.('tocadisco');
+                      }}
+                      onPause={() => setIsPlayingAudio(false)}
+                      onEnded={() => handleNextPrevTrack(1)}
+                      className="w-full h-full bg-black"
+                    />
+                  </div>
+                )
               ) : null}
             </section>
           )}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, CheckCircle2, FileText, Landmark, Plus } from 'lucide-react';
+import { Calculator, Camera, CheckCircle2, FileText, Landmark, Plus } from 'lucide-react';
 import { LA_CRUZ_ZONES } from '../constants/assets';
 import { incrementLifetimeCounter } from '../lib/lifetimeCounters';
 import { encodePostDescription, formatCOP, publishPostDirectly } from '../lib/postMeta';
@@ -42,6 +42,8 @@ export const PawnView: React.FC<PawnViewProps> = ({
   const [requestedAmount, setRequestedAmount] = useState('300000');
   const [termDays, setTermDays] = useState('30');
   const [interestPct, setInterestPct] = useState('5');
+  const [installmentsCount, setInstallmentsCount] = useState('3');
+  const [paidInstallments, setPaidInstallments] = useState('0');
   const [objHeight, setObjHeight] = useState('');
   const [objDepth, setObjDepth] = useState('');
   const [objWidth, setObjWidth] = useState('');
@@ -50,8 +52,15 @@ export const PawnView: React.FC<PawnViewProps> = ({
   const [msg, setMsg] = useState<string | null>(null);
 
   const amountNum = Number(requestedAmount) || 0;
-  const pctNum = Number(interestPct) || 5;
-  const totalPayback = Math.round(amountNum * (1 + pctNum / 100));
+  const pctNum = Math.max(0, Number(interestPct) || 0);
+  const cuotasNum = Math.max(1, Math.min(60, Number(installmentsCount) || 1));
+  const pagadasNum = Math.max(0, Math.min(cuotasNum, Number(paidInstallments) || 0));
+  const monthlyArrendo = Math.round(amountNum * (pctNum / 100));
+  const totalArrendo = monthlyArrendo * cuotasNum;
+  const totalPayback = amountNum + totalArrendo;
+  const monthlyPayment = Math.round(totalPayback / cuotasNum);
+  const remainingCuotas = Math.max(0, cuotasNum - pagadasNum);
+  const remainingBalance = Math.max(0, totalPayback - pagadasNum * monthlyPayment);
 
   const todayWeekdayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
   const todayLabel = todayWeekdayNames[new Date().getDay()];
@@ -73,9 +82,13 @@ export const PawnView: React.FC<PawnViewProps> = ({
 
     const { images, imageLabels } = packPhotoSlots(photoSlots);
     const specs: Record<string, string> = {
-      'Monto solicitado': formatCOP(amountNum),
+      'Préstamo': formatCOP(amountNum),
+      'Arrendo mensual (%)': `${pctNum}% (${formatCOP(monthlyArrendo)}/mes)`,
       'Plazo pactado': `${termDays} días`,
-      'Total recuperación': formatCOP(totalPayback),
+      'Total cuotas': `${cuotasNum} (${pagadasNum} pagadas · ${remainingCuotas} pendientes)`,
+      'Cuota mensual': formatCOP(monthlyPayment),
+      'Total a pagar': formatCOP(totalPayback),
+      'Saldo pendiente': formatCOP(remainingBalance),
     };
     if (objHeight.trim()) specs['Altura'] = objHeight.trim();
     if (objDepth.trim()) specs['Profundidad'] = objDepth.trim();
@@ -164,6 +177,83 @@ export const PawnView: React.FC<PawnViewProps> = ({
           ))}
         </div>
       )}
+
+      {/* Interactive Pawn Calculator */}
+      <section className="rounded-3xl bg-gradient-to-br from-[#0e2d1b] via-[#132924] to-[#0f172a] border border-emerald-500/40 p-4 sm:p-5 text-white shadow-lg space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display font-extrabold text-base flex items-center gap-2 text-[#ffd62e]">
+            <Calculator className="w-5 h-5" />
+            <span>Calculadora de Empeño y Arrendos</span>
+          </h2>
+          <span className="text-[11px] font-bold text-emerald-200">
+            Calcula cuotas, arrendo mensual y saldo pendiente
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <label className="text-[11px] font-bold text-emerald-100 space-y-1">
+            <span>Préstamo (COP)</span>
+            <input
+              type="number"
+              min={0}
+              value={requestedAmount}
+              onChange={(e) => setRequestedAmount(e.target.value)}
+              className="w-full min-h-[40px] px-3 rounded-xl bg-black/40 border border-white/25 text-white text-sm tabular-nums"
+            />
+          </label>
+          <label className="text-[11px] font-bold text-emerald-100 space-y-1">
+            <span>Arrendo mensual (%)</span>
+            <input
+              type="number"
+              min={0}
+              max={30}
+              step="0.5"
+              value={interestPct}
+              onChange={(e) => setInterestPct(e.target.value)}
+              className="w-full min-h-[40px] px-3 rounded-xl bg-black/40 border border-white/25 text-white text-sm tabular-nums"
+            />
+          </label>
+          <label className="text-[11px] font-bold text-emerald-100 space-y-1">
+            <span>N.º de cuotas (meses)</span>
+            <input
+              type="number"
+              min={1}
+              max={60}
+              value={installmentsCount}
+              onChange={(e) => setInstallmentsCount(e.target.value)}
+              className="w-full min-h-[40px] px-3 rounded-xl bg-black/40 border border-white/25 text-white text-sm tabular-nums"
+            />
+          </label>
+          <label className="text-[11px] font-bold text-emerald-100 space-y-1">
+            <span>Cuotas ya pagadas</span>
+            <input
+              type="number"
+              min={0}
+              max={cuotasNum}
+              value={paidInstallments}
+              onChange={(e) => setPaidInstallments(e.target.value)}
+              className="w-full min-h-[40px] px-3 rounded-xl bg-black/40 border border-white/25 text-white text-sm tabular-nums"
+            />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center pt-1">
+          <div className="rounded-2xl bg-black/35 border border-white/15 p-2.5">
+            <p className="text-[10px] text-emerald-200 uppercase font-bold">Arrendo / mes</p>
+            <p className="font-display font-black text-sm text-[#ffd62e] tabular-nums">{formatCOP(monthlyArrendo)}</p>
+          </div>
+          <div className="rounded-2xl bg-black/35 border border-white/15 p-2.5">
+            <p className="text-[10px] text-emerald-200 uppercase font-bold">Cuota mensual</p>
+            <p className="font-display font-black text-sm text-white tabular-nums">{formatCOP(monthlyPayment)}</p>
+          </div>
+          <div className="rounded-2xl bg-black/35 border border-white/15 p-2.5">
+            <p className="text-[10px] text-emerald-200 uppercase font-bold">Total con arrendos</p>
+            <p className="font-display font-black text-sm text-emerald-300 tabular-nums">{formatCOP(totalPayback)}</p>
+          </div>
+          <div className="rounded-2xl bg-black/35 border border-amber-400/35 p-2.5">
+            <p className="text-[10px] text-amber-200 uppercase font-bold">Faltan ({remainingCuotas} cuotas)</p>
+            <p className="font-display font-black text-sm text-amber-300 tabular-nums">{formatCOP(remainingBalance)}</p>
+          </div>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {isGuest ? (

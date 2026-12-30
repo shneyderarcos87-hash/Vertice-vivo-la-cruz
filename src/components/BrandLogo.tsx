@@ -18,6 +18,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', animated = 'a
           : 'w-36 h-36 sm:w-44 sm:h-44';
   const animClass = animated === 'action' ? 'vv-logo-splash-action' : 'vv-logo-alive';
 
+  const isTransparentBlend = animated === 'action' || size === 'splash';
   return (
     <div className={`${dim} bg-transparent flex items-center justify-center shrink-0`}>
       <img
@@ -29,7 +30,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', animated = 'a
             setSrc('/logo-preview.png');
           }
         }}
-        className={`w-full h-full object-contain scale-105 bg-transparent ${animClass} drop-shadow-[0_4px_14px_rgba(0,0,0,0.4)]`}
+        className={`w-full h-full object-contain scale-105 bg-transparent ${animClass} ${
+          isTransparentBlend
+            ? 'mix-blend-screen [mask-image:radial-gradient(circle,black_58%,transparent_94%)] [-webkit-mask-image:radial-gradient(circle,black_58%,transparent_94%)] drop-shadow-[0_6px_24px_rgba(22,184,78,0.35)]'
+            : 'drop-shadow-[0_4px_14px_rgba(0,0,0,0.4)]'
+        }`}
       />
     </div>
   );

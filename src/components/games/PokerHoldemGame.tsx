@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Crown, RotateCcw, Spade, Trophy } from 'lucide-react';
+import { AlertTriangle, Crown, HelpCircle, RotateCcw, Spade, Trophy, X } from 'lucide-react';
+import { ASSETS } from '../../constants/assets';
 import { RetroGamepad } from './RetroGamepad';
 
 interface Card {
@@ -180,25 +181,31 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
   const [message, setMessage] = useState('Pulsa "Repartir mano" para comenzar Texas Hold\'em (ciega 20 fichas).');
   const [winnerSummary, setWinnerSummary] = useState<{ label: string; hand: string; delta: number } | null>(null);
   const [showBrokeModal, setShowBrokeModal] = useState(false);
+  const [showRules, setShowRules] = useState(false);
 
   const renderCard = (card: Card, hidden = false) => {
     if (hidden) {
       return (
-        <div className="w-11 h-16 sm:w-14 sm:h-20 rounded-xl bg-gradient-to-br from-[#0e4e27] to-[#062413] border-2 border-[#d4af37]/80 shadow-lg flex items-center justify-center">
-          <Spade className="w-5 h-5 text-[#d4af37]/60" />
+        <div className="w-11 h-16 sm:w-14 sm:h-20 rounded-xl bg-gradient-to-br from-[#0e4e27] via-[#0a2f1a] to-[#04140b] border-2 border-[#f4d37a]/90 shadow-lg flex flex-col items-center justify-center p-1 vv-pop-in transition-all duration-500">
+          <img
+            src={ASSETS.APP_LOGO}
+            alt="Vértice Vivo"
+            className="w-8 h-8 sm:w-10 sm:h-10 object-contain mix-blend-screen opacity-90"
+          />
+          <span className="text-[6px] font-black uppercase text-[#ffd62e]/80 leading-none">VV</span>
         </div>
       );
     }
     const isRed = card.suit === '♥' || card.suit === '♦';
     return (
-      <div className="w-11 h-16 sm:w-14 sm:h-20 rounded-xl bg-white border border-slate-300 shadow-lg flex flex-col justify-between p-1.5 select-none">
-        <span className={`text-[11px] sm:text-xs font-black leading-none ${isRed ? 'text-[#ffd62e]' : 'text-slate-900'}`}>
+      <div className="w-11 h-16 sm:w-14 sm:h-20 rounded-xl bg-gradient-to-b from-white to-slate-100 border border-slate-300 shadow-lg flex flex-col justify-between p-1.5 select-none vv-pop-in transition-transform duration-300 hover:-translate-y-1">
+        <span className={`text-[11px] sm:text-xs font-black leading-none ${isRed ? 'text-rose-600' : 'text-slate-900'}`}>
           {card.rank}
         </span>
-        <span className={`text-lg sm:text-2xl text-center leading-none ${isRed ? 'text-[#ffd62e]' : 'text-slate-900'}`}>
+        <span className={`text-lg sm:text-2xl text-center leading-none ${isRed ? 'text-rose-600' : 'text-slate-900'}`}>
           {card.suit}
         </span>
-        <span className={`text-[11px] sm:text-xs font-black leading-none self-end rotate-180 ${isRed ? 'text-[#ffd62e]' : 'text-slate-900'}`}>
+        <span className={`text-[11px] sm:text-xs font-black leading-none self-end rotate-180 ${isRed ? 'text-rose-600' : 'text-slate-900'}`}>
           {card.rank}
         </span>
       </div>
@@ -376,22 +383,45 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
   return (
     <div className="space-y-4">
       {/* Rich Oval Felt Casino Table with Glossy Rail & 3D Chip Indicators */}
-      <div className="relative rounded-[34px] bg-[radial-gradient(ellipse_at_center,#148543_0%,#0b5a2c_55%,#052f17_100%)] border-[8px] border-[#4b2d14] ring-2 ring-[#d4af37]/70 shadow-[0_18px_45px_rgba(0,0,0,0.55),inset_0_0_40px_rgba(0,0,0,0.45)] p-4 sm:p-6 text-white space-y-4 overflow-hidden">
+      <div className="relative rounded-[34px] bg-[radial-gradient(ellipse_at_center,#148543_0%,#0b5a2c_55%,#052f17_100%)] border-[8px] border-slate-500 ring-2 ring-amber-300/80 shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_0_40px_rgba(0,0,0,0.45)] p-4 sm:p-6 text-white space-y-4 overflow-hidden">
         <div className="pointer-events-none absolute inset-3 rounded-[24px] border border-[#d4af37]/30" />
-        {/* Top HUD with Glossy 3D Chip Stacks */}
+        {/* Top HUD with Glossy 3D Chip Stacks + Cómo jugar */}
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
           <div className="px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#ffe46b] to-[#d99207] border-2 border-[#fff3bd] text-[#3a2200] font-black shadow-[0_4px_12px_rgba(217,146,7,0.45)] tabular-nums inline-flex items-center gap-1.5">
             <span className="w-4 h-4 rounded-full bg-white/90 border-2 border-dashed border-[#b45309] inline-block" />
             <span>Bote: {pot}</span>
           </div>
-          <div className="px-3 py-1 rounded-full bg-black/50 border border-white/25 uppercase tracking-wider text-[11px]">
-            {STREET_LABEL[street]}
+          <div className="flex items-center gap-1.5">
+            <div className="px-3 py-1 rounded-full bg-black/50 border border-white/25 uppercase tracking-wider text-[11px]">
+              {STREET_LABEL[street]}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowRules((v) => !v)}
+              className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 border border-white/30 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>Cómo jugar</span>
+            </button>
           </div>
           <div className="px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#34d399] to-[#059669] border-2 border-[#d1fae5] text-white font-black shadow-[0_4px_12px_rgba(5,150,105,0.4)] tabular-nums inline-flex items-center gap-1.5">
             <span className="w-4 h-4 rounded-full bg-white/90 border-2 border-dashed border-[#047857] inline-block" />
             <span>Fichas: {chips}</span>
           </div>
         </div>
+        {showRules && (
+          <div className="relative z-20 rounded-2xl bg-black/85 border border-[#ffd62e]/60 p-3 text-[11px] text-slate-100 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <strong className="text-[#ffd62e]">Instrucciones de Texas Hold&apos;em Póker</strong>
+              <button type="button" onClick={() => setShowRules(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p>1. Recibes 2 cartas privadas y se revelan 5 cartas comunitarias (Flop 3, Turn 1, River 1).</p>
+            <p>2. Usa <b>Pasar / Igualar (Call)</b> para seguir, <b>Subir (Raise)</b> para aumentar el bote o <b>Retirarse (Fold)</b> para salir de la mano.</p>
+            <p>3. Jerarquía de menor a mayor: Carta alta · Par · Doble par · Trío · Escalera · Color · Full House · Póker · Escalera de color.</p>
+          </div>
+        )}
 
         {/* CPU Opponents Row */}
         <div className="grid grid-cols-2 gap-3">

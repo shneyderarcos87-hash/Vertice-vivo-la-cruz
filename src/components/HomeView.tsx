@@ -999,37 +999,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onGoToEvents={() => onNavigate('eventos', 'eventos')}
       />
 
-      {/* Banco de tokens (fichas) — Próximamente */}
+      {/* Banco de tokens (fichas) — Botón compacto */}
       {onOpenTokens && (
-        <section aria-label="Banco de tokens (fichas)">
+        <div className="flex justify-center sm:justify-start">
           <button
             type="button"
             onClick={onOpenTokens}
-            className="w-full rounded-3xl bg-gradient-to-r from-[#0f172a] via-[#133520] to-[#3a2c04] hover:brightness-110 border-2 border-[#ffd62e]/75 px-4 sm:px-5 py-3.5 text-left text-white flex flex-wrap items-center justify-between gap-3 shadow-lg transition-all cursor-pointer active:scale-[0.99]"
+            className="min-h-[42px] px-4 py-2 rounded-full bg-gradient-to-r from-[#0f172a] via-[#133520] to-[#3a2c04] hover:brightness-110 border border-[#ffd62e]/80 text-white text-xs sm:text-sm font-display font-extrabold inline-flex items-center gap-2 shadow-md transition-all cursor-pointer active:scale-[0.98]"
           >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-[#ffd62e]/20 border border-[#ffd62e]/70 text-[#ffd62e] flex items-center justify-center shrink-0">
-                <Coins className="w-6 h-6" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display font-extrabold text-sm sm:text-base truncate">
-                    Banco de tokens (fichas)
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#ffd62e] text-slate-950 text-[10px] font-black uppercase tracking-wide shrink-0">
-                    Próximamente
-                  </span>
-                </div>
-                <p className="text-xs text-amber-100/90 truncate">
-                  Compraventa de tokens para juegos, apuestas, cambios, compras, ventas y domicilios · Nequi, bancos y carteras virtuales
-                </p>
-              </div>
-            </div>
-            <span className="min-h-[36px] px-3.5 rounded-xl bg-[#ffd62e] text-slate-950 text-xs font-black inline-flex items-center shrink-0">
-              Ver detalles
+            <Coins className="w-4 h-4 text-[#ffd62e] shrink-0" />
+            <span>Banco de tokens</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#ffd62e] text-slate-950 text-[9px] font-black uppercase">
+              Próximamente
             </span>
           </button>
-        </section>
+        </div>
       )}
 
       {/* Vértice Box (Active module launcher) */}

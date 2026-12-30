@@ -366,7 +366,7 @@ export const PharmaciesOnDutyView: React.FC<PharmaciesOnDutyViewProps> = ({
                 </div>
               )}
               <div className="text-xs">
-                <p className="font-bold text-slate-800 dark:text-white">Foto de la farmacia o fachada (opcional)</p>
+                <p className="font-bold text-slate-800 dark:text-white">Foto de la fachada exterior (para identificar la droguería)</p>
                 <p className="text-[11px] text-slate-500">Ayuda a ubicarla más fácil en la noche.</p>
               </div>
             </div>

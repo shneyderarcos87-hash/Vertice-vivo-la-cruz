@@ -919,12 +919,12 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px] font-black">
-          <span className={`px-2 py-0.5 rounded-md ${turn === 'p1' ? 'bg-[#ffd62e] text-slate-950' : 'bg-slate-800 text-slate-200'}`}>
-            {player1Name}: {scores.p1}{groups.p1 ? ` (${groups.p1 === 'solids' ? 'Lisas' : 'Rayadas'})` : ''}
+          <span className={`px-2 py-0.5 rounded-md ${turn === 'p1' ? 'bg-gradient-to-b from-[#fef08a] to-[#eab308] text-slate-950 shadow' : 'bg-gradient-to-b from-slate-700 to-slate-900 text-slate-200 border border-slate-500/50'}`}>
+            {player1Name}: {scores.p1}{variant === '3_cushion' ? ' car.' : ''}{groups.p1 ? ` (${groups.p1 === 'solids' ? 'Lisas' : 'Rayadas'})` : ''}
           </span>
-          <span className="text-slate-500">vs</span>
-          <span className={`px-2 py-0.5 rounded-md ${turn === 'p2' ? 'bg-[#ffd62e] text-slate-950' : 'bg-slate-800 text-slate-200'}`}>
-            {player2Name}: {scores.p2}{groups.p2 ? ` (${groups.p2 === 'solids' ? 'Lisas' : 'Rayadas'})` : ''}
+          <span className="text-slate-400">vs</span>
+          <span className={`px-2 py-0.5 rounded-md ${turn === 'p2' ? 'bg-gradient-to-b from-[#fef08a] to-[#eab308] text-slate-950 shadow' : 'bg-gradient-to-b from-slate-700 to-slate-900 text-slate-200 border border-slate-500/50'}`}>
+            {player2Name}: {scores.p2}{variant === '3_cushion' ? ' car.' : ''}{groups.p2 ? ` (${groups.p2 === 'solids' ? 'Lisas' : 'Rayadas'})` : ''}
           </span>
         </div>
 
@@ -948,14 +948,45 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
         </div>
       </div>
 
-      {/* Expanded Main Billiards Table Stage */}
+      {/* Expanded Main 3D Metallic Billiards Table Stage */}
       <div
-        className={`relative w-full mx-auto rounded-2xl overflow-hidden border-[3px] border-amber-500/80 shadow-[0_14px_40px_rgba(0,0,0,0.55)] bg-[#0c0a09] flex items-center justify-center ${
+        className={`relative w-full mx-auto rounded-2xl overflow-hidden border-[4px] border-slate-300/70 shadow-[0_14px_40px_rgba(0,0,0,0.65),inset_0_2px_6px_rgba(255,255,255,0.3)] bg-gradient-to-b from-slate-700 via-slate-900 to-black flex items-center justify-center ${
           fullscreen
             ? 'flex-1 min-h-0'
             : 'aspect-[820/460] max-h-[78vh]'
         }`}
       >
+        {variant === '8_ball' && (
+          <div className="pointer-events-none absolute top-1.5 left-1.5 z-10 flex items-center gap-1 px-2 py-1 rounded-full bg-black/75 border border-white/25 backdrop-blur-xs max-w-[75%] overflow-x-auto">
+            <span className="text-[9px] font-black text-slate-300 uppercase shrink-0">Bolas:</span>
+            {ballsRef.current.filter((b) => b.pocketed && b.id !== 0).length === 0 ? (
+              <span className="text-[9px] text-slate-400">0 embocadas</span>
+            ) : (
+              ballsRef.current
+                .filter((b) => b.pocketed && b.id !== 0)
+                .map((b) => (
+                  <span
+                    key={b.id}
+                    className="w-4 h-4 rounded-full text-[8px] font-black flex items-center justify-center border border-white/70 shadow shrink-0"
+                    style={{
+                      backgroundColor: b.color,
+                      color: b.id === 1 || b.id === 9 ? '#0f172a' : '#ffffff',
+                    }}
+                  >
+                    {b.id}
+                  </span>
+                ))
+            )}
+          </div>
+        )}
+        {variant === '3_cushion' && (
+          <div className="pointer-events-none absolute top-1.5 left-1.5 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-slate-900/90 to-purple-950/90 border border-purple-300/45 text-[10px] font-black text-amber-300 tabular-nums shadow">
+            <span>CARAMBOLAS:</span>
+            <span className="text-white">{scores.p1}</span>
+            <span className="text-slate-400">—</span>
+            <span className="text-white">{scores.p2}</span>
+          </div>
+        )}
         <canvas
           ref={canvasRef}
           width={W}

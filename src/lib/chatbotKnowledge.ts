@@ -219,7 +219,7 @@ const KNOWLEDGE_BASE: KnowledgeEntry[] = [
     keywords: ['perfil', 'cuenta', 'avatar', 'foto de perfil', 'pago', 'pagos', 'cerrar sesion', 'salir', 'login', 'registro', 'limite', 'dos perfiles', 'presencia'],
     phrases: ['metodos de pago', 'cambiar foto', 'cerrar sesion', 'crear cuenta'],
     answer:
-      'En **Perfil** actualizas tu foto, nombre, cédula, teléfono, dirección, vereda/zona, estado de presencia (activo, ausente, espera, oculto) y tus **métodos de pago** (Nequi, cuenta bancaria, llave Bre-B) para que te paguen directo. También ves tus publicaciones, favoritos, vendedores favoritos y acceso rápido a Mensajes y Juegos. Recuerda que hay un límite de **2 perfiles por dispositivo**.',
+      'En **Perfil** actualizas tu foto, nombre, cédula, teléfono, dirección, vereda/zona, estado de presencia (activo, ausente, espera, oculto) y tus **métodos de pago** (Nequi, cuenta bancaria, llave Bre-B) para que te paguen directo. También ves tus publicaciones, favoritos, vendedores favoritos y acceso rápido a Mensajes y Juegos. Las **cuentas, perfiles y publicaciones son ilimitados**.',
     actions: [{ label: 'Ir a Perfil', screen: 'perfil' }],
   },
   {

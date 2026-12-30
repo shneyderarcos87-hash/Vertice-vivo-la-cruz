@@ -84,14 +84,15 @@ const MOBILITY_MODALITIES = [
 const DRIVER_DOC_SLOTS: Array<{
   key: 'cedula' | 'pase' | 'tarjetaPropiedad' | 'seguro' | 'tecnomecanica' | 'vehiculo' | 'tarifaFoto';
   label: string;
+  required?: boolean;
 }> = [
-  { key: 'cedula', label: 'Foto de la Cédula' },
-  { key: 'pase', label: 'Foto del Pase / Licencia' },
-  { key: 'tarjetaPropiedad', label: 'Foto Tarjeta de Propiedad' },
-  { key: 'seguro', label: 'Foto del Seguro / SOAT' },
-  { key: 'tecnomecanica', label: 'Foto Tecnomecánica' },
-  { key: 'vehiculo', label: 'Foto de la Moto / Vehículo' },
-  { key: 'tarifaFoto', label: 'Foto valor / tabla de viajes' },
+  { key: 'cedula', label: 'Foto de la Cédula (Obligatorio)', required: true },
+  { key: 'pase', label: 'Foto del Pase / Licencia (Obligatorio)', required: true },
+  { key: 'tarjetaPropiedad', label: 'Foto Tarjeta de Propiedad (Obligatorio)', required: true },
+  { key: 'vehiculo', label: 'Foto de la Moto / Carro / Camioneta (Obligatorio)', required: true },
+  { key: 'seguro', label: 'Foto del Seguro / SOAT (Opcional)', required: false },
+  { key: 'tecnomecanica', label: 'Foto Tecnomecánica (Opcional)', required: false },
+  { key: 'tarifaFoto', label: 'Foto valor / tabla de viajes (Opcional)', required: false },
 ];
 
 interface LiveGpsBeacon {
@@ -412,13 +413,12 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
       setDriverMsg('Ingresa tu número de celular.');
       return;
     }
-    const missingDocs = DRIVER_DOC_SLOTS.filter((s) => !drvDocs[s.key]);
+    const missingDocs = DRIVER_DOC_SLOTS.filter((s) => s.required && !drvDocs[s.key]);
     if (missingDocs.length > 0) {
       setDriverMsg(
-        `Debes subir las 7 fotos requeridas para validar tu vehículo (faltan: ${missingDocs
-          .map((d) => d.label)
-          .slice(0, 3)
-          .join(', ')}${missingDocs.length > 3 ? '...' : ''}).`
+        `Debes subir los documentos obligatorios (faltan: ${missingDocs
+          .map((d) => d.label.replace(' (Obligatorio)', ''))
+          .join(', ')}). SOAT y tecnomecánica son opcionales.`
       );
       return;
     }
@@ -465,7 +465,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
         Modalidades: drvModalities.join(', '),
         'Tarifa base': formatCOP(drvRate),
         ...(drvPlate.trim() ? { Placa: drvPlate.trim().toUpperCase() } : {}),
-        Documentación: '7 documentos verificados',
+        Documentación: `${DRIVER_DOC_SLOTS.filter((s) => Boolean(drvDocs[s.key])).length}/7 documentos adjuntos`,
       },
     });
 
@@ -486,7 +486,7 @@ export const MobilityView: React.FC<MobilityViewProps> = ({
     }
 
     setDriverMsg(
-      '¡Registro publicado! Tus 7 documentos quedaron verificados y ya apareces disponible en Mototaxis y Domicilios.'
+      '¡Registro publicado! Ya apareces disponible en Mototaxis y Domicilios con tus documentos cargados.'
     );
     onRefreshPosts();
   };

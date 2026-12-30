@@ -14,7 +14,7 @@ const H = 410;
 const GRAVITY = 355;
 const TURN_SECONDS = 30;
 
-type BombKind = 'rapida' | 'bazooka' | 'pesada' | 'dinamita' | 'remota' | 'banana' | 'santa';
+type BombKind = 'rapida' | 'bazooka' | 'pesada' | 'dinamita' | 'remota' | 'banana' | 'santa' | 'teledirigido' | 'oveja' | 'metralleta';
 
 const WARZONE_BACKGROUNDS: Array<{ id: string; label: string; src: string }> = [
   { id: 'ocaso', label: 'Ruinas Ocaso', src: '/assets/aistudio/images__8__950f4e61.jpg' },
@@ -103,6 +103,39 @@ const BOMB_TYPES: Record<
     color: '#fde047',
     icon: '/assets/worms/holy.png',
   },
+  teledirigido: {
+    label: 'Misil Teledirigido',
+    short: 'Guiado',
+    timerTag: 'Auto',
+    fuseSec: 0,
+    radius: 56,
+    maxDmg: 76,
+    speedMult: 0.96,
+    color: '#38bdf8',
+    icon: '/assets/worms/missile.png',
+  },
+  oveja: {
+    label: 'Oveja Voladora',
+    short: 'Oveja',
+    timerTag: 'BOOM',
+    fuseSec: 0,
+    radius: 74,
+    maxDmg: 92,
+    speedMult: 0.88,
+    color: '#f8fafc',
+    icon: '/assets/worms/grenade.png',
+  },
+  metralleta: {
+    label: 'Metralleta (4×)',
+    short: 'Ráfaga',
+    timerTag: '4×',
+    fuseSec: 0,
+    radius: 26,
+    maxDmg: 28,
+    speedMult: 1.38,
+    color: '#facc15',
+    icon: '/assets/worms/bazooka.png',
+  },
 };
 
 const INITIAL_AMMO: Record<BombKind, number> = {
@@ -113,6 +146,9 @@ const INITIAL_AMMO: Record<BombKind, number> = {
   remota: 4,
   banana: 3,
   santa: 2,
+  teledirigido: 3,
+  oveja: 2,
+  metralleta: 5,
 };
 
 interface WormUnit {
@@ -125,6 +161,7 @@ interface WormUnit {
   hairStyle: 'spiky' | 'afro' | 'mohawk' | 'cap' | 'wavy';
   jumpOffset: number;
   jumpVy: number;
+  vx: number;
   crouching: boolean;
 }
 
@@ -174,6 +211,7 @@ function buildTeams(): WormUnit[] {
     hairStyle: HAIR_STYLES[idx % HAIR_STYLES.length],
     jumpOffset: 0,
     jumpVy: 0,
+    vx: 0,
     crouching: false,
   }));
   const reds: WormUnit[] = [852, 912, 972, 1032, 1092].map((x, idx) => ({
@@ -186,6 +224,7 @@ function buildTeams(): WormUnit[] {
     hairStyle: HAIR_STYLES[(idx + 2) % HAIR_STYLES.length],
     jumpOffset: 0,
     jumpVy: 0,
+    vx: 0,
     crouching: false,
   }));
   return [...greens, ...reds];
@@ -309,6 +348,9 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           remota: prev.remota + 2,
           banana: prev.banana + 1,
           santa: prev.santa + 1,
+          teledirigido: prev.teledirigido + 1,
+          oveja: prev.oveja + 1,
+          metralleta: prev.metralleta + 2,
         }));
       }
       setLog(`🎁 ¡Ayuda recogida por ${worm.label}! +Munición en todo el arsenal.`);
@@ -351,19 +393,39 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     (cx: number, cy: number, kind: BombKind) => {
       const bCfg = BOMB_TYPES[kind];
       const t = terrainRef.current;
+      const damageRadius = bCfg.radius * 1.95;
+      const knockRadius = bCfg.radius * 2.45;
       wormsRef.current.forEach((w) => {
         if (w.hp <= 0) return;
-        const wy = t[Math.round(w.x)] - 8;
-        const dist = Math.hypot(w.x - cx, wy - cy);
-        if (dist < bCfg.radius * 1.54) {
-          if (w.shield) {
-            w.shield = false;
-            setLog(`🛡️ ¡El Escudo de ${w.label} absorbió la explosión!`);
-            return;
+        const ix = Math.max(0, Math.min(W - 1, Math.round(w.x)));
+        const wy = t[ix] - 8 - w.jumpOffset;
+        const dx = w.x - cx;
+        const dy = wy - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < knockRadius) {
+          const proximity = Math.max(0.28, 1 - dist / knockRadius);
+          const launchDir = Math.abs(dx) < 3 ? (w.team === 'green' ? -1 : 1) : Math.sign(dx);
+          const powerScale = 0.9 + bCfg.radius / 58;
+          if (dist < damageRadius) {
+            if (w.shield) {
+              w.shield = false;
+              w.vx += launchDir * proximity * 120;
+              w.jumpVy = Math.max(w.jumpVy, 145 + proximity * 110);
+              w.jumpOffset = Math.max(w.jumpOffset, 3);
+              dmgPopupsRef.current.push({ x: w.x, y: wy - 20, text: '🛡️ BLOQ', life: 1.3 });
+              setLog(`🛡️ ¡El Escudo de ${w.label} absorbió la explosión!`);
+              return;
+            }
+            const dmg = Math.max(9, Math.round((1 - dist / damageRadius) * bCfg.maxDmg));
+            w.hp = Math.max(0, w.hp - dmg);
+            dmgPopupsRef.current.push({ x: w.x, y: wy - 18, text: `-${dmg}`, life: 1.4 });
           }
-          const dmg = Math.max(8, Math.round((1 - dist / (bCfg.radius * 1.54)) * bCfg.maxDmg));
-          w.hp = Math.max(0, w.hp - dmg);
-          dmgPopupsRef.current.push({ x: w.x, y: wy - 18, text: `-${dmg}`, life: 1.4 });
+          // Launch worm away from blast so it bounces and takes bounce damage!
+          if (w.hp > 0) {
+            w.vx += launchDir * proximity * 230 * powerScale;
+            w.jumpVy = Math.max(w.jumpVy, 185 + proximity * 255 * Math.min(1.35, powerScale));
+            w.jumpOffset = Math.max(w.jumpOffset, 4);
+          }
         }
       });
       const { gAlive, rAlive } = syncTeamStats();
@@ -405,6 +467,52 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         });
       }
 
+      if (kind === 'metralleta' && team === 'green') {
+        // Rapid 4-round burst directly along aiming vector!
+        for (let b = 0; b < 4; b += 1) {
+          window.setTimeout(() => {
+            const bx = shooter.x + dir * (16 + b * 4);
+            let px = bx;
+            let py = terrainRef.current[Math.max(0, Math.min(W - 1, Math.round(shooter.x)))] - 14;
+            let vx = Math.cos(rad) * speed * 1.15 * dir;
+            let vy = -Math.sin(rad) * speed * 1.15;
+            for (let step = 0; step < 52; step += 1) {
+              vy += GRAVITY * 0.025;
+              px += vx * 0.025;
+              py += vy * 0.025;
+              const ix = Math.max(0, Math.min(W - 1, Math.round(px)));
+              const hitW = wormsRef.current.some((w) => w.hp > 0 && w.team !== team && Math.hypot(w.x - px, terrainRef.current[Math.round(w.x)] - 8 - py) < 16);
+              if (hitW || py >= terrainRef.current[ix] || px < 0 || px >= W) {
+                carveCrater(px, py, 20);
+                explosionRef.current = { x: px, y: py, r: 22, life: 0.9 };
+                zoomFocusRef.current = { x: px, y: py, until: performance.now() + 900 };
+                spawnDebris(px, py, '#facc15');
+                arcadeSfx.explosion(muted);
+                applyDamage(px, py, 'metralleta');
+                break;
+              }
+            }
+          }, b * 110);
+        }
+        setTurn('flying');
+        setLog('¡Ráfaga de metralleta disparada (4×)!');
+        window.setTimeout(() => {
+          const { gAlive, rAlive } = syncTeamStats();
+          if (gAlive > 0 && rAlive > 0) {
+            activeGreenIdxRef.current += 1;
+            setTurn('red');
+            window.setTimeout(() => {
+              const kinds: BombKind[] = ['bazooka', 'rapida', 'pesada'];
+              const cpuKind = kinds[Math.floor(Math.random() * kinds.length)];
+              const cpuAngle = 40 + Math.random() * 28;
+              const cpuPow = 60 + Math.random() * 35;
+              fireFrom('red', cpuAngle, cpuPow, cpuKind);
+            }, 600);
+          }
+        }, 720);
+        return;
+      }
+
       projectileRef.current = {
         x: shooter.x + dir * 12,
         y: terrainRef.current[Math.round(shooter.x)] - 14,
@@ -418,11 +526,15 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       setTurn(kind === 'remota' && team === 'green' ? 'remote_wait' : 'flying');
       if (kind === 'remota' && team === 'green') {
         setLog('¡Bomba remota lanzada! Pulsa el botón FIRE cuando quieras detonarla.');
+      } else if (kind === 'teledirigido') {
+        setLog('¡Misil teledirigido en busca del objetivo!');
+      } else if (kind === 'oveja') {
+        setLog('¡Beee! ¡Oveja voladora en el aire!');
       } else if (kind === 'pesada') {
         setLog('¡Pesada en vuelo! Explota al instante al tocar el objetivo (¡plum!).');
       }
     },
-    [getActiveWorm]
+    [applyDamage, getActiveWorm, muted]
   );
 
   const startCpuTurn = useCallback(() => {
@@ -472,13 +584,21 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     if (usedTeam === 'green') {
       activeGreenIdxRef.current += 1;
       setLog(`¡Explosión de ${bCfg.label}! Turno del Equipo Rojo...`);
-      startCpuTurn();
+      window.setTimeout(() => {
+        const { gAlive, rAlive } = syncTeamStats();
+        if (gAlive > 0 && rAlive > 0) startCpuTurn();
+      }, 900);
     } else {
       activeRedIdxRef.current += 1;
-      setWind(Math.round((Math.random() - 0.5) * 26));
-      setTurnTimeLeft(TURN_SECONDS);
-      setLog('¡Tu turno, Equipo Verde! Tienes 30s para moverte y disparar.');
-      setTurn('green');
+      window.setTimeout(() => {
+        const { gAlive, rAlive } = syncTeamStats();
+        if (gAlive > 0 && rAlive > 0) {
+          setWind(Math.round((Math.random() - 0.5) * 26));
+          setTurnTimeLeft(TURN_SECONDS);
+          setLog('¡Tu turno, Equipo Verde! Tienes 30s para moverte y disparar.');
+          setTurn('green');
+        }
+      }, 900);
     }
   }, [applyDamage, collectCrateFor, getActiveWorm, maybeSpawnCrate, muted, startCpuTurn]);
 
@@ -785,18 +905,104 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       const dt = Math.min(0.032, (now - last) / 1000);
       last = now;
 
-      // Update worm jump physics
+      // Update worm knockback, aerial launch, terrain/wall bouncing, and bounce impact damage
+      let needsTeamSync = false;
+      const terr = terrainRef.current;
       wormsRef.current.forEach((w) => {
         if (w.hp <= 0) return;
+        const moving = Math.abs(w.vx) > 3 || w.jumpOffset > 0 || w.jumpVy !== 0;
+        if (!moving) return;
+
+        const oldGround = terr[Math.max(0, Math.min(W - 1, Math.round(w.x)))];
+        let nextX = w.x + w.vx * dt;
+
+        // Bounce off left/right arena edges with wall-impact damage
+        if (nextX < 14 || nextX > W - 14) {
+          nextX = Math.max(14, Math.min(W - 14, nextX));
+          const wallSpeed = Math.abs(w.vx);
+          w.vx = -w.vx * 0.6;
+          if (wallSpeed > 75) {
+            const wallDmg = Math.min(14, Math.max(4, Math.round(wallSpeed / 26)));
+            w.hp = Math.max(0, w.hp - wallDmg);
+            const wy = oldGround - w.jumpOffset;
+            dmgPopupsRef.current.push({ x: nextX, y: wy - 24, text: `-${wallDmg} ¡REBOTE!`, life: 1.35 });
+            debrisRef.current.push(
+              ...Array.from({ length: 6 }).map(() => ({
+                x: nextX,
+                y: wy - 8,
+                vx: (Math.random() - 0.5) * 110,
+                vy: -40 - Math.random() * 90,
+                color: '#fde047',
+                size: 2.5 + Math.random() * 2.5,
+                life: 0.75,
+              }))
+            );
+            arcadeSfx.captureOrHit(muted);
+            needsTeamSync = true;
+          }
+        }
+
+        const newGround = terr[Math.max(0, Math.min(W - 1, Math.round(nextX)))];
+        w.x = nextX;
+        // Adjust airborne offset when flying over slopes/craters
         if (w.jumpOffset > 0 || w.jumpVy > 0) {
-          w.jumpOffset += w.jumpVy * dt;
-          w.jumpVy -= 560 * dt;
-          if (w.jumpOffset <= 0) {
-            w.jumpOffset = 0;
+          w.jumpOffset += newGround - oldGround;
+          w.vx *= Math.pow(0.88, dt * 10);
+        } else {
+          w.vx *= Math.pow(0.18, dt * 10);
+          if (Math.abs(w.vx) < 4) w.vx = 0;
+        }
+
+        w.jumpOffset += w.jumpVy * dt;
+        w.jumpVy -= 560 * dt;
+
+        if (w.jumpOffset <= 0) {
+          const impactVy = Math.abs(w.jumpVy);
+          w.jumpOffset = 0;
+          if (impactVy > 125 && w.hp > 0) {
+            const bounceDmg = Math.min(18, Math.max(4, Math.round(impactVy / 32)));
+            w.hp = Math.max(0, w.hp - bounceDmg);
+            dmgPopupsRef.current.push({
+              x: w.x,
+              y: newGround - 24,
+              text: `-${bounceDmg} ¡REBOTE!`,
+              life: 1.35,
+            });
+            debrisRef.current.push(
+              ...Array.from({ length: 7 }).map(() => ({
+                x: w.x,
+                y: newGround - 3,
+                vx: (Math.random() - 0.5) * 120,
+                vy: -45 - Math.random() * 95,
+                color: Math.random() < 0.5 ? '#a16207' : '#fde047',
+                size: 2.5 + Math.random() * 2.5,
+                life: 0.72,
+              }))
+            );
+            arcadeSfx.moveClick(muted);
+            w.jumpVy = impactVy * 0.48;
+            w.vx *= 0.74;
+            needsTeamSync = true;
+          } else {
             w.jumpVy = 0;
           }
         }
       });
+
+      if (needsTeamSync) {
+        const { gAlive, rAlive } = syncTeamStats();
+        if (turn !== 'done') {
+          if (rAlive === 0) {
+            setTurn('done');
+            setLog('¡Ganó el Equipo Verde! Destruyeron a los 5 gusanos rivales.');
+            onMatchFinish('win', gAlive * 130);
+          } else if (gAlive === 0) {
+            setTurn('done');
+            setLog('Ganó el Equipo Rojo. ¡Prueba revancha!');
+            onMatchFinish('loss', (5 - rAlive) * 65);
+          }
+        }
+      }
 
       // Update falling parachute supply crates
       cratesRef.current.forEach((c) => {
@@ -820,8 +1026,28 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         const bCfg = BOMB_TYPES[proj.kind];
 
         if (!proj.landed) {
-          proj.vx += wind * 1.45 * dt;
-          proj.vy += GRAVITY * dt;
+          if (proj.kind === 'teledirigido') {
+            // Smooth homing guidance toward nearest living rival worm
+            const enemies = wormsRef.current.filter((w) => w.hp > 0 && w.team !== proj.team);
+            if (enemies.length > 0) {
+              const target = enemies.reduce((best, cur) =>
+                Math.hypot(cur.x - proj.x, terrainRef.current[Math.round(cur.x)] - proj.y) <
+                Math.hypot(best.x - proj.x, terrainRef.current[Math.round(best.x)] - proj.y)
+                  ? cur
+                  : best
+              );
+              const ty = terrainRef.current[Math.round(target.x)] - 10;
+              const dx = target.x - proj.x;
+              const dy = ty - proj.y;
+              const len = Math.max(1, Math.hypot(dx, dy));
+              const desiredSpd = Math.hypot(proj.vx, proj.vy) || 340;
+              proj.vx += ((dx / len) * desiredSpd - proj.vx) * Math.min(1, dt * 3.1);
+              proj.vy += ((dy / len) * desiredSpd - proj.vy) * Math.min(1, dt * 3.1);
+            }
+          } else {
+            proj.vx += wind * 1.45 * dt;
+            proj.vy += (proj.kind === 'oveja' ? GRAVITY * 0.68 : GRAVITY) * dt;
+          }
           proj.x += proj.vx * dt;
           proj.y += proj.vy * dt;
         } else if (proj.kind !== 'remota') {
@@ -897,7 +1123,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           .filter((p) => p.life > 0);
       }
 
-      // Smooth dynamic camera: follow bomb in flight -> zoom IN on explosion -> ease back out
+      // Smooth dynamic camera: close-up on active worm when idle -> zoom out when aiming/charging -> follow projectile & impact!
       let targetX = W / 2;
       let targetY = H / 2;
       let targetZoom = 1;
@@ -905,13 +1131,20 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       if (proj) {
         targetX = proj.x;
         targetY = proj.y;
-        targetZoom = proj.landed ? 1.58 : 1.38;
+        targetZoom = proj.landed ? 1.65 : 1.48;
       } else if (focus && now < focus.until) {
         targetX = focus.x;
         targetY = focus.y;
-        targetZoom = 1.88;
+        targetZoom = 1.94;
       } else if (focus && now >= focus.until) {
         zoomFocusRef.current = null;
+      } else if (turn === 'green' && !isCharging) {
+        const aw = getActiveWorm('green');
+        if (aw) {
+          targetX = aw.x + 120;
+          targetY = terrainRef.current[Math.max(0, Math.min(W - 1, Math.round(aw.x)))] - 26;
+          targetZoom = 1.32;
+        }
       }
       const lerpAmt = Math.min(1, dt * (proj ? 6.5 : 4.2));
       camRef.current.x += (targetX - camRef.current.x) * lerpAmt;
@@ -1039,21 +1272,46 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         // Draw projectile with cropped weapon sprite + smoke trail
         if (proj) {
           const bCfg = BOMB_TYPES[proj.kind];
-          const wImg = weaponImgsRef.current[proj.kind];
-          if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+          if (proj.kind === 'oveja') {
             ctx.save();
             ctx.translate(proj.x, proj.y);
-            if (!proj.landed) ctx.rotate(Math.atan2(proj.vy, proj.vx));
-            ctx.drawImage(wImg, -9, -9, 18, 18);
-            ctx.restore();
-          } else {
-            ctx.fillStyle = bCfg.color;
-            ctx.strokeStyle = '#0f172a';
+            if (!proj.landed) ctx.rotate(Math.atan2(proj.vy, proj.vx) * 0.25);
+            // Fluffy white flying sheep
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#334155';
             ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.arc(proj.x, proj.y, 4.5, 0, Math.PI * 2);
+            ctx.arc(0, 0, 9, 0, Math.PI * 2);
+            ctx.arc(-6, -2, 6, 0, Math.PI * 2);
+            ctx.arc(6, -2, 6, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(9, -2, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(10.5, -3, 1.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else {
+            const wImg = weaponImgsRef.current[proj.kind];
+            if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+              ctx.save();
+              ctx.translate(proj.x, proj.y);
+              if (!proj.landed) ctx.rotate(Math.atan2(proj.vy, proj.vx));
+              ctx.drawImage(wImg, -9, -9, 18, 18);
+              ctx.restore();
+            } else {
+              ctx.fillStyle = bCfg.color;
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(proj.x, proj.y, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
           }
 
           if (proj.kind === 'remota') {
@@ -1123,7 +1381,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [angle, wind, turn, selectedBomb, isCharging, getActiveWorm, detonateProjectileNow]);
+  }, [angle, wind, turn, selectedBomb, isCharging, getActiveWorm, detonateProjectileNow, muted, onMatchFinish]);
 
   const resetGame = () => {
     terrainRef.current = buildInitialTerrain();
@@ -1226,8 +1484,8 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
         <span className="text-[8.5px] font-bold text-[#ffd62e] tabular-nums">{angle}°</span>
       </div>
 
-      {/* Mini Weapon Buttons Strip (compact icons so the arena stays huge) */}
-      <div className="grid grid-cols-7 gap-1">
+      {/* Ultra-compact Mini Weapon Buttons Strip (10 weapons, maximizes battlefield space) */}
+      <div className="grid grid-cols-5 sm:grid-cols-10 gap-0.5">
         {(Object.keys(BOMB_TYPES) as BombKind[]).map((key) => {
           const b = BOMB_TYPES[key];
           const active = selectedBomb === key;
@@ -1240,15 +1498,23 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
               onClick={() => setSelectedBomb(key)}
               aria-label={`${b.label}, quedan ${left}`}
               title={`${b.label} (${b.timerTag})`}
-              className={`min-h-[30px] px-0.5 py-0.5 rounded-md border text-[7.5px] sm:text-[8.5px] font-extrabold transition-all cursor-pointer disabled:opacity-35 flex flex-col items-center justify-center leading-none gap-0.5 ${
+              className={`min-h-[26px] px-0.5 py-0.5 rounded border text-[7px] font-extrabold transition-all cursor-pointer disabled:opacity-35 flex flex-col items-center justify-center leading-none gap-px ${
                 active
                   ? 'bg-[#ffd62e] text-slate-950 border-white shadow-sm'
                   : 'bg-black/40 text-white border-white/20 hover:bg-black/60'
               }`}
             >
-              <img src={b.icon} alt={b.short} className="w-3.5 h-3.5 sm:w-4 sm:h-4 object-contain" />
+              {key === 'oveja' ? (
+                <span className="text-[10px] leading-none">🐑</span>
+              ) : key === 'teledirigido' ? (
+                <span className="text-[10px] leading-none">🎯</span>
+              ) : key === 'metralleta' ? (
+                <span className="text-[10px] leading-none">🔫</span>
+              ) : (
+                <img src={b.icon} alt={b.short} className="w-3 h-3 object-contain" />
+              )}
               <span className="truncate max-w-full">{b.short}</span>
-              <span className={`text-[7px] font-mono ${active ? 'text-slate-800' : 'text-amber-200'}`}>
+              <span className={`text-[6.5px] font-mono ${active ? 'text-slate-800' : 'text-amber-200'}`}>
                 x{left}
               </span>
             </button>

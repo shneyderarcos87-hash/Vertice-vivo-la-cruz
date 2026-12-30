@@ -1,6 +1,4 @@
-import { isExclusiveGestorEmail } from './gestorSecurity';
-
-export const MAX_PROFILES_PER_DEVICE = 2;
+export const MAX_PROFILES_PER_DEVICE = Number.POSITIVE_INFINITY;
 const CREATED_ACCOUNTS_KEY = 'vv_created_accounts_v1';
 
 export function readCreatedAccountEmails(): string[] {
@@ -35,33 +33,13 @@ export function getCreatedAccountCount(): number {
   return readCreatedAccountEmails().length;
 }
 
-export function canCreateNewProfile(email: string): {
+export function canCreateNewProfile(_email: string): {
   allowed: boolean;
   count: number;
   limit: number;
   message?: string;
 } {
-  const clean = email.trim().toLowerCase();
   const list = readCreatedAccountEmails();
-
-  // Gestor Total owner account is always allowed
-  if (isExclusiveGestorEmail(clean)) {
-    return { allowed: true, count: list.length, limit: MAX_PROFILES_PER_DEVICE };
-  }
-
-  // Already counted on this device (re-trying existing email)
-  if (clean && list.includes(clean)) {
-    return { allowed: true, count: list.length, limit: MAX_PROFILES_PER_DEVICE };
-  }
-
-  if (list.length >= MAX_PROFILES_PER_DEVICE) {
-    return {
-      allowed: false,
-      count: list.length,
-      limit: MAX_PROFILES_PER_DEVICE,
-      message: `Por seguridad comunitaria, ningún usuario puede crear más de ${MAX_PROFILES_PER_DEVICE} perfiles en este dispositivo.`,
-    };
-  }
-
+  // Unlimited accounts and profiles allowed on any device
   return { allowed: true, count: list.length, limit: MAX_PROFILES_PER_DEVICE };
 }

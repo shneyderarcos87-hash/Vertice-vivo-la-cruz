@@ -228,6 +228,8 @@ function playNinjaSfx(
   }
 }
 
+const MAX_HP = 200;
+
 // Detailed 16-bit SNES shaded martial arts sprite (3-tone highlights/shadows, folds, wraps, dynamic stances)
 const SnesFighterSprite: React.FC<{
   fighter: FighterProfile;
@@ -236,16 +238,21 @@ const SnesFighterSprite: React.FC<{
   frame: number;
   ko?: boolean;
   uid: string;
-}> = ({ fighter, action, facing, frame, ko, uid }) => {
+  punchHand?: 'L' | 'R';
+  kickLeg?: 'L' | 'R';
+  flyingKick?: boolean;
+}> = ({ fighter, action, facing, frame, ko, uid, punchHand = 'R', kickLeg = 'R', flyingKick = false }) => {
   const isPunch = action === 'punch' || action === 'strike';
   const isKick = action === 'kick' || action === 'powerkick';
-  const isPowerKick = action === 'powerkick';
+  const isPowerKick = action === 'powerkick' || flyingKick;
   const isBlock = action === 'block';
   const isSpecial = action === 'special';
   const isHit = action === 'hit';
-  const isJump = action === 'jump';
+  const isJump = action === 'jump' || flyingKick;
   const isCrouch = action === 'crouch';
   const isWalk = action === 'walk';
+  const altLeftPunch = isPunch && punchHand === 'L';
+  const altLeftKick = isKick && kickLeg === 'L';
 
   const isBulky = fighter.archetype === 'muscular' || fighter.archetype === 'frankenstein' || fighter.ears === 'bear';
   const isGhost = fighter.archetype === 'ghost_woman';
@@ -261,14 +268,14 @@ const SnesFighterSprite: React.FC<{
 
   const breath = action === 'idle' ? Math.sin(frame * 1.4) * 2.2 : 0;
   const walkSwing = isWalk ? (frame % 2 === 0 ? 18 : -18) : 0;
-  const verticalShift = isJump ? -52 : isCrouch ? 24 : 0;
+  const verticalShift = isJump ? -74 : isCrouch ? 22 : 0;
 
-  const backLegDeg = isKick ? 14 : isPunch ? -16 : isCrouch ? -34 : isWalk ? -walkSwing : -11;
-  const frontLegDeg = isKick ? -84 : isPunch ? 16 : isCrouch ? 38 : isWalk ? walkSwing : 12;
-  const torsoTilt = isKick ? -14 : isPunch ? 18 : isHit ? -22 : isCrouch ? 24 : isWalk ? 6 : 3;
-  const backArmDeg = isBlock ? -56 : isPunch ? 32 : isSpecial ? -72 : isWalk ? walkSwing * 0.7 : 20;
-  const frontArmDeg = isPunch ? -92 : isSpecial ? -84 : isBlock ? -66 : isKick ? 26 : isWalk ? -walkSwing * 0.7 : -34;
-  const frontForearmDeg = isPunch ? -6 : isBlock ? -54 : isSpecial ? -4 : -38;
+  const backLegDeg = altLeftKick ? -88 : isKick ? 14 : isPunch ? -16 : isCrouch ? -34 : isWalk ? -walkSwing : -11;
+  const frontLegDeg = altLeftKick ? 16 : isKick ? (flyingKick ? -96 : -84) : isPunch ? 16 : isCrouch ? 38 : isWalk ? walkSwing : 12;
+  const torsoTilt = isKick ? (flyingKick ? -26 : -14) : isPunch ? (altLeftPunch ? 12 : 18) : isHit ? -22 : isCrouch ? 24 : isWalk ? 6 : 3;
+  const backArmDeg = isBlock ? -56 : altLeftPunch ? -94 : isPunch ? 32 : isSpecial ? -72 : isWalk ? walkSwing * 0.7 : 20;
+  const frontArmDeg = altLeftPunch ? 30 : isPunch ? -92 : isSpecial ? -84 : isBlock ? -66 : isKick ? 26 : isWalk ? -walkSwing * 0.7 : -34;
+  const frontForearmDeg = isPunch && !altLeftPunch ? -6 : isBlock ? -54 : isSpecial ? -4 : -38;
 
   const sashWave = (frame % 2 === 0 ? -1 : 1) * (isPunch || isKick || isSpecial || isWalk ? 9 : 4);
   const gradGi = `gi-${uid}`;
@@ -277,11 +284,11 @@ const SnesFighterSprite: React.FC<{
   return (
     <svg
       viewBox="0 0 160 180"
-      className={`w-28 h-32 sm:w-40 sm:h-44 overflow-visible select-none transition-transform duration-100 ${
+      className={`w-24 h-28 sm:w-32 sm:h-36 overflow-visible select-none transition-transform duration-100 ${
         isGhost ? 'opacity-85' : ''
       } ${
         isHit
-          ? 'brightness-150 drop-shadow-[0_0_20px_#ffffff]'
+          ? 'brightness-125 drop-shadow-[0_0_24px_rgba(220,38,38,0.95)]'
           : isSpecial || isPowerKick
             ? 'drop-shadow-[0_0_26px_#ffd62e]'
             : 'drop-shadow-[0_10px_12px_rgba(0,0,0,0.75)]'
@@ -993,21 +1000,28 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
   const [p1Id, setP1Id] = useState<string>(ROSTER[15].id); // Scorpion
   const [cpuId, setCpuId] = useState<string>(ROSTER[14].id); // Ryu
   const [arenaId, setArenaId] = useState<string>(ARENAS[0].id); // Apocalyptic Crystal City
-  const [pHp, setPHp] = useState(100);
-  const [cHp, setCHp] = useState(100);
+  const [pHp, setPHp] = useState(MAX_HP);
+  const [cHp, setCHp] = useState(MAX_HP);
   const [pPos, setPPos] = useState(26);
   const [cPos, setCPos] = useState(74);
   const [pAction, setPAction] = useState<PoseAction>('idle');
   const [cAction, setCAction] = useState<PoseAction>('idle');
+  const [pPunchHand, setPPunchHand] = useState<'L' | 'R'>('R');
+  const [pKickLeg, setPKickLeg] = useState<'L' | 'R'>('R');
+  const [pFlyingKick, setPFlyingKick] = useState(false);
   const [frame, setFrame] = useState(0);
   const [impactSpark, setImpactSpark] = useState<{ x: number; text: string; color: string } | null>(null);
+  const [bloodBurst, setBloodBurst] = useState<{ id: number; x: number; intensity: 'normal' | 'heavy' | 'special' } | null>(null);
   const [dustPuff, setDustPuff] = useState<number | null>(null);
   const [arenaShake, setArenaShake] = useState(false);
   const [specialBeam, setSpecialBeam] = useState(false);
-  const [timer, setTimer] = useState(60);
+  const [timer, setTimer] = useState(90);
   const [specialCharge, setSpecialCharge] = useState(50);
   const [projectile, setProjectile] = useState<{ x: number; kind: 'fire' | 'arrow' } | null>(null);
-  const [status, setStatus] = useState<'ready' | 'playing' | 'finish_ko' | 'finisher' | 'done'>('ready');
+  const [round, setRound] = useState<1 | 2>(1);
+  const [pRoundsWon, setPRoundsWon] = useState(0);
+  const [cRoundsWon, setCRoundsWon] = useState(0);
+  const [status, setStatus] = useState<'ready' | 'playing' | 'round_break' | 'finish_ko' | 'finisher' | 'done'>('ready');
   const [banner, setBanner] = useState('ELIGE TU LUCHADOR Y ESCENARIO');
   const [isBlocking, setIsBlocking] = useState(false);
   const [isDodging, setIsDodging] = useState(false);
@@ -1015,15 +1029,29 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
 
   const audioRef = useRef<AudioContext | null>(null);
   const moveHoldRef = useRef<'left' | 'right' | null>(null);
+  const lastPunchHandRef = useRef<'L' | 'R'>('L');
+  const lastKickLegRef = useRef<'L' | 'R'>('L');
+  const isAirborneRef = useRef(false);
+  const isCrouchingRef = useRef(false);
   const pPosRef = useRef(26);
   const cPosRef = useRef(74);
-  const pHpRef = useRef(100);
-  const cHpRef = useRef(100);
+  const pHpRef = useRef(MAX_HP);
+  const cHpRef = useRef(MAX_HP);
+  const roundRef = useRef<1 | 2>(1);
+  const pRoundsWonRef = useRef(0);
+  const cRoundsWonRef = useRef(0);
+  const roundEndingRef = useRef(false);
+  const bloodSeqRef = useRef(1);
+  const sparkTimerRef = useRef<number | null>(null);
+  const bloodTimerRef = useRef<number | null>(null);
 
   pPosRef.current = pPos;
   cPosRef.current = cPos;
   pHpRef.current = pHp;
   cHpRef.current = cHp;
+  roundRef.current = round;
+  pRoundsWonRef.current = pRoundsWon;
+  cRoundsWonRef.current = cRoundsWon;
 
   const p1 = ROSTER.find((f) => f.id === p1Id) || ROSTER[0];
   const cpu = ROSTER.find((f) => f.id === cpuId) || ROSTER[1];
@@ -1046,6 +1074,27 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     setDustPuff(x);
     window.setTimeout(() => setDustPuff((cur) => (cur === x ? null : cur)), 240);
   }, []);
+
+  const showImpactEffect = useCallback(
+    (x: number, text: string, color: string, bloodIntensity: 'normal' | 'heavy' | 'special' | null = 'normal', durationMs = 680) => {
+      setImpactSpark({ x, text, color });
+      if (sparkTimerRef.current) window.clearTimeout(sparkTimerRef.current);
+      sparkTimerRef.current = window.setTimeout(() => {
+        setImpactSpark(null);
+      }, durationMs);
+
+      if (bloodIntensity) {
+        const id = bloodSeqRef.current++;
+        setBloodBurst({ id, x, intensity: bloodIntensity });
+        if (bloodTimerRef.current) window.clearTimeout(bloodTimerRef.current);
+        const bloodDur = bloodIntensity === 'special' ? 980 : bloodIntensity === 'heavy' ? 820 : 680;
+        bloodTimerRef.current = window.setTimeout(() => {
+          setBloodBurst((cur) => (cur && cur.id === id ? null : cur));
+        }, bloodDur);
+      }
+    },
+    []
+  );
 
   // Silky 60fps animation & smooth delta-time movement loop
   useEffect(() => {
@@ -1075,28 +1124,86 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, [status]);
 
+  const resolveRoundEnd = useCallback(
+    (roundWinner: 'p1' | 'cpu' | 'draw', nextPHp: number, nextCHp: number) => {
+      if (roundEndingRef.current) return true;
+      roundEndingRef.current = true;
+      setProjectile(null);
+      setSpecialBeam(false);
+      moveHoldRef.current = null;
+
+      const nextPRounds = pRoundsWonRef.current + (roundWinner === 'p1' ? 1 : 0);
+      const nextCRounds = cRoundsWonRef.current + (roundWinner === 'cpu' ? 1 : 0);
+      setPRoundsWon(nextPRounds);
+      setCRoundsWon(nextCRounds);
+      pRoundsWonRef.current = nextPRounds;
+      cRoundsWonRef.current = nextCRounds;
+
+      if (roundRef.current === 1) {
+        setStatus('round_break');
+        setBanner(
+          roundWinner === 'p1'
+            ? `¡RONDA 1 PARA ${p1.name.toUpperCase()}!`
+            : roundWinner === 'cpu'
+              ? `RONDA 1 PARA ${cpu.name.toUpperCase()}`
+              : 'RONDA 1 EMPATADA'
+        );
+        triggerShake(260);
+        window.setTimeout(() => {
+          setRound(2);
+          roundRef.current = 2;
+          setPHp(MAX_HP);
+          setCHp(MAX_HP);
+          setPPos(24);
+          setCPos(76);
+          setPAction('idle');
+          setCAction('idle');
+          setPFlyingKick(false);
+          isAirborneRef.current = false;
+          isCrouchingRef.current = false;
+          setIsBlocking(false);
+          setIsDodging(false);
+          setTimer(90);
+          setBanner('RONDA 2 · ¡FIGHT!');
+          roundEndingRef.current = false;
+          setStatus('playing');
+        }, 1550);
+        return true;
+      }
+
+      // End of Round 2: Fatality ONLY unlocks if player won BOTH rounds (2-0)!
+      if (nextPRounds === 2 && nextCRounds === 0) {
+        setStatus('finish_ko');
+        setBanner('¡GANASTE 2-0! · ¡FATALITY DISPONIBLE!');
+        playSfx('finisher');
+        triggerShake(420);
+        return true;
+      }
+
+      setStatus('done');
+      if (nextCRounds === 2 && nextPRounds === 0) {
+        setBanner(`K.O. · GANÓ ${cpu.name.toUpperCase()} (0-2)`);
+        onMatchFinish('loss', Math.max(40, Math.round(((MAX_HP - nextCHp) / MAX_HP) * 200)));
+      } else {
+        setBanner(`EMPATE ${nextPRounds}-${nextCRounds} · SIN FATALITY`);
+        onMatchFinish('draw', Math.max(150, Math.round((nextPHp / MAX_HP) * 400)));
+      }
+      return true;
+    },
+    [cpu.name, p1.name, onMatchFinish, playSfx, triggerShake]
+  );
+
   const checkHpEnd = useCallback(
     (nextPHp: number, nextCHp: number) => {
       if (nextCHp <= 0) {
-        setProjectile(null);
-        setSpecialBeam(false);
-        setStatus('finish_ko');
-        setBanner('¡REMATE FINAL! · ELIGE TU K.O. ARCADE');
-        playSfx('finisher');
-        triggerShake(320);
-        return true;
+        return resolveRoundEnd('p1', nextPHp, 0);
       }
       if (nextPHp <= 0) {
-        setStatus('done');
-        setProjectile(null);
-        setSpecialBeam(false);
-        setBanner(`K.O. · GANÓ ${cpu.name.toUpperCase()}`);
-        onMatchFinish('loss', Math.max(40, (100 - nextCHp) * 2));
-        return true;
+        return resolveRoundEnd('cpu', 0, nextCHp);
       }
       return false;
     },
-    [cpu.name, onMatchFinish, playSfx, triggerShake]
+    [resolveRoundEnd]
   );
 
   // Arcade round timer
@@ -1105,39 +1212,42 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     const t = window.setInterval(() => {
       setTimer((prev) => {
         if (prev <= 1) {
-          setStatus('done');
-          const res = pHpRef.current > cHpRef.current ? 'win' : pHpRef.current < cHpRef.current ? 'loss' : 'draw';
-          setBanner(res === 'win' ? '¡VICTORIA!' : res === 'loss' ? 'K.O. DEL RIVAL' : 'EMPATE');
-          onMatchFinish(res, Math.max(80, pHpRef.current * 5));
+          const res: 'p1' | 'cpu' | 'draw' =
+            pHpRef.current > cHpRef.current ? 'p1' : pHpRef.current < cHpRef.current ? 'cpu' : 'draw';
+          resolveRoundEnd(res, pHpRef.current, cHpRef.current);
           return 0;
         }
         return prev - 1;
       });
     }, 1250);
     return () => window.clearInterval(t);
-  }, [status, onMatchFinish]);
+  }, [status, resolveRoundEnd]);
 
   // CPU AI loop
   useEffect(() => {
     if (status !== 'playing') return;
     const aiInterval = window.setInterval(() => {
+      if (roundEndingRef.current) return;
       const targetLunge = Math.max(pPosRef.current + 14, 48);
       setCAction('strike');
       setCPos(Math.min(76, targetLunge));
       setPHp((curP) => {
-        const cpuDmgRaw = 3 + Math.floor(Math.random() * 2);
-        const cpuDmg = isDodging ? 0 : isBlocking ? Math.max(1, Math.floor(cpuDmgRaw * 0.25)) : cpuDmgRaw;
+        const cpuDmgRaw = 4 + Math.floor(Math.random() * 3);
+        const evaded = isDodging || isCrouchingRef.current || isAirborneRef.current;
+        const cpuDmg = evaded ? 0 : isBlocking ? Math.max(1, Math.floor(cpuDmgRaw * 0.25)) : cpuDmgRaw;
         const nextP = Math.max(0, curP - cpuDmg);
-        setImpactSpark({
-          x: Math.max(16, pPosRef.current + 4),
-          text: isDodging ? '¡ESQUIVA!' : isBlocking ? 'DEFENSA' : `-${cpuDmg}`,
-          color: isDodging ? '#38bdf8' : isBlocking ? '#60a5fa' : '#fb923c',
-        });
-        if (!isBlocking && !isDodging) {
+        showImpactEffect(
+          Math.max(16, pPosRef.current + 4),
+          evaded ? '¡ESQUIVA!' : isBlocking ? 'DEFENSA' : `-${cpuDmg}`,
+          evaded ? '#38bdf8' : isBlocking ? '#60a5fa' : '#fb923c',
+          evaded || isBlocking ? null : 'normal',
+          620
+        );
+        if (!isBlocking && !evaded) {
           setPAction('hit');
           setSpecialCharge((ch) => Math.min(100, ch + 6));
           playSfx('punch');
-          triggerShake(130);
+          triggerShake(150);
         } else {
           playSfx('block');
         }
@@ -1150,27 +1260,38 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         setCPos(74);
         setCAction('idle');
         setPAction((cur) => (cur === 'hit' ? 'idle' : cur));
-      }, 250);
+      }, 360);
     }, 1850);
     return () => window.clearInterval(aiInterval);
-  }, [status, isBlocking, isDodging, playSfx, triggerShake, checkHpEnd]);
+  }, [status, isBlocking, isDodging, playSfx, triggerShake, checkHpEnd, showImpactEffect]);
 
   const startFight = () => {
-    setPHp(100);
-    setCHp(100);
-    setPPos(26);
-    setCPos(74);
+    roundEndingRef.current = false;
+    setRound(1);
+    roundRef.current = 1;
+    setPRoundsWon(0);
+    setCRoundsWon(0);
+    pRoundsWonRef.current = 0;
+    cRoundsWonRef.current = 0;
+    setPHp(MAX_HP);
+    setCHp(MAX_HP);
+    setPPos(24);
+    setCPos(76);
     setPAction('idle');
     setCAction('idle');
+    setPFlyingKick(false);
+    isAirborneRef.current = false;
+    isCrouchingRef.current = false;
     setImpactSpark(null);
+    setBloodBurst(null);
     setSpecialBeam(false);
     setProjectile(null);
     setIsBlocking(false);
     setIsDodging(false);
     setActiveFinisher(null);
-    setTimer(60);
+    setTimer(90);
     setSpecialCharge(50);
-    setBanner('¡FIGHT!');
+    setBanner('RONDA 1 · ¡FIGHT!');
     setStatus('playing');
   };
 
@@ -1207,30 +1328,43 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
 
       if (action === 'jump' || action === 'crouch') {
         setIsDodging(true);
+        if (action === 'jump') {
+          isAirborneRef.current = true;
+          isCrouchingRef.current = false;
+          showDust(pPosRef.current);
+        } else {
+          isCrouchingRef.current = true;
+          isAirborneRef.current = false;
+        }
         setPAction(action);
-        if (action === 'jump') showDust(pPosRef.current);
         playSfx('jump');
-        setBanner(action === 'jump' ? '¡Salto!' : '¡Agachado!');
+        setBanner(action === 'jump' ? '¡Salto!' : '¡Agachado (Esquiva)!');
         window.setTimeout(() => {
           setIsDodging(false);
+          if (action === 'jump') isAirborneRef.current = false;
+          if (action === 'crouch') isCrouchingRef.current = false;
           setPAction((cur) => (cur === action ? 'idle' : cur));
-        }, 480);
+        }, 580);
         return;
       }
 
       setIsBlocking(false);
       setIsDodging(false);
+      isCrouchingRef.current = false;
       const returnPos = pPosRef.current;
 
       if (action === 'punch') {
-        const dmg = 4 + Math.floor(Math.random() * 2);
+        const nextHand = lastPunchHandRef.current === 'R' ? 'L' : 'R';
+        lastPunchHandRef.current = nextHand;
+        setPPunchHand(nextHand);
+        const dmg = 5 + Math.floor(Math.random() * 3);
         setPAction('punch');
         playSfx('punch');
-        triggerShake(110);
+        triggerShake(145);
         setPPos(Math.min(cPosRef.current - 11, Math.max(returnPos + 14, 52)));
         setCAction('hit');
-        setImpactSpark({ x: Math.min(82, cPosRef.current - 6), text: `POW! -${dmg}`, color: '#ffd62e' });
-        setBanner(`¡Puño! -${dmg} HP`);
+        showImpactEffect(Math.min(82, cPosRef.current - 6), `${nextHand === 'L' ? 'IZQ' : 'DER'}! -${dmg}`, '#ffd62e', 'normal', 680);
+        setBanner(`¡Puño ${nextHand === 'L' ? 'izquierdo' : 'derecho'}! -${dmg} HP`);
         setSpecialCharge((ch) => Math.min(100, ch + 10));
         setCHp((cur) => {
           const nextC = Math.max(0, cur - dmg);
@@ -1241,17 +1375,28 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           setPPos(returnPos);
           setPAction((cur) => (cur === 'punch' ? 'idle' : cur));
           setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-        }, 190);
+        }, 310);
       } else if (action === 'kick') {
-        const dmg = 5 + Math.floor(Math.random() * 2);
-        setPAction('kick');
-        playSfx('kick');
-        triggerShake(145);
-        setPPos(Math.min(cPosRef.current - 10, Math.max(returnPos + 16, 56)));
+        const isAerial = isAirborneRef.current;
+        const nextLeg = lastKickLegRef.current === 'R' ? 'L' : 'R';
+        lastKickLegRef.current = nextLeg;
+        setPKickLeg(nextLeg);
+        setPFlyingKick(isAerial);
+        const dmg = isAerial ? 11 + Math.floor(Math.random() * 4) : 6 + Math.floor(Math.random() * 3);
+        setPAction(isAerial ? 'powerkick' : 'kick');
+        playSfx(isAerial ? 'powerkick' : 'kick');
+        triggerShake(isAerial ? 260 : 175);
+        setPPos(Math.min(cPosRef.current - 10, Math.max(returnPos + (isAerial ? 22 : 16), 56)));
         setCAction('hit');
-        setImpactSpark({ x: Math.min(82, cPosRef.current - 5), text: `BAM! -${dmg}`, color: '#fb923c' });
-        setBanner(`¡Patada! -${dmg} HP`);
-        setSpecialCharge((ch) => Math.min(100, ch + 12));
+        showImpactEffect(
+          Math.min(82, cPosRef.current - 5),
+          isAerial ? `¡VOLADORA! -${dmg}` : `${nextLeg === 'L' ? 'IZQ' : 'DER'}! -${dmg}`,
+          isAerial ? '#fef08a' : '#fb923c',
+          isAerial ? 'heavy' : 'normal',
+          isAerial ? 820 : 680
+        );
+        setBanner(isAerial ? `¡Patada voladora aérea! -${dmg} HP` : `¡Patada ${nextLeg === 'L' ? 'izquierda' : 'derecha'}! -${dmg} HP`);
+        setSpecialCharge((ch) => Math.min(100, ch + (isAerial ? 16 : 12)));
         setCHp((cur) => {
           const nextC = Math.max(0, cur - dmg);
           checkHpEnd(pHpRef.current, nextC);
@@ -1259,9 +1404,10 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         });
         window.setTimeout(() => {
           setPPos(returnPos);
-          setPAction((cur) => (cur === 'kick' ? 'idle' : cur));
+          setPFlyingKick(false);
+          setPAction((cur) => (cur === 'kick' || cur === 'powerkick' ? 'idle' : cur));
           setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-        }, 210);
+        }, isAerial ? 420 : 330);
       } else if (action === 'fire') {
         if (specialCharge < 25) {
           setBanner('Necesitas 25% de poder');
@@ -1278,8 +1424,8 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         window.setTimeout(() => {
           setProjectile({ x: cPosRef.current - 4, kind: isArrow ? 'arrow' : 'fire' });
           setCAction('hit');
-          triggerShake(180);
-          setImpactSpark({ x: cPosRef.current - 4, text: isArrow ? `🏹 -${dmg}` : `🔥 -${dmg}`, color: '#f97316' });
+          triggerShake(220);
+          showImpactEffect(cPosRef.current - 4, isArrow ? `🏹 -${dmg}` : `🔥 -${dmg}`, '#f97316', 'heavy', 760);
           setCHp((cur) => {
             const nextC = Math.max(0, cur - dmg);
             checkHpEnd(pHpRef.current, nextC);
@@ -1290,7 +1436,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           setProjectile(null);
           setPAction((cur) => (cur === 'special' ? 'idle' : cur));
           setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-        }, 400);
+        }, 540);
       } else if (action === 'special') {
         if (specialCharge < 50) {
           setBanner('Necesitas 50% de poder');
@@ -1299,12 +1445,12 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         const dmg = 14 + Math.floor(Math.random() * 4);
         setPAction('special');
         playSfx('special');
-        triggerShake(320);
+        triggerShake(440);
         setSpecialCharge((ch) => Math.max(0, ch - 50));
         setBanner(`¡ESPECIAL ${p1.name.toUpperCase()}! -${dmg} HP`);
         setSpecialBeam(true);
         setCAction('hit');
-        setImpactSpark({ x: cPosRef.current - 3, text: `⚡ CRÍTICO -${dmg}`, color: '#ffd62e' });
+        showImpactEffect(cPosRef.current - 3, `⚡ CRÍTICO -${dmg}`, '#ffd62e', 'special', 980);
         setCHp((cur) => {
           const nextC = Math.max(0, cur - dmg);
           checkHpEnd(pHpRef.current, nextC);
@@ -1314,10 +1460,10 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           setSpecialBeam(false);
           setPAction((cur) => (cur === 'special' ? 'idle' : cur));
           setCAction((cur) => (cur === 'hit' ? 'idle' : cur));
-        }, 520);
+        }, 880);
       }
     },
-    [status, specialCharge, p1, playSfx, triggerShake, checkHpEnd, showDust]
+    [status, specialCharge, p1, playSfx, triggerShake, checkHpEnd, showDust, showImpactEffect]
   );
 
   // Keyboard support for desktop players
@@ -1529,30 +1675,33 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         <div className="space-y-0.5 min-w-0">
           <div className="flex justify-between text-[10px] font-black uppercase text-[#ffd62e] leading-none">
             <span className="truncate">{p1.name}</span>
-            <span className="tabular-nums">{pHp}%</span>
+            <span className="tabular-nums">{Math.round((pHp / MAX_HP) * 100)}%</span>
           </div>
           <div className="h-3 rounded-sm bg-slate-950 border border-[#ffd62e]/80 overflow-hidden shadow-inner">
             <div
               className="h-full bg-gradient-to-b from-[#4ade80] via-[#16b84e] to-[#0f6b2f] transition-all duration-150"
-              style={{ width: `${pHp}%` }}
+              style={{ width: `${Math.max(0, Math.min(100, (pHp / MAX_HP) * 100))}%` }}
             />
           </div>
         </div>
 
-        <div className="w-10 h-9 sm:w-12 sm:h-10 rounded-lg bg-slate-950 border-2 border-[#ffd62e] flex flex-col items-center justify-center font-display font-black leading-none text-[#ffd62e] tabular-nums shadow-md">
+        <div className="w-14 h-10 sm:w-16 sm:h-11 rounded-lg bg-slate-950 border-2 border-[#ffd62e] flex flex-col items-center justify-center font-display font-black leading-none text-[#ffd62e] tabular-nums shadow-md">
+          <span className="text-[7px] text-amber-200 tracking-wider">R{round}/2</span>
           <span className="text-sm sm:text-base">{timer}</span>
-          <span className="text-[7px] text-slate-400">SEG</span>
+          <span className="text-[8px] font-black text-emerald-300">
+            {pRoundsWon} - {cRoundsWon}
+          </span>
         </div>
 
         <div className="space-y-0.5 min-w-0">
           <div className="flex justify-between text-[10px] font-black uppercase text-amber-300 leading-none">
-            <span className="tabular-nums">{cHp}%</span>
+            <span className="tabular-nums">{Math.round((cHp / MAX_HP) * 100)}%</span>
             <span className="truncate">{cpu.name}</span>
           </div>
           <div className="h-3 rounded-sm bg-slate-950 border border-amber-400/80 overflow-hidden flex justify-end shadow-inner">
             <div
               className="h-full bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#b45309] transition-all duration-150"
-              style={{ width: `${cHp}%` }}
+              style={{ width: `${Math.max(0, Math.min(100, (cHp / MAX_HP) * 100))}%` }}
             />
           </div>
         </div>
@@ -1562,7 +1711,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
       {/* 16-Bit SNES Fighting Arena */}
       <div
         className={`relative rounded-xl overflow-hidden border-2 transition-transform duration-75 ${
-          fullscreen ? 'flex-1 w-full min-h-0' : 'h-[40vh] min-h-[210px] max-h-[300px]'
+          fullscreen ? 'flex-1 w-full min-h-0' : 'h-[46vh] min-h-[260px] max-h-[360px]'
         } ${arenaShake ? 'translate-x-1 -translate-y-0.5 scale-[1.01]' : ''} ${
           status === 'finisher' ? 'ring-4 ring-[#ffd62e]' : ''
         }`}
@@ -1646,20 +1795,21 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
               className="absolute w-72 h-72 rounded-full border-4 animate-ping opacity-60"
               style={{ borderColor: p1.accent }}
             />
-            {Array.from({ length: 18 }).map((_, idx) => (
+            {Array.from({ length: 28 }).map((_, idx) => (
               <span
                 key={idx}
                 className="absolute rounded-full animate-ping"
                 style={{
-                  width: `${6 + (idx % 4) * 5}px`,
-                  height: `${6 + (idx % 4) * 5}px`,
-                  left: `${8 + ((idx * 17) % 84)}%`,
-                  top: `${10 + ((idx * 23) % 78)}%`,
-                  backgroundColor: idx % 3 === 0 ? '#dc2626' : idx % 3 === 1 ? p1.accent : '#fef08a',
-                  animationDuration: `${0.45 + (idx % 4) * 0.2}s`,
+                  width: `${6 + (idx % 5) * 6}px`,
+                  height: `${6 + (idx % 5) * 6}px`,
+                  left: `${4 + ((idx * 13) % 92)}%`,
+                  top: `${8 + ((idx * 19) % 82)}%`,
+                  backgroundColor: idx % 3 === 0 ? '#dc2626' : idx % 3 === 1 ? '#f97316' : '#fef08a',
+                  animationDuration: `${0.38 + (idx % 4) * 0.16}s`,
                 }}
               />
             ))}
+            <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-orange-600/85 via-red-600/45 to-transparent animate-pulse pointer-events-none" />
 
             {/* Procedural SVG skull/bones or beast silhouette morph */}
             {activeFinisher === 'tigre' || activeFinisher === 'tornado' ? (
@@ -1770,6 +1920,44 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           </div>
         )}
 
+        {/* Lingering Blood / Crimson Impact Splatter VFX (absorbs slightly slower on normal hits & special beam) */}
+        {bloodBurst && (
+          <div
+            key={bloodBurst.id}
+            className="absolute bottom-[18%] -translate-x-1/2 z-25 pointer-events-none"
+            style={{ left: `${bloodBurst.x}%` }}
+          >
+            <div
+              className="rounded-full blur-md animate-pulse"
+              style={{
+                width: bloodBurst.intensity === 'special' ? '130px' : bloodBurst.intensity === 'heavy' ? '92px' : '64px',
+                height: bloodBurst.intensity === 'special' ? '130px' : bloodBurst.intensity === 'heavy' ? '92px' : '64px',
+                background:
+                  bloodBurst.intensity === 'special'
+                    ? 'radial-gradient(circle, rgba(254,202,202,0.85) 0%, rgba(220,38,38,0.82) 38%, rgba(127,29,29,0.0) 76%)'
+                    : 'radial-gradient(circle, rgba(239,68,68,0.82) 0%, rgba(185,28,28,0.68) 46%, rgba(127,29,29,0.0) 78%)',
+              }}
+            />
+            {Array.from({ length: bloodBurst.intensity === 'special' ? 14 : bloodBurst.intensity === 'heavy' ? 9 : 6 }).map((_, i) => {
+              const angle = (i / (bloodBurst.intensity === 'special' ? 14 : bloodBurst.intensity === 'heavy' ? 9 : 6)) * Math.PI * 2;
+              const dist = bloodBurst.intensity === 'special' ? 46 + (i % 3) * 14 : bloodBurst.intensity === 'heavy' ? 32 + (i % 2) * 12 : 22 + (i % 2) * 10;
+              return (
+                <span
+                  key={i}
+                  className="absolute rounded-full bg-red-600 shadow-[0_0_8px_rgba(220,38,38,0.9)] animate-ping"
+                  style={{
+                    width: `${bloodBurst.intensity === 'special' ? 9 : 6}px`,
+                    height: `${bloodBurst.intensity === 'special' ? 9 : 6}px`,
+                    left: `calc(50% + ${Math.round(Math.cos(angle) * dist)}px)`,
+                    top: `calc(50% + ${Math.round(Math.sin(angle) * dist)}px)`,
+                    animationDuration: bloodBurst.intensity === 'special' ? '0.95s' : '0.68s',
+                  }}
+                />
+              );
+            })}
+          </div>
+        )}
+
         {/* Hit Spark Callout */}
         {impactSpark && (
           <div
@@ -1790,7 +1978,16 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           className="absolute bottom-3 -translate-x-1/2 z-10 will-change-transform"
           style={{ left: `${pPos}%`, transition: 'left 40ms linear' }}
         >
-          <SnesFighterSprite fighter={p1} action={pAction} facing="right" frame={frame} uid={`p1-${p1.id}`} />
+          <SnesFighterSprite
+            fighter={p1}
+            action={pAction}
+            facing="right"
+            frame={frame}
+            uid={`p1-${p1.id}`}
+            punchHand={pPunchHand}
+            kickLeg={pKickLeg}
+            flyingKick={pFlyingKick}
+          />
         </div>
 
         {/* CPU Fighter */}
@@ -1831,13 +2028,25 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           </div>
         )}
 
+        {/* Round Transition Banner */}
+        {status === 'round_break' && (
+          <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 p-4 text-center z-40 pointer-events-none">
+            <p className="font-display text-2xl sm:text-4xl font-black text-[#ffd62e] drop-shadow animate-pulse">
+              {banner}
+            </p>
+            <p className="text-sm font-black text-white tracking-widest">
+              MARCADOR: {pRoundsWon} - {cRoundsWon} · PREPARANDO RONDA 2
+            </p>
+          </div>
+        )}
+
         {/* Start / End Overlay */}
         {(status === 'ready' || status === 'done') && (
           <div className="absolute inset-0 bg-black/62 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-4 text-center z-40">
             {status === 'done' && <Trophy className="w-10 h-10 text-[#ffd62e]" />}
             <h3 className="font-display text-xl sm:text-2xl font-extrabold">{banner}</h3>
             <p className="text-xs text-slate-200">
-              {p1.name} vs {cpu.name} · Arena: {arena.name}
+              {p1.name} vs {cpu.name} · 2 rondas (Fatality solo ganando 2-0) · Arena: {arena.name}
             </p>
             <button
               type="button"

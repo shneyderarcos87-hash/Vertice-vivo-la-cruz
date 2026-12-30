@@ -213,6 +213,7 @@ export const BingoGame: React.FC<BingoGameProps> = ({
   const [deck, setDeck] = useState<number[]>([]);
   const [drawn, setDrawn] = useState<number[]>([]);
   const [isSpinning, setIsSpinning] = useState(false);
+  const [spinPreviewNum, setSpinPreviewNum] = useState<number>(42);
   const [autoCall, setAutoCall] = useState(true);
   const [ballIntervalSec, setBallIntervalSec] = useState<number>(DEFAULT_BALL_SEC);
   const [autoMark, setAutoMark] = useState(true);
@@ -439,7 +440,11 @@ export const BingoGame: React.FC<BingoGameProps> = ({
     }
 
     setIsSpinning(true);
+    const spinInterval = window.setInterval(() => {
+      setSpinPreviewNum(1 + Math.floor(Math.random() * 75));
+    }, 55);
     spinTimeoutRef.current = window.setTimeout(() => {
+      window.clearInterval(spinInterval);
       const nextBall = deck[drawn.length];
       const nextDrawn = [...drawn, nextBall];
       const letter = getBallLetter(nextBall);
@@ -741,20 +746,23 @@ export const BingoGame: React.FC<BingoGameProps> = ({
     <div
       className={
         fullscreen
-          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-[#17286e] via-[#1c225a] to-[#0b102d] px-1.5 pt-1.5 pb-0 text-white gap-1.5 overflow-hidden'
-          : 'rounded-3xl bg-gradient-to-b from-[#192f7d] via-[#1a245e] to-[#0d1438] border-2 border-[#ffe370]/60 p-3 sm:p-4 text-white space-y-3 shadow-[0_14px_38px_rgba(11,16,45,0.5)]'
+          ? 'w-full h-full flex flex-col justify-between bg-gradient-to-b from-[#2f3542] via-[#1c202a] to-[#0d1016] px-1.5 pt-1.5 pb-0 text-white gap-1.5 overflow-hidden'
+          : 'rounded-3xl bg-gradient-to-b from-[#343b49] via-[#1f2430] to-[#0e1118] border-2 border-[#facc15]/65 p-3 sm:p-4 text-white space-y-3 shadow-[0_16px_42px_rgba(0,0,0,0.65)]'
       }
     >
       <div className={fullscreen ? 'flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5 pb-1' : 'space-y-3'}>
-      {/* Top Bar: Golden B Coin, Chips, Controls & Speed */}
+      {/* Top Bar: Golden B Coin, Chips, Live Players & Cards Count, Controls & Speed */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="w-9 h-9 rounded-full bg-gradient-to-b from-[#ffe57f] via-[#f5b41e] to-[#c47c07] border-2 border-[#fff3bd] shadow-[0_3px_10px_rgba(245,180,30,0.45)] flex items-center justify-center font-display font-black text-lg text-[#7a4b00] shrink-0">
             B
           </div>
           <div className="px-3 py-1.5 rounded-full bg-gradient-to-b from-[#ffe46b] to-[#efa80d] text-[#3a2200] font-display font-black text-xs sm:text-sm flex items-center gap-1.5 border-2 border-[#fff3c2] shadow-md tabular-nums">
             <Sparkles className="w-3.5 h-3.5" />
             <span>{chips} fichas</span>
+          </div>
+          <div className="px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-400/50 text-[10px] sm:text-[11px] font-black text-slate-100 tabular-nums">
+            Jugadores: 7 · Cartones: {selectedCardIds.length}
           </div>
           {lastPayout > 0 && (
             <div className="px-2.5 py-1 rounded-full bg-[#4ade80]/25 border border-[#4ade80] text-[11px] font-black text-emerald-200 animate-pulse tabular-nums">
@@ -813,9 +821,10 @@ export const BingoGame: React.FC<BingoGameProps> = ({
             <button
               type="button"
               onClick={startRound}
-              className="min-h-[36px] px-4 rounded-full bg-gradient-to-b from-[#6ce84c] to-[#239c25] border-2 border-[#d4ffc2] text-white font-display font-black text-xs cursor-pointer shadow-[0_3px_10px_rgba(35,156,37,0.45)]"
+              className="w-[74px] h-[74px] rounded-full bg-gradient-to-b from-[#6ce84c] via-[#1ea82e] to-[#11631c] border-[3px] border-[#fef08a] text-white font-display font-black text-[11px] leading-tight cursor-pointer shadow-[0_6px_18px_rgba(35,156,37,0.6),inset_0_2px_6px_rgba(255,255,255,0.45)] flex flex-col items-center justify-center active:scale-95 transition-transform"
             >
-              Iniciar · -{totalBet} fichas
+              <span>INICIAR</span>
+              <span className="text-[9px] text-[#fef08a] tabular-nums">-{totalBet}</span>
             </button>
           )}
           {phase === 'playing' && (
@@ -858,17 +867,19 @@ export const BingoGame: React.FC<BingoGameProps> = ({
       {/* Lobby Configurator */}
       {phase === 'lobby' && (
         <div className="rounded-2xl bg-[#10173d]/75 border border-white/15 p-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[11px] font-black text-blue-100 mr-0.5">Tablas (máx 10):</span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="px-2 py-0.5 rounded-lg bg-[#ffd62e]/20 border border-[#ffd62e]/60 text-[11px] font-black text-[#fef08a]">
+              Cartones: {selectedCardIds.length}/10
+            </span>
             {[1, 2, 3, 4, 5, 6, 8, 10].map((cnt) => (
               <button
                 key={cnt}
                 type="button"
                 onClick={() => setCardCount(cnt)}
-                className={`min-w-[26px] h-7 px-1 rounded-full font-black text-[11px] cursor-pointer border ${
+                className={`min-w-[30px] h-8 px-1.5 rounded-full font-black text-xs cursor-pointer border transition-transform ${
                   selectedCardIds.length === cnt
-                    ? 'bg-[#ffd62e] text-slate-950 border-white shadow'
-                    : 'bg-[#1c265a] text-blue-100 border-white/20 hover:border-white/50'
+                    ? 'bg-[#ffd62e] text-slate-950 border-white shadow scale-105'
+                    : 'bg-slate-800/90 text-slate-100 border-slate-500/50 hover:border-white/70'
                 }`}
               >
                 {cnt}
@@ -929,8 +940,17 @@ export const BingoGame: React.FC<BingoGameProps> = ({
               {isSpinning && (
                 <div className="absolute inset-0 rounded-full border-4 border-dashed border-[#ffe370] animate-spin" />
               )}
-              <div className="w-full h-full rounded-full bg-gradient-to-b from-[#fffdf7] to-[#efe7d8] border-[3px] border-[#c42920] flex flex-col items-center justify-center shadow-inner">
-                {currentBall ? (
+              <div className="w-full h-full rounded-full bg-gradient-to-b from-[#fffdf7] to-[#efe7d8] border-[3px] border-[#c42920] flex flex-col items-center justify-center shadow-inner overflow-hidden">
+                {isSpinning ? (
+                  <>
+                    <span className="text-[10px] font-display font-black text-amber-600 leading-none animate-pulse">
+                      {getBallLetter(spinPreviewNum)}
+                    </span>
+                    <span className="text-2xl sm:text-3xl font-display font-black text-slate-900 leading-none tabular-nums blur-[0.5px]">
+                      {spinPreviewNum}
+                    </span>
+                  </>
+                ) : currentBall ? (
                   <>
                     <span className="text-[11px] font-display font-black text-[#c42920] leading-none">
                       {curLetter}

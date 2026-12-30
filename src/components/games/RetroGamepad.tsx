@@ -64,6 +64,7 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
 }) => {
   const [activeDir, setActiveDir] = useState<DpadDirection | null>(null);
   const [activeBtn, setActiveBtn] = useState<string | null>(null);
+  const [controlsVisible, setControlsVisible] = useState(true);
 
   const handleDirDown = (dir: DpadDirection) => (e: React.PointerEvent) => {
     e.preventDefault();
@@ -95,8 +96,8 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
 
   const dpadSize =
     fullscreen || compact
-      ? 'w-[74px] h-[74px] sm:w-[86px] sm:h-[86px]'
-      : 'w-[82px] h-[82px] sm:w-[94px] sm:h-[94px]';
+      ? 'w-[70px] h-[70px] sm:w-[82px] sm:h-[82px]'
+      : 'w-[76px] h-[76px] sm:w-[88px] sm:h-[88px]';
   const armBase = fullscreen
     ? 'bg-gradient-to-b from-slate-700/90 to-slate-950/95 border border-white/40 text-white shadow-[0_3px_0_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.28)]'
     : 'bg-gradient-to-b from-slate-600 via-slate-700 to-slate-900 hover:from-slate-500 hover:to-slate-800 border border-slate-400/70 text-white shadow-[0_3px_0_#0f172a,inset_0_1px_0_rgba(255,255,255,0.25)]';
@@ -201,7 +202,7 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
     const shortDesc = btn.sublabel ? `${btn.label} ${btn.sublabel}` : btn.label;
 
     return (
-      <div key={btn.id} className="flex flex-col items-center gap-[2px]">
+      <div key={btn.id} className="flex flex-col items-center gap-[1px] shrink-0">
         <button
           type="button"
           disabled={btn.disabled}
@@ -213,24 +214,23 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
           onPointerCancel={handleBtnUp(btn)}
           className={`relative select-none touch-none overflow-hidden ${
             fullscreen || compact
-              ? 'w-[38px] h-[38px] sm:w-[44px] sm:h-[44px]'
-              : 'w-[42px] h-[42px] sm:w-[48px] sm:h-[48px]'
-          } rounded-full border-2 font-display font-black uppercase leading-none flex items-center justify-center shadow-[0_3px_0_rgba(0,0,0,0.6),0_5px_10px_rgba(0,0,0,0.35),inset_0_2px_3px_rgba(255,255,255,0.45),inset_0_-3px_5px_rgba(0,0,0,0.3)] transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${colorCls} ${
+              ? 'w-[34px] h-[34px] sm:w-[42px] sm:h-[42px]'
+              : 'w-[36px] h-[36px] sm:w-[44px] sm:h-[44px]'
+          } rounded-full border-2 font-display font-black uppercase leading-none flex items-center justify-center shadow-[0_3px_0_rgba(0,0,0,0.6),0_4px_8px_rgba(0,0,0,0.35),inset_0_2px_3px_rgba(255,255,255,0.45),inset_0_-3px_5px_rgba(0,0,0,0.3)] transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${colorCls} ${
             isPressed
               ? 'translate-y-0.5 scale-95 ring-2 ring-white brightness-115 shadow-[0_1px_0_rgba(0,0,0,0.55),inset_0_2px_5px_rgba(0,0,0,0.35)]'
               : ''
           }`}
         >
-          {/* Specular 3D dome highlight */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-1.5 top-0.5 h-2 rounded-full bg-white/35 blur-[0.8px]"
+            className="pointer-events-none absolute inset-x-1.5 top-0.5 h-1.5 rounded-full bg-white/35 blur-[0.8px]"
           />
-          <span className="relative text-[18px] sm:text-[21px] font-black leading-none tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+          <span className="relative text-[16px] sm:text-[19px] font-black leading-none tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
             {badge}
           </span>
         </button>
-        <span className="text-[7px] sm:text-[7.5px] font-bold leading-none text-slate-200/85 max-w-[44px] sm:max-w-[50px] truncate text-center">
+        <span className="text-[6.5px] sm:text-[7.5px] font-bold leading-none text-slate-200/85 max-w-[38px] sm:max-w-[46px] truncate text-center">
           {btn.label}
         </span>
       </div>
@@ -238,19 +238,19 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
   };
 
   const renderStartPause = () => (
-    <div className="flex flex-col items-center justify-center gap-1 select-none shrink-0">
+    <div className="flex flex-col items-center justify-center gap-1 select-none min-w-0 shrink">
       {centerLabel && (
-        <span className="inline-flex px-2 py-0.5 rounded-full bg-black/55 border border-white/15 text-[8.5px] sm:text-[9px] font-extrabold text-emerald-300 tabular-nums whitespace-nowrap">
+        <span className="inline-flex px-1.5 py-0.5 rounded-full bg-black/55 border border-white/15 text-[7.5px] sm:text-[8.5px] font-extrabold text-emerald-300 tabular-nums whitespace-nowrap max-w-[92px] sm:max-w-none truncate">
           {centerLabel}
         </span>
       )}
-      <div className="flex items-center justify-center gap-1.5">
+      <div className="flex items-center justify-center gap-1 flex-wrap">
         <button
           type="button"
           onClick={onStart}
           disabled={!onStart}
-          className="px-2 py-1 rounded-full bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 border border-emerald-200/80 text-white text-[8px] sm:text-[8.5px] font-black uppercase tracking-wide shadow-[0_2px_0_#064e3b] active:translate-y-0.5 flex items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-default transition-all"
-          title="Start"
+          className="px-1.5 sm:px-2 py-1 rounded-full bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 border border-emerald-200/80 text-white text-[7.5px] sm:text-[8px] font-black uppercase tracking-wide shadow-[0_2px_0_#064e3b] active:translate-y-0.5 flex items-center gap-0.5 cursor-pointer disabled:opacity-45 disabled:cursor-default transition-all"
+          title="Start / Play"
         >
           <Play className="w-2.5 h-2.5 fill-current" />
           <span>Start</span>
@@ -259,7 +259,7 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
           type="button"
           onClick={onPause}
           disabled={!onPause}
-          className={`px-2 py-1 rounded-full border text-[8px] sm:text-[8.5px] font-black uppercase tracking-wide shadow-[0_2px_0_#1e293b] active:translate-y-0.5 flex items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-default transition-all ${
+          className={`px-1.5 sm:px-2 py-1 rounded-full border text-[7.5px] sm:text-[8px] font-black uppercase tracking-wide shadow-[0_2px_0_#1e293b] active:translate-y-0.5 flex items-center gap-0.5 cursor-pointer disabled:opacity-45 disabled:cursor-default transition-all ${
             paused
               ? 'bg-gradient-to-b from-amber-300 to-amber-500 border-white text-slate-950 animate-pulse'
               : 'bg-gradient-to-b from-slate-500 to-slate-700 hover:from-slate-400 border-slate-300/80 text-white'
@@ -270,32 +270,71 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
           <span>Pause</span>
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => setControlsVisible((v) => !v)}
+        className="text-[7px] font-bold text-slate-300/85 hover:text-white underline cursor-pointer leading-none"
+      >
+        {controlsVisible ? 'Ocultar' : 'Controles'}
+      </button>
     </div>
   );
 
   const renderButtonsCluster = () => (
     <div
-      className="flex flex-col items-end justify-center gap-1 shrink-0 select-none touch-none"
+      className="flex flex-col items-end justify-center gap-0.5 shrink-0 select-none touch-none max-w-full"
       role="group"
       aria-label="Botones de acción A B X Y C"
     >
       {topRow.length > 0 && (
-        <div className="flex items-center justify-end gap-1.5 pr-3 sm:pr-4">
+        <div className="flex items-center justify-end gap-1 sm:gap-1.5 pr-2 sm:pr-3">
           {topRow.map((btn, i) => renderActionBtn(btn, i))}
         </div>
       )}
       {bottomRow.length > 0 && (
-        <div className="flex items-center justify-end gap-1.5">
+        <div className="flex items-center justify-end gap-1 sm:gap-1.5">
           {bottomRow.map((btn, i) => renderActionBtn(btn, i + 2))}
         </div>
       )}
     </div>
   );
 
+  if (!controlsVisible) {
+    return (
+      <div className="shrink-0 w-full flex items-center justify-center gap-2 px-2 py-1 bg-slate-950/90 border-t border-white/15">
+        {onStart && (
+          <button
+            type="button"
+            onClick={onStart}
+            className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[9px] font-black uppercase inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Play className="w-2.5 h-2.5 fill-current" /> Start
+          </button>
+        )}
+        {onPause && (
+          <button
+            type="button"
+            onClick={onPause}
+            className="px-2.5 py-1 rounded-full bg-slate-700 text-white text-[9px] font-black uppercase inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Pause className="w-2.5 h-2.5 fill-current" /> {paused ? 'Seguir' : 'Pause'}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setControlsVisible(true)}
+          className="px-3 py-1 rounded-full bg-[#ffd62e] text-slate-950 text-[9px] font-black uppercase cursor-pointer"
+        >
+          Mostrar controles
+        </button>
+      </div>
+    );
+  }
+
   if (fullscreen) {
     return (
       <div
-        className="shrink-0 w-full rounded-t-2xl bg-gradient-to-b from-[#1e2636]/95 to-[#0b0f18]/98 border-t border-white/20 px-2.5 py-1.5 sm:px-5 sm:py-2 flex items-center justify-between gap-2 shadow-[0_-6px_18px_rgba(0,0,0,0.45)]"
+        className="shrink-0 w-full max-w-full overflow-hidden rounded-t-2xl bg-gradient-to-b from-[#1e2636]/95 to-[#0b0f18]/98 border-t border-white/20 px-1.5 py-1.5 sm:px-4 sm:py-2 flex items-center justify-between gap-1 sm:gap-2 shadow-[0_-6px_18px_rgba(0,0,0,0.45)]"
         aria-label="Control retro 3D"
       >
         {renderDpad()}
@@ -307,7 +346,7 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
 
   return (
     <div
-      className="shrink-0 w-full rounded-2xl bg-gradient-to-b from-[#343c4a] via-[#1f2632] to-[#11161f] border border-slate-500/80 shadow-[0_8px_20px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.2)] px-2.5 py-1.5 sm:px-4 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-3"
+      className="shrink-0 w-full max-w-full overflow-hidden rounded-2xl bg-gradient-to-b from-[#343c4a] via-[#1f2632] to-[#11161f] border border-slate-500/80 shadow-[0_8px_20px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.2)] px-1.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between gap-1 sm:gap-2"
       aria-label="Control retro 3D"
     >
       {renderDpad()}

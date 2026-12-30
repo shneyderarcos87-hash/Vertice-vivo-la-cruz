@@ -47,9 +47,9 @@ export const SplashView: React.FC<SplashViewProps> = ({
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
       )}
-      {/* Measured contrast scrim for outdoor readability */}
+      {/* Sleek dark obsidian-emerald scrim so transparent logo blends seamlessly */}
       <div
-        className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/45 to-[#062d16]/95"
+        className="absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(6,24,14,0.82)_0%,rgba(4,8,10,0.94)_62%,rgba(2,14,8,0.98)_100%)]"
         aria-hidden="true"
       />
 
