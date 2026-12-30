@@ -72,6 +72,7 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
   onMatchFinished,
 }) => {
   const [cursorIdx, setCursorIdx] = useState<number>(4);
+  const [isPaused, setIsPaused] = useState(false);
   const [board, setBoard] = useState<CellValue[]>(Array(9).fill(null));
   const [turn, setTurn] = useState<'X' | 'O'>('X');
   const [winState, setWinState] = useState<{ winner: 'X' | 'O' | 'draw' | null; line: number[] }>({
@@ -387,7 +388,16 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
 
       {/* Unified Retro Gamepad Controller */}
       <RetroGamepad
-        centerLabel={`CASILLA ${cursorIdx + 1}`}
+        paused={isPaused}
+        centerLabel={isPaused ? 'EN PAUSA' : `CASILLA ${cursorIdx + 1}`}
+        onStart={() => {
+          if (isPaused) {
+            setIsPaused(false);
+          } else {
+            handleReset(true);
+          }
+        }}
+        onPause={() => setIsPaused((v) => !v)}
         dpadLabels={{ up: 'Arriba', down: 'Abajo', left: 'Izquierda', right: 'Derecha' }}
         onDirectionPress={(dir) => {
           setCursorIdx((cur) => {

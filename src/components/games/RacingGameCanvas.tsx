@@ -146,6 +146,11 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
   const [activePowerIdx, setActivePowerIdx] = useState<number>(0);
   const [powerBanner, setPowerBanner] = useState<string>('');
   const [phase, setPhase] = useState<'menu' | 'racing' | 'finished'>('menu');
+  const [isPaused, setIsPaused] = useState(false);
+  const isPausedRef = useRef(false);
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [standings, setStandings] = useState<StandingsRow[]>([]);
   const [p1Hud, setP1Hud] = useState({
@@ -234,6 +239,7 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     finishedRef.current = false;
     setWinnerInfo(null);
     setElapsedMs(0);
+    setIsPaused(false);
     setPhase('racing');
   };
 
@@ -987,6 +993,11 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
     const step = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
+      if (isPausedRef.current) {
+        startTimeRef.current += dt * 1000;
+        raf = requestAnimationFrame(step);
+        return;
+      }
       const list = racersRef.current;
 
       list.forEach((r, idx) => {
@@ -1581,7 +1592,22 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
       {/* Unified Retro Gamepad Controller */}
       <RetroGamepad
         fullscreen={fullscreen}
-        centerLabel={`${p1Hud.gear}ª · ${p1Hud.nitro}% NITRO`}
+        paused={isPaused}
+        centerLabel={isPaused ? 'EN PAUSA' : `${p1Hud.gear}ª · ${p1Hud.nitro}% NITRO`}
+        onStart={() => {
+          if (phase === 'racing' && isPaused) {
+            setIsPaused(false);
+          } else if (phase !== 'racing') {
+            startRace();
+          } else {
+            startRace();
+          }
+        }}
+        onPause={() => {
+          if (phase === 'racing') {
+            setIsPaused((v) => !v);
+          }
+        }}
         dpadLabels={{ up: 'Subir cambio', down: 'Frenar', left: 'Izquierda', right: 'Derecha' }}
         onDirectionPress={(dir) => {
           if (phase !== 'racing') return;

@@ -253,7 +253,7 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
           title="Start / Play"
         >
           <Play className="w-2.5 h-2.5 fill-current" />
-          <span>Start</span>
+          <span>{paused ? 'Play' : 'Start'}</span>
         </button>
         <button
           type="button"
@@ -264,10 +264,14 @@ export const RetroGamepad: React.FC<RetroGamepadProps> = ({
               ? 'bg-gradient-to-b from-amber-300 to-amber-500 border-white text-slate-950 animate-pulse'
               : 'bg-gradient-to-b from-slate-500 to-slate-700 hover:from-slate-400 border-slate-300/80 text-white'
           }`}
-          title="Pause"
+          title={paused ? 'Reanudar juego' : 'Pausar juego'}
         >
-          <Pause className="w-2.5 h-2.5 fill-current" />
-          <span>Pause</span>
+          {paused ? (
+            <Play className="w-2.5 h-2.5 fill-current" />
+          ) : (
+            <Pause className="w-2.5 h-2.5 fill-current" />
+          )}
+          <span>{paused ? 'Seguir' : 'Pause'}</span>
         </button>
       </div>
       <button

@@ -78,13 +78,11 @@ function extractYouTubeId(rawUrl: string): string | null {
       const v = u.searchParams.get('v');
       if (v && /^[a-zA-Z0-9_-]{6,15}$/.test(v)) return v;
       const parts = u.pathname.split('/').filter(Boolean);
-      const embedIdx = parts.indexOf('embed');
-      if (embedIdx >= 0 && parts[embedIdx + 1] && /^[a-zA-Z0-9_-]{6,15}$/.test(parts[embedIdx + 1])) {
-        return parts[embedIdx + 1];
-      }
-      const shortsIdx = parts.indexOf('shorts');
-      if (shortsIdx >= 0 && parts[shortsIdx + 1] && /^[a-zA-Z0-9_-]{6,15}$/.test(parts[shortsIdx + 1])) {
-        return parts[shortsIdx + 1];
+      for (const seg of ['embed', 'shorts', 'live', 'v']) {
+        const idx = parts.indexOf(seg);
+        if (idx >= 0 && parts[idx + 1] && /^[a-zA-Z0-9_-]{6,15}$/.test(parts[idx + 1])) {
+          return parts[idx + 1];
+        }
       }
     }
   } catch {
@@ -104,6 +102,243 @@ function isSafeHttpUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+interface CineEmbedInfo {
+  mode: 'video' | 'iframe' | 'none';
+  src: string;
+  youtubeId: string | null;
+  providerLabel: string;
+  isGenericExternal: boolean;
+}
+
+function getYtOriginParam(): string {
+  try {
+    if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+      return `&origin=${encodeURIComponent(window.location.origin)}`;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+function resolveCineEmbed(rawUrl: string, autoplay: boolean): CineEmbedInfo {
+  const cleaned = (rawUrl || '').trim();
+  if (!cleaned || !isSafeHttpUrl(cleaned)) {
+    return { mode: 'none', src: '', youtubeId: null, providerLabel: '', isGenericExternal: false };
+  }
+
+  // YouTube (watch, youtu.be, shorts, live, embed)
+  const ytId = extractYouTubeId(cleaned);
+  if (ytId) {
+    return {
+      mode: 'iframe',
+      src: `https://www.youtube.com/embed/${ytId}?rel=0&enablejsapi=1&playsinline=1${getYtOriginParam()}${autoplay ? '&autoplay=1' : ''}`,
+      youtubeId: ytId,
+      providerLabel: 'YouTube',
+      isGenericExternal: false,
+    };
+  }
+
+  // Direct video file (.mp4, .webm, .mov, .m4v, .ogg)
+  if (isDirectVideoUrl(cleaned)) {
+    return {
+      mode: 'video',
+      src: cleaned,
+      youtubeId: null,
+      providerLabel: 'Video directo',
+      isGenericExternal: false,
+    };
+  }
+
+  try {
+    const u = new URL(cleaned);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const p = u.pathname;
+
+    // Dropbox direct raw stream
+    if (host.includes('dropbox.com')) {
+      const raw = new URL(cleaned);
+      raw.searchParams.delete('dl');
+      raw.searchParams.set('raw', '1');
+      if (isDirectVideoUrl(p)) {
+        return {
+          mode: 'video',
+          src: raw.toString(),
+          youtubeId: null,
+          providerLabel: 'Dropbox Video',
+          isGenericExternal: false,
+        };
+      }
+      return {
+        mode: 'iframe',
+        src: raw.toString(),
+        youtubeId: null,
+        providerLabel: 'Dropbox',
+        isGenericExternal: false,
+      };
+    }
+
+    // Google Drive (/file/d/<ID>/view or ?id=<ID>)
+    if (host.includes('drive.google.com')) {
+      const m = p.match(/\/file\/d\/([^/]+)/);
+      const id = m?.[1] || u.searchParams.get('id');
+      if (id) {
+        return {
+          mode: 'iframe',
+          src: `https://drive.google.com/file/d/${id}/preview`,
+          youtubeId: null,
+          providerLabel: 'Google Drive',
+          isGenericExternal: false,
+        };
+      }
+    }
+
+    // Vimeo
+    if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+      const m = p.match(/\/(?:video\/)?(\d+)/);
+      if (m?.[1]) {
+        return {
+          mode: 'iframe',
+          src: `https://player.vimeo.com/video/${m[1]}${autoplay ? '?autoplay=1' : ''}`,
+          youtubeId: null,
+          providerLabel: 'Vimeo',
+          isGenericExternal: false,
+        };
+      }
+    }
+
+    // Dailymotion
+    if (host.includes('dailymotion.com') || host === 'dai.ly') {
+      const m =
+        host === 'dai.ly'
+          ? p.match(/^\/([a-zA-Z0-9]+)/)
+          : p.match(/\/(?:video|embed\/video)\/([a-zA-Z0-9]+)/);
+      if (m?.[1]) {
+        return {
+          mode: 'iframe',
+          src: `https://www.dailymotion.com/embed/video/${m[1]}${autoplay ? '?autoplay=1' : ''}`,
+          youtubeId: null,
+          providerLabel: 'Dailymotion',
+          isGenericExternal: false,
+        };
+      }
+    }
+
+    // Internet Archive (archive.org/details/<id>)
+    if (host.includes('archive.org')) {
+      const m = p.match(/\/(?:details|embed|download)\/([^/?#]+)/);
+      if (m?.[1]) {
+        return {
+          mode: 'iframe',
+          src: `https://archive.org/embed/${m[1]}`,
+          youtubeId: null,
+          providerLabel: 'Archive.org',
+          isGenericExternal: false,
+        };
+      }
+    }
+
+    // OK.ru / Odnoklassniki
+    if (host.includes('ok.ru') || host.includes('odnoklassniki.ru')) {
+      const m = p.match(/\/(?:video|videoembed)\/(\d+)/);
+      if (m?.[1]) {
+        return {
+          mode: 'iframe',
+          src: `https://ok.ru/videoembed/${m[1]}${autoplay ? '?autoplay=1' : ''}`,
+          youtubeId: null,
+          providerLabel: 'OK.ru',
+          isGenericExternal: false,
+        };
+      }
+    }
+
+    // MEGA
+    if (host === 'mega.nz' || host === 'mega.co.nz') {
+      if (p.startsWith('/file/')) {
+        return {
+          mode: 'iframe',
+          src: `https://mega.nz/embed/${p.slice('/file/'.length)}${u.hash}`,
+          youtubeId: null,
+          providerLabel: 'MEGA',
+          isGenericExternal: false,
+        };
+      }
+      if (u.hash.startsWith('#!')) {
+        return {
+          mode: 'iframe',
+          src: `https://mega.nz/embed#!${u.hash.slice(2)}`,
+          youtubeId: null,
+          providerLabel: 'MEGA',
+          isGenericExternal: false,
+        };
+      }
+    }
+
+    // Facebook Video
+    if (host.includes('facebook.com') || host === 'fb.watch') {
+      return {
+        mode: 'iframe',
+        src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(cleaned)}&show_text=false&width=1280`,
+        youtubeId: null,
+        providerLabel: 'Facebook Video',
+        isGenericExternal: false,
+      };
+    }
+
+    // TikTok Video
+    if (host.includes('tiktok.com')) {
+      const m = p.match(/\/video\/(\d+)/);
+      if (m?.[1]) {
+        return {
+          mode: 'iframe',
+          src: `https://www.tiktok.com/embed/v2/${m[1]}`,
+          youtubeId: null,
+          providerLabel: 'TikTok',
+          isGenericExternal: false,
+        };
+      }
+    }
+
+    // Generic external streaming/movie site (Streamtape, Dood, Filemoon, Cuevana, etc.):
+    // Embed directly in-app so users always try playback inside Vértice Vivo first.
+    return {
+      mode: 'iframe',
+      src: cleaned,
+      youtubeId: null,
+      providerLabel: host,
+      isGenericExternal: true,
+    };
+  } catch {
+    return { mode: 'none', src: '', youtubeId: null, providerLabel: '', isGenericExternal: false };
+  }
+}
+
+function sendYtCommand(
+  iframe: HTMLIFrameElement | null | undefined,
+  func: string,
+  args: Array<string | number | boolean> = []
+) {
+  try {
+    iframe?.contentWindow?.postMessage(
+      JSON.stringify({ event: 'command', func, args }),
+      '*'
+    );
+  } catch {
+    // ignore cross-origin postMessage errors
+  }
+}
+
+function applyYtAudioSettings(
+  iframe: HTMLIFrameElement | null | undefined,
+  volume01: number,
+  muted: boolean
+) {
+  if (!iframe) return;
+  const pct = Math.max(0, Math.min(100, Math.round(volume01 * 100)));
+  sendYtCommand(iframe, 'setVolume', [muted ? 0 : pct]);
+  sendYtCommand(iframe, muted ? 'mute' : 'unMute', []);
 }
 
 function getRankOf(post: ParsedPost, fallbackIdx: number): number {
@@ -200,6 +435,8 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   const trackVideoRef = useRef<HTMLVideoElement | null>(null);
   const personalVideoRef = useRef<HTMLVideoElement | null>(null);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const trackYtIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const personalYtIframeRef = useRef<HTMLIFrameElement | null>(null);
 
   // Private per-user Mi rocola personalizada state
   const [personalTracks, setPersonalTracks] = useState<PersonalRocolaTrack[]>(() =>
@@ -284,19 +521,27 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
   }, [visualSettings.tocadiscoHeadline]);
 
   useEffect(() => {
+    const mutedAll = globalMuted || audioMuted;
+    const effVol = mutedAll ? 0 : Math.max(0, Math.min(1, audioVolume));
     if (audioRef.current) {
-      audioRef.current.muted = globalMuted || audioMuted;
-      audioRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
+      audioRef.current.muted = mutedAll;
+      audioRef.current.volume = effVol;
     }
     if (videoRef.current) {
       videoRef.current.muted = globalMuted;
+      videoRef.current.volume = globalMuted ? 0 : Math.max(0, Math.min(1, audioVolume));
     }
     if (trackVideoRef.current) {
-      trackVideoRef.current.muted = globalMuted || audioMuted;
+      trackVideoRef.current.muted = mutedAll;
+      trackVideoRef.current.volume = effVol;
     }
     if (personalVideoRef.current) {
-      personalVideoRef.current.muted = globalMuted || audioMuted;
+      personalVideoRef.current.muted = mutedAll;
+      personalVideoRef.current.volume = effVol;
     }
+    applyYtAudioSettings(trackYtIframeRef.current, audioVolume, mutedAll);
+    applyYtAudioSettings(personalYtIframeRef.current, audioVolume, mutedAll);
+    applyYtAudioSettings(ytIframeRef.current, audioVolume, globalMuted);
   }, [audioVolume, audioMuted, globalMuted]);
 
   // Pause movies & music automatically when leaving tab/app or unmounting this screen
@@ -311,12 +556,9 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       if (personalVideoRef.current && !personalVideoRef.current.paused) {
         personalVideoRef.current.pause();
       }
-      if (ytIframeRef.current?.contentWindow) {
-        ytIframeRef.current.contentWindow.postMessage(
-          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
-          '*'
-        );
-      }
+      sendYtCommand(ytIframeRef.current, 'pauseVideo');
+      sendYtCommand(trackYtIframeRef.current, 'pauseVideo');
+      sendYtCommand(personalYtIframeRef.current, 'pauseVideo');
       if (audioRef.current && !audioRef.current.paused) {
         audioRef.current.pause();
         setIsPlayingAudio(false);
@@ -637,24 +879,53 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       return;
     }
 
-    // Toggle play/pause when tapping the already active direct audio file
-    if (activeTrackId === track.id && !ytId && !isVideoFile && audioRef.current) {
-      if (isPlayingAudio) {
-        audioRef.current.pause();
-        setIsPlayingAudio(false);
-        onMediaOwnerChange?.(null);
-      } else {
-        audioRef.current.muted = globalMuted || audioMuted;
-        audioRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
-        void audioRef.current
-          .play()
-          .then(() => {
-            setIsPlayingAudio(true);
-            onMediaOwnerChange?.('tocadisco');
-          })
-          .catch(() => setAudioError('No se pudo reproducir este enlace de audio.'));
+    // Toggle play/pause when tapping the already active track (YouTube, video, or MP3)
+    if (activeTrackId === track.id) {
+      if (ytId) {
+        if (isPlayingAudio) {
+          sendYtCommand(trackYtIframeRef.current, 'pauseVideo');
+          setIsPlayingAudio(false);
+          onMediaOwnerChange?.(null);
+        } else {
+          applyYtAudioSettings(trackYtIframeRef.current, audioVolume, globalMuted || audioMuted);
+          sendYtCommand(trackYtIframeRef.current, 'playVideo');
+          setIsPlayingAudio(true);
+          onMediaOwnerChange?.('tocadisco');
+        }
+        return;
       }
-      return;
+      if (isVideoFile && trackVideoRef.current) {
+        if (isPlayingAudio) {
+          trackVideoRef.current.pause();
+          setIsPlayingAudio(false);
+          onMediaOwnerChange?.(null);
+        } else {
+          trackVideoRef.current.muted = globalMuted || audioMuted;
+          trackVideoRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
+          void trackVideoRef.current.play().catch(() => {});
+          setIsPlayingAudio(true);
+          onMediaOwnerChange?.('tocadisco');
+        }
+        return;
+      }
+      if (!ytId && !isVideoFile && audioRef.current) {
+        if (isPlayingAudio) {
+          audioRef.current.pause();
+          setIsPlayingAudio(false);
+          onMediaOwnerChange?.(null);
+        } else {
+          audioRef.current.muted = globalMuted || audioMuted;
+          audioRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
+          void audioRef.current
+            .play()
+            .then(() => {
+              setIsPlayingAudio(true);
+              onMediaOwnerChange?.('tocadisco');
+            })
+            .catch(() => setAudioError('No se pudo reproducir este enlace de audio.'));
+        }
+        return;
+      }
     }
 
     setActiveTrackId(track.id);
@@ -673,6 +944,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
       setTimeout(() => {
         if (!trackVideoRef.current) return;
         trackVideoRef.current.muted = globalMuted || audioMuted;
+        trackVideoRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
         void trackVideoRef.current.play().catch(() => {});
       }, 60);
       return;
@@ -809,22 +1081,67 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
     setAudioError(null);
     const ytId = extractYouTubeId(track.url);
     const isVideoFile = isDirectVideoUrl(track.url);
+    if (activePersonalId === track.id) {
+      if (ytId) {
+        if (isPlayingAudio) {
+          sendYtCommand(personalYtIframeRef.current, 'pauseVideo');
+          setIsPlayingAudio(false);
+          onMediaOwnerChange?.(null);
+        } else {
+          applyYtAudioSettings(personalYtIframeRef.current, audioVolume, globalMuted || audioMuted);
+          sendYtCommand(personalYtIframeRef.current, 'playVideo');
+          setIsPlayingAudio(true);
+          onMediaOwnerChange?.('tocadisco');
+        }
+        return;
+      }
+      if (isVideoFile && personalVideoRef.current) {
+        if (isPlayingAudio) {
+          personalVideoRef.current.pause();
+          setIsPlayingAudio(false);
+          onMediaOwnerChange?.(null);
+        } else {
+          personalVideoRef.current.muted = globalMuted || audioMuted;
+          personalVideoRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
+          void personalVideoRef.current.play().catch(() => {});
+          setIsPlayingAudio(true);
+          onMediaOwnerChange?.('tocadisco');
+        }
+        return;
+      }
+      if (track.kind === 'mp3' && audioRef.current) {
+        if (isPlayingAudio) {
+          audioRef.current.pause();
+          setIsPlayingAudio(false);
+          onMediaOwnerChange?.(null);
+        } else {
+          audioRef.current.muted = globalMuted || audioMuted;
+          audioRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
+          void audioRef.current.play().then(() => {
+            setIsPlayingAudio(true);
+            onMediaOwnerChange?.('tocadisco');
+          }).catch(() => {});
+        }
+        return;
+      }
+    }
     setActivePersonalId(track.id);
     if (ytId) {
       audioRef.current?.pause();
-      setIsPlayingAudio(false);
+      setIsPlayingAudio(true);
       setPersonalPlayNonce((n) => n + 1);
       onMediaOwnerChange?.('tocadisco');
       return;
     }
     if (isVideoFile && isSafeHttpUrl(track.url)) {
       audioRef.current?.pause();
-      setIsPlayingAudio(false);
+      setIsPlayingAudio(true);
       setPersonalPlayNonce((n) => n + 1);
       onMediaOwnerChange?.('tocadisco');
       setTimeout(() => {
         if (!personalVideoRef.current) return;
         personalVideoRef.current.muted = globalMuted || audioMuted;
+        personalVideoRef.current.volume = globalMuted || audioMuted ? 0 : audioVolume;
         void personalVideoRef.current.play().catch(() => {});
       }, 60);
       return;
@@ -1381,24 +1698,32 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
             </div>
           )}
 
-          {activeCine ? (
+          {activeCine ? (() => {
+            const cineEmbed = resolveCineEmbed(activeCineUrl, cinePlayNonce > 0);
+            return (
             <section className="rounded-3xl bg-slate-950 border border-slate-800 overflow-hidden shadow-xl text-white">
               <div className="relative aspect-video bg-black flex items-center justify-center">
-                {activeCineYtId ? (
+                {cineEmbed.mode === 'iframe' && cineEmbed.src ? (
                   <iframe
-                    ref={ytIframeRef}
-                    key={`${activeCineYtId}-${cinePlayNonce}`}
-                    src={`https://www.youtube.com/embed/${activeCineYtId}?rel=0&enablejsapi=1${cinePlayNonce > 0 ? '&autoplay=1' : ''}`}
+                    ref={cineEmbed.youtubeId ? ytIframeRef : undefined}
+                    key={`${cineEmbed.src}-${cinePlayNonce}`}
+                    src={cineEmbed.src}
                     title={activeCine.title}
-                    className="w-full h-full border-0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    className="w-full h-full border-0 bg-black"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    onLoad={() => {
+                      if (cineEmbed.youtubeId) {
+                        applyYtAudioSettings(ytIframeRef.current, audioVolume, globalMuted);
+                      }
+                    }}
                     allowFullScreen
                   />
-                ) : isDirectVideoUrl(activeCineUrl) && isSafeHttpUrl(activeCineUrl) ? (
+                ) : cineEmbed.mode === 'video' && cineEmbed.src ? (
                   <video
                     ref={videoRef}
-                    key={`${activeCineUrl}-${cinePlayNonce}`}
-                    src={activeCineUrl}
+                    key={`${cineEmbed.src}-${cinePlayNonce}`}
+                    src={cineEmbed.src}
                     controls
                     autoPlay={cinePlayNonce > 0}
                     muted={globalMuted}
@@ -1411,6 +1736,9 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                         );
                         return;
                       }
+                      if (videoRef.current) {
+                        videoRef.current.volume = globalMuted ? 0 : audioVolume;
+                      }
                       onMediaOwnerChange?.('cinehoy');
                     }}
                     onPause={() => {
@@ -1421,22 +1749,6 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                     }}
                     className="w-full h-full bg-black"
                   />
-                ) : isSafeHttpUrl(activeCineUrl) ? (
-                  <div className="text-center p-6 space-y-3">
-                    <Film className="w-12 h-12 text-[#ff5a66] mx-auto" />
-                    <p className="text-sm text-slate-200">
-                      Este enlace proviene de una página externa. Ábrelo directamente para reproducirlo:
-                    </p>
-                    <a
-                      href={activeCineUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-sm"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      <span>Reproducir en ventana externa</span>
-                    </a>
-                  </div>
                 ) : (
                   <div className="text-center p-6 text-slate-400 text-sm">Enlace no disponible.</div>
                 )}
@@ -1447,6 +1759,9 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                     <span className="text-[#ff5a66] uppercase">
                       {activeCine.meta.specs?.['Tipo'] || 'Película'}
                     </span>
+                    {cineEmbed.providerLabel && (
+                      <span className="text-emerald-300">· Reproduciendo en app ({cineEmbed.providerLabel})</span>
+                    )}
                     {(activeCine.meta.specs?.['Día'] || activeCine.meta.specs?.['Horario']) && (
                       <span className="inline-flex items-center gap-1 text-emerald-300">
                         <CalendarClock className="w-3.5 h-3.5" />
@@ -1460,21 +1775,27 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                     {activeCine.title}
                   </h3>
                   <p className="text-xs text-slate-300">{activeCine.cleanDescription}</p>
+                  {cineEmbed.isGenericExternal && (
+                    <p className="text-[11px] text-amber-200/90">
+                      Integrado directamente dentro de Vértice Vivo. Si esa página externa bloquea su reproductor, usa el botón de respaldo a la derecha.
+                    </p>
+                  )}
                 </div>
-                {isSafeHttpUrl(activeCineUrl) && !activeCineYtId && !isDirectVideoUrl(activeCineUrl) && (
+                {isSafeHttpUrl(activeCineUrl) && cineEmbed.isGenericExternal && (
                   <a
                     href={activeCineUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[40px] px-4 rounded-xl bg-[#ef3340] text-white font-extrabold text-xs inline-flex items-center gap-1.5"
+                    className="min-h-[38px] px-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-slate-100 font-bold text-xs inline-flex items-center gap-1.5 shrink-0"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Abrir enlace</span>
+                    <span>Abrir aparte</span>
                   </a>
                 )}
               </div>
             </section>
-          ) : (
+            );
+          })() : (
             <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-2">
               {cineSubTab === 'trailers' ? (
                 <Clapperboard className="w-11 h-11 text-amber-500 mx-auto" />
@@ -1851,7 +2172,7 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                           </h3>
                           <p className="text-xs text-slate-300 truncate">{activePersonalTrack.artist}</p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setAudioOnlyPersonal((v) => !v)}
@@ -1860,16 +2181,39 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                             {audioOnlyPersonal ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                             <span>{audioOnlyPersonal ? 'Mostrar video' : 'Solo audio (más rápido)'}</span>
                           </button>
-                          {!activePersonalYtId && activePersonalTrack.kind === 'mp3' && (
-                            <button
-                              type="button"
-                              onClick={() => handlePlayPersonalTrack(activePersonalTrack)}
-                              className="min-h-[36px] px-4 rounded-full bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              {isPlayingAudio ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
-                              <span>{isPlayingAudio ? 'Pausar' : 'Reproducir'}</span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handlePlayPersonalTrack(activePersonalTrack)}
+                            className="min-h-[36px] px-4 rounded-full bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {isPlayingAudio ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
+                            <span>{isPlayingAudio ? 'Pausar' : 'Reproducir'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAudioMuted((m) => !m)}
+                            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+                            aria-label="Silenciar"
+                          >
+                            {audioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                          </button>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={audioMuted ? 0 : audioVolume}
+                            onChange={(e) => {
+                              const next = Number(e.target.value);
+                              setAudioMuted(next === 0);
+                              setAudioVolume(next);
+                            }}
+                            className="w-20 accent-[#ffd62e] cursor-pointer"
+                            aria-label="Volumen Mi rocola"
+                          />
+                          <span className="text-[11px] font-bold text-emerald-200 tabular-nums w-8">
+                            {audioMuted ? '0%' : `${Math.round(audioVolume * 100)}%`}
+                          </span>
                         </div>
                       </div>
 
@@ -1881,9 +2225,11 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                               Modo solo audio activo (sin video visible)
                             </span>
                             <iframe
+                              ref={personalYtIframeRef}
                               key={`${activePersonalYtId}-${activePersonalTrack.kind}-${personalPlayNonce}`}
-                              src={`https://www.youtube.com/embed/${activePersonalYtId}?rel=0${personalPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                              src={`https://www.youtube.com/embed/${activePersonalYtId}?rel=0&enablejsapi=1&playsinline=1${getYtOriginParam()}${personalPlayNonce > 0 ? '&autoplay=1' : ''}`}
                               title={activePersonalTrack.title}
+                              onLoad={() => applyYtAudioSettings(personalYtIframeRef.current, audioVolume, globalMuted || audioMuted)}
                               className="sr-only w-px h-px border-0 pointer-events-none"
                               allow="autoplay; encrypted-media"
                             />
@@ -1897,9 +2243,11 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                             }`}
                           >
                             <iframe
+                              ref={personalYtIframeRef}
                               key={`${activePersonalYtId}-${activePersonalTrack.kind}-${personalPlayNonce}`}
-                              src={`https://www.youtube.com/embed/${activePersonalYtId}?rel=0${personalPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                              src={`https://www.youtube.com/embed/${activePersonalYtId}?rel=0&enablejsapi=1&playsinline=1${getYtOriginParam()}${personalPlayNonce > 0 ? '&autoplay=1' : ''}`}
                               title={activePersonalTrack.title}
+                              onLoad={() => applyYtAudioSettings(personalYtIframeRef.current, audioVolume, globalMuted || audioMuted)}
                               className="w-full h-full border-0"
                               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                               allowFullScreen
@@ -1919,6 +2267,11 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                               src={activePersonalTrack.url}
                               autoPlay={personalPlayNonce > 0}
                               muted={globalMuted || audioMuted}
+                              onLoadedMetadata={(e) => {
+                                e.currentTarget.volume = globalMuted || audioMuted ? 0 : audioVolume;
+                              }}
+                              onPlay={() => setIsPlayingAudio(true)}
+                              onPause={() => setIsPlayingAudio(false)}
                               className="sr-only w-px h-px"
                             />
                           </div>
@@ -1930,6 +2283,11 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                             controls
                             autoPlay={personalPlayNonce > 0}
                             muted={globalMuted || audioMuted}
+                            onLoadedMetadata={(e) => {
+                              e.currentTarget.volume = globalMuted || audioMuted ? 0 : audioVolume;
+                            }}
+                            onPlay={() => setIsPlayingAudio(true)}
+                            onPause={() => setIsPlayingAudio(false)}
                             className="w-full mx-auto rounded-2xl bg-black max-w-2xl aspect-video"
                           />
                         )
@@ -2062,12 +2420,16 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       step={0.05}
                       value={audioMuted ? 0 : audioVolume}
                       onChange={(e) => {
-                        setAudioMuted(false);
-                        setAudioVolume(Number(e.target.value));
+                        const next = Number(e.target.value);
+                        setAudioMuted(next === 0);
+                        setAudioVolume(next);
                       }}
-                      className="w-20 accent-[#ef3340] cursor-pointer"
+                      className="w-24 accent-[#ef3340] cursor-pointer"
                       aria-label="Volumen"
                     />
+                    <span className="text-[11px] font-bold text-emerald-200 tabular-nums w-8">
+                      {audioMuted ? '0%' : `${Math.round(audioVolume * 100)}%`}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setAudioOnlyRocola((v) => !v)}
@@ -2119,9 +2481,11 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       Modo solo audio activo (sin video visible)
                     </span>
                     <iframe
+                      ref={trackYtIframeRef}
                       key={`${activeTrackYtId}-${trackPlayNonce}`}
-                      src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                      src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0&enablejsapi=1&playsinline=1${getYtOriginParam()}${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
                       title={activeTrack.title}
+                      onLoad={() => applyYtAudioSettings(trackYtIframeRef.current, audioVolume, globalMuted || audioMuted)}
                       className="sr-only w-px h-px border-0 pointer-events-none"
                       allow="autoplay; encrypted-media"
                     />
@@ -2129,9 +2493,11 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                 ) : (
                   <div className="mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black transition-all aspect-video max-w-xl">
                     <iframe
+                      ref={trackYtIframeRef}
                       key={`${activeTrackYtId}-${trackPlayNonce}`}
-                      src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
+                      src={`https://www.youtube.com/embed/${activeTrackYtId}?rel=0&enablejsapi=1&playsinline=1${getYtOriginParam()}${trackPlayNonce > 0 ? '&autoplay=1' : ''}`}
                       title={activeTrack.title}
+                      onLoad={() => applyYtAudioSettings(trackYtIframeRef.current, audioVolume, globalMuted || audioMuted)}
                       className="w-full h-full border-0"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
@@ -2151,6 +2517,9 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       src={activeTrackUrl}
                       autoPlay={trackPlayNonce > 0}
                       muted={globalMuted || audioMuted}
+                      onLoadedMetadata={(e) => {
+                        e.currentTarget.volume = globalMuted || audioMuted ? 0 : audioVolume;
+                      }}
                       onPlay={() => {
                         setIsPlayingAudio(true);
                         onMediaOwnerChange?.('tocadisco');
@@ -2169,6 +2538,9 @@ export const VerticeBoxView: React.FC<VerticeBoxViewProps> = ({
                       controls
                       autoPlay={trackPlayNonce > 0}
                       muted={globalMuted || audioMuted}
+                      onLoadedMetadata={(e) => {
+                        e.currentTarget.volume = globalMuted || audioMuted ? 0 : audioVolume;
+                      }}
                       onPlay={() => {
                         setIsPlayingAudio(true);
                         onMediaOwnerChange?.('tocadisco');

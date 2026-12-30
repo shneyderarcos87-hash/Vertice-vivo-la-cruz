@@ -734,7 +734,28 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
       {/* Unified SNES Gamepad Controller */}
       <RetroGamepad
         fullscreen={fullscreen}
-        centerLabel={`${scores.s1} - ${scores.s2}`}
+        paused={phase === 'paused'}
+        centerLabel={phase === 'paused' ? 'EN PAUSA' : `${scores.s1} - ${scores.s2}`}
+        onStart={() => {
+          if (phase === 'paused') {
+            stateRef.current.phase = 'playing';
+            setPhase('playing');
+          } else if (phase === 'ready') {
+            stateRef.current.phase = 'playing';
+            setPhase('playing');
+          } else {
+            resetMatch(phase === 'finished');
+          }
+        }}
+        onPause={() => {
+          if (phase === 'playing') {
+            stateRef.current.phase = 'paused';
+            setPhase('paused');
+          } else if (phase === 'paused') {
+            stateRef.current.phase = 'playing';
+            setPhase('playing');
+          }
+        }}
         dpadLabels={{ up: 'Subir paleta', down: 'Bajar paleta', left: 'Subir', right: 'Bajar' }}
         onDirectionHoldStart={(dir) => {
           if (dir === 'up' || dir === 'left') stateRef.current.keys.up = true;

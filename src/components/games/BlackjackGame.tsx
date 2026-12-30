@@ -77,6 +77,7 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
   const [chips, setChips] = useState<number>(500);
   const [bet, setBet] = useState<number>(50);
   const [phase, setPhase] = useState<'bet' | 'play' | 'done'>('bet');
+  const [isPaused, setIsPaused] = useState(false);
   const [outcome, setOutcome] = useState<'win' | 'loss' | 'draw' | null>(null);
   const [outcomeDelta, setOutcomeDelta] = useState<number>(0);
   const [showOverlay, setShowOverlay] = useState(false);
@@ -744,7 +745,22 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
 
       {/* Unified Retro Gamepad Controller */}
       <RetroGamepad
-        centerLabel={`${chips} FICHAS · AP. ${bet}`}
+        paused={isPaused}
+        centerLabel={isPaused ? 'EN PAUSA' : `${chips} FICHAS · AP. ${bet}`}
+        onStart={() => {
+          if (isPaused) {
+            setIsPaused(false);
+          } else if (chips <= 0) {
+            setChips(500);
+            setDeclinedRestart(false);
+            setShowBrokeModal(false);
+            setPhase('bet');
+            setMessage('¡Recargaste 500 fichas! Suerte en la mesa.');
+          } else if (phase !== 'play') {
+            dealNewHand();
+          }
+        }}
+        onPause={() => setIsPaused((v) => !v)}
         dpadLabels={{ up: 'Mano arriba', down: 'Mano abajo', left: 'Bajar apuesta', right: 'Subir apuesta' }}
         onDirectionPress={(dir) => {
           const bets = [25, 50, 100, 200];

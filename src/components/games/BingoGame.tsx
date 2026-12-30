@@ -1418,7 +1418,26 @@ export const BingoGame: React.FC<BingoGameProps> = ({
       {/* Unified Retro Gamepad Controller */}
       <RetroGamepad
         fullscreen={fullscreen}
-        centerLabel={`${chips} FICHAS · ${selectedCards.length} CART.`}
+        paused={phase === 'playing' && !autoCall}
+        centerLabel={
+          phase === 'playing' && !autoCall
+            ? 'EN PAUSA'
+            : `${chips} FICHAS · ${selectedCards.length} CART.`
+        }
+        onStart={() => {
+          if (phase === 'playing') {
+            setAutoCall(true);
+          } else if (phase === 'gameover') {
+            claimBonusRestart();
+          } else {
+            startRound();
+          }
+        }}
+        onPause={() => {
+          if (phase === 'playing') {
+            setAutoCall((v) => !v);
+          }
+        }}
         dpadLabels={{
           up: 'Más rápido',
           down: 'Más lento',

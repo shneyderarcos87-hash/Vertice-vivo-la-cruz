@@ -178,6 +178,7 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
   const [pot, setPot] = useState(0);
   const [toCall, setToCall] = useState(0);
   const [street, setStreet] = useState<Street>('idle');
+  const [isPaused, setIsPaused] = useState(false);
   const [message, setMessage] = useState('Pulsa "Repartir mano" para comenzar Texas Hold\'em (ciega 20 fichas).');
   const [winnerSummary, setWinnerSummary] = useState<{ label: string; hand: string; delta: number } | null>(null);
   const [showBrokeModal, setShowBrokeModal] = useState(false);
@@ -635,7 +636,16 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
 
       {/* Unified Retro Gamepad Controller */}
       <RetroGamepad
-        centerLabel={`${chips} FICHAS`}
+        paused={isPaused}
+        centerLabel={isPaused ? 'EN PAUSA' : `${chips} FICHAS`}
+        onStart={() => {
+          if (isPaused) {
+            setIsPaused(false);
+          } else if (street === 'idle' || street === 'showdown') {
+            dealNewHand();
+          }
+        }}
+        onPause={() => setIsPaused((v) => !v)}
         dpadLabels={{ up: 'Subir +100', down: 'Pasar / Call', left: 'Fold', right: 'Subir +20' }}
         onDirectionPress={(dir) => {
           if (street === 'idle' || street === 'showdown') return;

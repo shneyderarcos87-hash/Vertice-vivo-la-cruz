@@ -60,6 +60,7 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
   const [board, setBoard] = useState<ChessBoard>(() => createInitialChessBoard());
   const [turn, setTurn] = useState<PieceColor>('w');
   const [selected, setSelected] = useState<ChessCoord | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
   const [legalMoves, setLegalMoves] = useState<ChessCoord[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   const [capturedByWhite, setCapturedByWhite] = useState<ChessPiece[]>([]);
@@ -726,7 +727,16 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
       {/* Unified Retro Gamepad Controller */}
       <div className="lg:col-span-3">
         <RetroGamepad
-          centerLabel={`${String.fromCharCode(65 + cursor.c)}${8 - cursor.r}`}
+          paused={isPaused}
+          centerLabel={isPaused ? 'EN PAUSA' : `${String.fromCharCode(65 + cursor.c)}${8 - cursor.r}`}
+          onStart={() => {
+            if (isPaused) {
+              setIsPaused(false);
+            } else {
+              resetGame(true);
+            }
+          }}
+          onPause={() => setIsPaused((v) => !v)}
           dpadLabels={{ up: 'Arriba', down: 'Abajo', left: 'Izquierda', right: 'Derecha' }}
           onDirectionPress={(dir) => {
             setCursor((cur) => ({

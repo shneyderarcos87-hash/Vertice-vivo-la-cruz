@@ -1022,6 +1022,11 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
   const [pRoundsWon, setPRoundsWon] = useState(0);
   const [cRoundsWon, setCRoundsWon] = useState(0);
   const [status, setStatus] = useState<'ready' | 'playing' | 'round_break' | 'finish_ko' | 'finisher' | 'done'>('ready');
+  const [isPaused, setIsPaused] = useState(false);
+  const isPausedRef = useRef(false);
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
   const [banner, setBanner] = useState('ELIGE TU LUCHADOR Y ESCENARIO');
   const [isBlocking, setIsBlocking] = useState(false);
   const [isDodging, setIsDodging] = useState(false);
@@ -1104,6 +1109,10 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     const step = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      if (isPausedRef.current) {
+        rafId = requestAnimationFrame(step);
+        return;
+      }
       frameAcc += dt;
       if (frameAcc >= 0.085) {
         frameAcc = 0;
@@ -1210,6 +1219,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
   useEffect(() => {
     if (status !== 'playing') return;
     const t = window.setInterval(() => {
+      if (isPausedRef.current) return;
       setTimer((prev) => {
         if (prev <= 1) {
           const res: 'p1' | 'cpu' | 'draw' =
@@ -1227,7 +1237,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
   useEffect(() => {
     if (status !== 'playing') return;
     const aiInterval = window.setInterval(() => {
-      if (roundEndingRef.current) return;
+      if (roundEndingRef.current || isPausedRef.current) return;
       const targetLunge = Math.max(pPosRef.current + 14, 48);
       setCAction('strike');
       setCPos(Math.min(76, targetLunge));
@@ -1267,6 +1277,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
 
   const startFight = () => {
     roundEndingRef.current = false;
+    setIsPaused(false);
     setRound(1);
     roundRef.current = 1;
     setPRoundsWon(0);
@@ -2080,7 +2091,22 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
       <RetroGamepad
         fullscreen={fullscreen}
         compact
-        centerLabel={`PODER ${specialCharge}%`}
+        paused={isPaused}
+        centerLabel={isPaused ? 'EN PAUSA' : `PODER ${specialCharge}%`}
+        onStart={() => {
+          if (status === 'playing' && isPaused) {
+            setIsPaused(false);
+          } else if (status === 'ready' || status === 'done') {
+            startFight();
+          } else {
+            setIsPaused(false);
+          }
+        }}
+        onPause={() => {
+          if (status === 'playing') {
+            setIsPaused((v) => !v);
+          }
+        }}
         dpadLabels={{
           up: 'Saltar',
           down: 'Agachar',

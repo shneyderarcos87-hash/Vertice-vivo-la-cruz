@@ -267,6 +267,11 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
   const [turnTimeLeft, setTurnTimeLeft] = useState(TURN_SECONDS);
   const [wind, setWind] = useState(() => Math.round((Math.random() - 0.5) * 26));
   const [turn, setTurn] = useState<'green' | 'red' | 'flying' | 'remote_wait' | 'done'>('green');
+  const [isPaused, setIsPaused] = useState(false);
+  const isPausedRef = useRef(false);
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
   const [greenAlive, setGreenAlive] = useState(5);
   const [redAlive, setRedAlive] = useState(5);
   const [greenHpPct, setGreenHpPct] = useState(100);
@@ -606,6 +611,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
   useEffect(() => {
     if (turn !== 'green') return;
     const timerId = window.setInterval(() => {
+      if (isPausedRef.current) return;
       setTurnTimeLeft((prev) => {
         if (prev <= 1) {
           activeGreenIdxRef.current += 1;
@@ -904,6 +910,10 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
     const loop = (now: number) => {
       const dt = Math.min(0.032, (now - last) / 1000);
       last = now;
+      if (isPausedRef.current) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
 
       // Update worm knockback, aerial launch, terrain/wall bouncing, and bounce impact damage
       let needsTeamSync = false;
@@ -1384,6 +1394,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
   }, [angle, wind, turn, selectedBomb, isCharging, getActiveWorm, detonateProjectileNow, muted, onMatchFinish]);
 
   const resetGame = () => {
+    setIsPaused(false);
     terrainRef.current = buildInitialTerrain();
     wormsRef.current = buildTeams();
     cratesRef.current = [];
@@ -1624,7 +1635,20 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       {/* Unified Retro Gamepad Controller — Up/Down directly control the pointed aiming bar! */}
       <RetroGamepad
         fullscreen={fullscreen}
-        centerLabel={`${angle}° · ${chargePower}%`}
+        paused={isPaused}
+        centerLabel={isPaused ? 'EN PAUSA' : `${angle}° · ${chargePower}%`}
+        onStart={() => {
+          if (turn === 'done') {
+            resetGame();
+          } else {
+            setIsPaused(false);
+          }
+        }}
+        onPause={() => {
+          if (turn !== 'done') {
+            setIsPaused((v) => !v);
+          }
+        }}
         dpadLabels={{ up: 'Subir mira', down: 'Bajar mira', left: 'Izq.', right: 'Der.' }}
         onDirectionPress={(dir) => {
           if (dir === 'left' && turn === 'green') moveActiveWorm(-16);
