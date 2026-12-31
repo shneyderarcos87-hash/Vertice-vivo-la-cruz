@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bomb, Clock, Crosshair, RotateCcw, Shield, Trophy, Wind } from 'lucide-react';
 import { RetroGamepad } from './RetroGamepad';
 import { arcadeSfx } from '../../lib/arcadeAudio';
+import { showAppPopup } from '../../lib/appNotice';
 
 interface WormsArtilleryCanvasProps {
   onMatchFinish: (result: 'win' | 'loss', score: number) => void;
@@ -438,12 +439,24 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       if (rAlive === 0) {
         setTurn('done');
         setLog('¡Ganó el Equipo Verde! Destruyeron a los 5 gusanos rivales.');
+        showAppPopup({
+          tone: 'victory',
+          badge: 'Worms W.M.D.',
+          title: '¡GANÓ EL EQUIPO VERDE!',
+          body: `Destruyeron a los 5 gusanos rivales · Sobrevivieron ${gAlive}.`,
+        });
         onMatchFinish('win', gAlive * 130);
         return true;
       }
       if (gAlive === 0) {
         setTurn('done');
         setLog('Ganó el Equipo Rojo. ¡Prueba revancha!');
+        showAppPopup({
+          tone: 'defeat',
+          badge: 'Worms W.M.D.',
+          title: '¡GANÓ EL EQUIPO ROJO!',
+          body: 'Eliminaron a todo el Equipo Verde. ¡Pulsa Revancha!',
+        });
         onMatchFinish('loss', (5 - rAlive) * 65);
         return true;
       }
@@ -1005,10 +1018,22 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           if (rAlive === 0) {
             setTurn('done');
             setLog('¡Ganó el Equipo Verde! Destruyeron a los 5 gusanos rivales.');
+            showAppPopup({
+              tone: 'victory',
+              badge: 'Worms W.M.D.',
+              title: '¡GANÓ EL EQUIPO VERDE!',
+              body: `Destruyeron a los 5 gusanos rivales · Sobrevivieron ${gAlive}.`,
+            });
             onMatchFinish('win', gAlive * 130);
           } else if (gAlive === 0) {
             setTurn('done');
             setLog('Ganó el Equipo Rojo. ¡Prueba revancha!');
+            showAppPopup({
+              tone: 'defeat',
+              badge: 'Worms W.M.D.',
+              title: '¡GANÓ EL EQUIPO ROJO!',
+              body: 'Eliminaron a todo el Equipo Verde. ¡Pulsa Revancha!',
+            });
             onMatchFinish('loss', (5 - rAlive) * 65);
           }
         }

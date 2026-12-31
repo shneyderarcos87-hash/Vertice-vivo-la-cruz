@@ -9,6 +9,9 @@ export interface OnlinePlatformUser {
   isGuest: boolean;
   screen: AppScreen;
   joinedAt: string;
+  gpsVisible?: boolean;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface PlatformGameInvite {

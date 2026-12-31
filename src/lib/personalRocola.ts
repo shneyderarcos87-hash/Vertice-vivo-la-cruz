@@ -11,8 +11,6 @@ export interface PersonalRocolaTrack {
   createdAt: string;
 }
 
-const MAX_PERSONAL_TRACKS = 80;
-
 function getStorageKey(userId: string): string {
   return `vv_personal_rocola_v1_${userId}`;
 }
@@ -33,8 +31,7 @@ export function loadLocalPersonalRocola(userId: string | null): PersonalRocolaTr
         kind: t.kind === 'video' ? ('video' as const) : ('mp3' as const),
         url: String(t.url),
         createdAt: typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString(),
-      }))
-      .slice(0, MAX_PERSONAL_TRACKS);
+      }));
   } catch {
     return [];
   }
@@ -43,7 +40,7 @@ export function loadLocalPersonalRocola(userId: string | null): PersonalRocolaTr
 export function saveLocalPersonalRocola(userId: string | null, items: PersonalRocolaTrack[]): void {
   if (!userId) return;
   try {
-    localStorage.setItem(getStorageKey(userId), JSON.stringify(items.slice(0, MAX_PERSONAL_TRACKS)));
+    localStorage.setItem(getStorageKey(userId), JSON.stringify(items));
   } catch {
     // ignore storage quota errors
   }
@@ -53,6 +50,7 @@ export function saveLocalPersonalRocola(userId: string | null, items: PersonalRo
  * Loads the authenticated user's isolated private Rocola library from
  * Supabase user_metadata (merged safely with local per-user backup).
  * Completely independent from Gestor Total's catalog and from all other users.
+ * Unlimited tracks (∞).
  */
 export async function syncPersonalRocolaFromAccount(
   userId: string | null
@@ -79,14 +77,14 @@ export async function syncPersonalRocolaFromAccount(
         createdAt: typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString(),
       }));
 
-    // Merge by id keeping newest first
+    // Merge by id keeping newest first (unlimited)
     const byId = new Map<string, PersonalRocolaTrack>();
     [...remote, ...local].forEach((t) => {
       if (!byId.has(t.id)) byId.set(t.id, t);
     });
-    const merged = Array.from(byId.values())
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, MAX_PERSONAL_TRACKS);
+    const merged = Array.from(byId.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
     saveLocalPersonalRocola(userId, merged);
     return merged;
   } catch {
@@ -99,15 +97,14 @@ export async function savePersonalRocolaToAccount(
   items: PersonalRocolaTrack[]
 ): Promise<{ savedRemote: boolean }> {
   if (!userId) return { savedRemote: false };
-  const trimmed = items.slice(0, MAX_PERSONAL_TRACKS);
-  saveLocalPersonalRocola(userId, trimmed);
+  saveLocalPersonalRocola(userId, items);
   try {
     const { data } = await supabase.auth.getUser();
     if (!data?.user || data.user.id !== userId) {
       return { savedRemote: false };
     }
     const { error } = await supabase.auth.updateUser({
-      data: { vv_personal_rocola: trimmed },
+      data: { vv_personal_rocola: items },
     });
     return { savedRemote: !error };
   } catch {

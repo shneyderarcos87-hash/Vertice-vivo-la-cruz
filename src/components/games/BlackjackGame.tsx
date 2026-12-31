@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { Crown, RotateCcw, Sparkles, Star, Trophy, AlertTriangle } from 'lucide-react';
 import { ASSETS } from '../../constants/assets';
 import { RetroGamepad } from './RetroGamepad';
+import { showAppPopup } from '../../lib/appNotice';
 
 function playCardSfx(freq = 520, dur = 0.06, type: OscillatorType = 'triangle') {
   try {
@@ -138,6 +139,12 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
     if (delta > 0) {
       setOutcome('win');
       setMessage(`¡GANASTE +${delta} fichas! ${summaryParts.join(' · ')} vs Casa ${dTotal}.`);
+      showAppPopup({
+        tone: 'victory',
+        badge: 'Blackjack 21',
+        title: `¡GANASTE +${delta} fichas!`,
+        body: `${summaryParts.join(' · ')} vs Casa ${dTotal}.`,
+      });
       onMatchFinish('win', nextChips);
     } else if (delta < 0) {
       setOutcome('loss');
@@ -145,10 +152,29 @@ export const BlackjackGame: React.FC<BlackjackGameProps> = ({
       onMatchFinish('loss', nextChips);
       if (nextChips <= 0) {
         setShowBrokeModal(true);
+        showAppPopup({
+          tone: 'defeat',
+          badge: 'Sin fichas',
+          title: '¡Te quedaste sin fichas!',
+          body: 'Recarga el bono para volver a jugar Blackjack.',
+        });
+      } else {
+        showAppPopup({
+          tone: 'defeat',
+          badge: 'Blackjack 21',
+          title: `¡PERDISTE ${delta} fichas!`,
+          body: `${summaryParts.join(' · ')} vs Casa ${dTotal}.`,
+        });
       }
     } else {
       setOutcome('draw');
       setMessage(`Empate (${summaryParts.join(' · ')} vs Casa ${dTotal}). Recuperas tu apuesta.`);
+      showAppPopup({
+        tone: 'info',
+        badge: 'Blackjack 21',
+        title: '¡EMPATE!',
+        body: `${summaryParts.join(' · ')} vs Casa ${dTotal}. Recuperas tu apuesta.`,
+      });
       onMatchFinish('draw', nextChips);
     }
   };

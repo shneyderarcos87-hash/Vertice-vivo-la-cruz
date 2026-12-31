@@ -178,7 +178,10 @@ export default defineConfig(() => {
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
             const rawUrl = (req.url || '').split('?')[0];
-            if (!rawUrl.toLowerCase().endsWith('.docx')) {
+            const lower = rawUrl.toLowerCase();
+            const isDocx = lower.endsWith('.docx');
+            const isTxt = lower.endsWith('.txt');
+            if (!isDocx && !isTxt) {
               return next();
             }
             const safeRel = path.normalize(rawUrl).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^\/+/, '');
@@ -189,7 +192,9 @@ export default defineConfig(() => {
             const filename = path.basename(filePath);
             res.setHeader(
               'Content-Type',
-              'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+              isDocx
+                ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                : 'text/plain; charset=utf-8'
             );
             res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
             res.setHeader('Cache-Control', 'no-cache');

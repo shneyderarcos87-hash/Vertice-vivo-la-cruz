@@ -1,0 +1,137 @@
+====================================================================
+LIBRETO OFICIAL DE VIDEO — VÉRTICE VIVO (LA CRUZ, NARIÑO)
+Duración estimada: 6 minutos 30 segundos (versión completa YouTube/Web)
+Tono: Cercano, orgulloso, claro, en español de Colombia (Nariño)
+Formato: Vertical 9:16 o Horizontal 16:9 con capturas de pantalla reales
+====================================================================
+
+[ESCENA 1 · 00:00 – 00:35 · APERTURA Y ENFOQUE DEL PROYECTO]
+IMAGEN EN PANTALLA:
+- Toma aérea real de La Cruz, Nariño (Parque Principal, Parroquia Nuestra Señora de la Cruz y montañas andinas).
+- Entra el logo oficial de Vértice Vivo sobre pantalla de inicio de la app.
+
+LOCUCIÓN (VOZ EN OFF):
+"¿Te imaginas tener todo tu pueblo en la palma de la mano? El comercio, los domicilios, el transporte, las farmacias de turno, el cine, la música, los juegos y hasta tu propio pueblo en 3D. Eso es Vértice Vivo: la plataforma comunitaria hecha para La Cruz, Nariño. Su tierra, su fuerza, su gente. Nuestro enfoque es simple pero poderoso: mover el dinero en el municipio, impulsar el comercio local, facilitar encontrar todo más rápido y conectar a nuestra comunidad."
+
+TEXTO EN PANTALLA:
+"Vértice Vivo · La Cruz, Nariño · Economía circular local"
+
+--------------------------------------------------------------------
+
+[ESCENA 2 · 00:35 – 01:05 · ACCESO, PERFIL, ROLES Y MODO INVITADO]
+IMAGEN EN PANTALLA:
+- Pantalla de inicio de sesión, registro con nombre y foto de perfil.
+- Cambio entre modo claro y oscuro, y vista rápida del selector de municipio.
+
+LOCUCIÓN:
+"Entrar es facilísimo. Puedes explorar como visitante o crear tu cuenta gratuita para publicar, comentar, jugar en línea, chatear y aparecer en el mapa. Además, la plataforma maneja roles seguros: ciudadanos, comerciantes, conductores y gestor total, manteniendo el orden y la confianza en cada publicación."
+
+TEXTO EN PANTALLA:
+"Acceso rápido · Cuenta gratuita o visitante · Modo claro y oscuro"
+
+--------------------------------------------------------------------
+
+[ESCENA 3 · 01:05 – 01:50 · COMERCIO, MERCADO, SUBASTAS Y EMPLEOS]
+IMAGEN EN PANTALLA:
+- Recorrido por Centro Comercial Virtual, Mercado Virtual (Plaza de Mercado), Directorio, Subastas, Empeños, Servicios y Bolsa de Empleo.
+- Clic en un negocio mostrando foto, dirección, calificación con estrellas y botón de WhatsApp.
+
+LOCUCIÓN:
+"En Vértice Vivo todo el comercio local está organizado en un solo lugar. En el Centro Comercial Virtual encuentras tiendas, almacenes, moda y emprendimientos. En el Mercado Virtual llegan los productos frescos y del campo. También puedes participar en subastas en tiempo real, consultar empeños, ofrecer o buscar trabajo en la bolsa de empleo, contratar técnicos y escribir directo por WhatsApp al comerciante."
+
+TEXTO EN PANTALLA:
+"Centro Comercial · Mercado Virtual · Subastas · Empeños · Empleo"
+
+--------------------------------------------------------------------
+
+[ESCENA 4 · 01:50 – 02:25 · MOVILIDAD, FARMACIAS DE TURNO Y GPS EN VIVO]
+IMAGEN EN PANTALLA:
+- Apertura de Farmacias de Turno con contacto directo.
+- Apertura del mapa satelital GPS de La Cruz, Nariño.
+- Activación del botón "Visible / Invisible" y visualización de personas conectadas con punto verde, carita/foto y nombre.
+
+LOCUCIÓN:
+"¿Necesitas una droguería urgente o un mototaxi? En Farmacias de Turno ves al instante quién está atendiendo. Y en la ventana GPS con vista satelital real de La Cruz, Nariño, ahora ves a las personas activas en la plataforma con su puntito verde, su carita o foto y su nombre. Tú decides en todo momento si quieres estar visible u oculto con un solo toque."
+
+TEXTO EN PANTALLA:
+"GPS Satelital Real · Usuarios Activos · Control de Privacidad ON/OFF"
+
+--------------------------------------------------------------------
+
+[ESCENA 5 · 02:25 – 03:00 · MENSAJERÍA (CRM, BLUETOOTH, WI-FI) Y LLAMADAS]
+IMAGEN EN PANTALLA:
+- Sección de Mensajería mostrando las tres pestañas: CRM, Bluetooth y Wi-Fi.
+- Demo de la barra de llamada Wi-Fi / Bluetooth para smartphones antes de entrar a un juego.
+
+LOCUCIÓN:
+"Y porque sabemos que a veces el internet en el pueblo falla, la antigua bandeja ahora se llama Mensajería y trae tres modos: CRM en línea, Bluetooth local y Wi-Fi en red local, para comunicarte aunque se caiga la señal externa. Además, antes de iniciar cualquier juego puedes activar la llamada directa entre smartphones por Wi-Fi o Bluetooth para hablar con tus amigos mientras juegan."
+
+TEXTO EN PANTALLA:
+"Mensajería: CRM · Bluetooth · Wi-Fi | Llamada directa entre smartphones"
+
+--------------------------------------------------------------------
+
+[ESCENA 6 · 03:00 – 03:50 · VÉRTICE BOX: CINEHOY, LA ROCOLA Y EMISORAS]
+IMAGEN EN PANTALLA:
+- Vértice Cine mostrando clasificación por sagas (Volver al Futuro, Terminator, Gremlins, Señor de los Anillos), múltiples géneros/subgéneros y botón de edición (lapicito) del gestor.
+- Reproducción directa dentro de la app con pantalla centrada.
+- La Rocola con control de volumen funcional y botón "Guardar disco" agregándolo a "Música guardada por el usuario".
+- Reproducción de emisoras locales en vivo.
+
+LOCUCIÓN:
+"Para el entretenimiento llega Vértice Box. En Vértice Cine disfrutas películas organizadas por sagas, posición y múltiples géneros y subgéneros, reproduciendo directamente dentro de la app con soporte de enlaces externos y reproductor centrado. El gestor puede editar cada ficha fácilmente desde el botón del lápiz. En La Rocola ajustas el volumen real y puedes guardar tus discos en un temporal liviano dentro de 'Música guardada por el usuario' para escucharlos después sin conexión. Y las emisoras locales te acompañan en vivo."
+
+TEXTO EN PANTALLA:
+"Sagas y Subgéneros · Reproducción interna · Rocola offline · Emisoras en vivo"
+
+--------------------------------------------------------------------
+
+[ESCENA 7 · 03:50 – 04:30 · SALÓN DE JUEGOS ARCADE Y MULTIJUGADOR]
+IMAGEN EN PANTALLA:
+- Cuadrícula del catálogo de juegos (Ping Pong SNES, Ajedrez, Triqui, Velocidad al vértice, Blackjack, Arena Mortal, Worms, Póker, Bingo La Cruz 100, Tragamonedas, Billar Online, Parchís 2D).
+- Botones de Pausa/Play funcionando y retos 1v1 en línea.
+
+LOCUCIÓN:
+"¿Ganas de jugar? En la sección de Juegos tienes clásicos arcade, mesa, cartas y casino: Ping Pong SNES, Ajedrez, Triqui, Velocidad al vértice, Arena Mortal, Worms, Bingo La Cruz 100, Billar, Parchís, Póker, Blackjack y Tragamonedas. Todos arrancan directo contra la CPU, con pausa y play funcionales, ranking comunitario y multijugador 1v1 en vivo."
+
+TEXTO EN PANTALLA:
+"12 clásicos arcade y casino + Multijugador 1v1 en línea"
+
+--------------------------------------------------------------------
+
+[ESCENA 8 · 04:30 – 05:55 · THE CROSS MATRIX (MUNDO ABIERTO 3D DE LA CRUZ)]
+IMAGEN EN PANTALLA:
+- Clic en "The Cross Matrix" -> se abre en pantalla completa 3D real.
+- Vista del avatar realista (género, edad, peinados, foto real en el rostro) volando con el JETPACK encendido en su espalda sobre los techos.
+- Recorrido por los lugares emblemáticos reales: Parque Principal Bolívar, Parroquia Nuestra Señora de la Cruz (se toca y muestra SOLO fotos bonitas, sin venta ni mensajes), Plaza de Mercado (enlace a Mercado Virtual), Polideportivo "El Poli", Estadio Municipal, I.E. Normal Superior, I.E. San Francisco, Alcaldía, Vértice Cine, La Rocola y farmacias.
+- Vista de las montañas nombradas al fondo: El Púlpito, Cruz de Piedra, Cerro Chimayoy, Volcán Petacas y Las Ánimas.
+- Subirse a carro/moto/camión/volqueta respetando únicamente las calles asfaltadas y escuchando la radio local (radio estilo GTA).
+- Tocar un lote en la zona verde, comprarlo y construir un local 3D propio.
+- Adoptar 1 solo perro fiel: ladrido en vivo y menú de cuidado (Alimentar, Bañar, Cuidar, Descansar y Dormir). Acariciar un gato.
+- Cambio visual de clima y hora real de Colombia (noche, madrugada, atardecer, lluvia).
+- Uso del mismo control retro de los demás juegos (cruceta direccional, Start/Play, Pause/Seguir, Ocultar/Controles y botones A Usar, B Palo, X Vehículo/Bajar, Y Volar/Tierra, C Saltar/Subir).
+- Uso de palos/bates arcade contra bandidos para soltar billetes, tienda Cross Style, banco de préstamos y chat con llamada directa.
+
+LOCUCIÓN:
+"Y la joya de la corona: ¡The Cross Matrix! Nuestro mundo abierto en 3D a pantalla completa inspirado exactamente en La Cruz, Nariño, con el mismo control retro cómodo de todos los juegos (cruceta direccional, Play/Pause y botones A, B, X, Y y C). Creas tu avatar realista —incluso con tu foto de perfil en el rostro—, activas el jetpack en tu espalda para volar sobre el pueblo y puedes tocar CUALQUIER objeto del mapa para ver sus acciones.
+
+Conoce la Parroquia con su galería fotográfica cultural, la Plaza de Mercado conectada directo al Mercado Virtual, el Polideportivo, el Estadio, la Normal Superior, la San Francisco, la Alcaldía, Vértice Cine, La Rocola y todas las tiendas reales rodeadas por El Púlpito, Cruz de Piedra, Cerro Chimayoy, Volcán Petacas y Las Ánimas.
+
+Los carros, motos, camiones y volquetas circulan respetando las calles y paredes, y traen radio integrada con las emisoras locales. Puedes comprar lotes en la zona verde expandida para construir tu propio local 3D, adoptar un solo perro fiel que ladra y al que alimentas, bañas, cuidas y haces dormir, acariciar gatitos, encontrar billetes, comprar ropa y palos, prestar o regalar dinero y completar las 5 misiones. ¡Todo sincronizado con la hora y el clima real de La Cruz, Nariño!"
+
+TEXTO EN PANTALLA:
+"The Cross Matrix 3D · Pantalla completa · Clima y hora real · Lotes en venta · Mascotas"
+
+--------------------------------------------------------------------
+
+[ESCENA 9 · 05:55 – 06:30 · INFORMACIÓN, DESCARGAS Y CIERRE]
+IMAGEN EN PANTALLA:
+- Sección "Ayuda e Información" mostrando los botones de descarga directa de la Guía en Word (.docx) y este Libreto de Video (.txt), líneas de emergencia (Policía 123, Bomberos 119, Hospital, Defensa Civil 144) y soporte por WhatsApp.
+- Cierre con el logo de Vértice Vivo y frase final.
+
+LOCUCIÓN:
+"Desde la sección Ayuda e Información puedes descargar la Guía Oficial en Word y este mismo libreto en texto, consultar las líneas de emergencia y comunicarte con soporte oficial. Vértice Vivo: porque cuando apoyamos lo nuestro, todo el pueblo crece. ¡Descárgala, explórala y comparte con tu gente en La Cruz, Nariño!"
+
+TEXTO EN PANTALLA:
+"Vértice Vivo · Su tierra, su fuerza, su gente · La Cruz, Nariño"
+====================================================================

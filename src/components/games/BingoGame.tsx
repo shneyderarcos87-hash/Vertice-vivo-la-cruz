@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { showAppPopup } from '../../lib/appNotice';
 import {
   Grid3X3,
   LayoutGrid,
@@ -604,6 +605,12 @@ export const BingoGame: React.FC<BingoGameProps> = ({
       playPopSfx('win');
       setStatusBanner(`¡BINGO! ¡Ganó ${playerName}! (+${bonus} fichas extra)`);
       speakSpanish(`¡Bingo confirmado! ¡Ganó ${playerName} el premio mayor!`, true);
+      showAppPopup({
+        tone: 'victory',
+        badge: '¡BINGO!',
+        title: `¡Ganó ${playerName}!`,
+        body: `Cartón lleno confirmado. Premio extra: +${bonus} fichas.`,
+      });
       recordAuditEvent(`${playerName} cantó ¡BINGO! y ganó el premio mayor (+${bonus} fichas)`, 'juego', playerName);
       onMatchFinish('win', Math.max(300, bonus + roundBonusTotal));
       return;

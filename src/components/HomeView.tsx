@@ -63,7 +63,7 @@ const MODULE_HELP_TEXT: Partial<Record<AppScreen, string>> = {
   mall: 'Centro comercial virtual con tiendas independientes.',
   bolsa: 'Seguimiento referencial de bolsa e inquietudes con el gestor.',
   marketplace: 'Compra, vende e intercambia productos con vecinos.',
-  mensajes: 'Bandeja privada de mensajes y pedidos.',
+  mensajes: 'Mensajería privada (CRM, Bluetooth y Wi-Fi / red local).',
   juegos: 'Juegos retro online y vs CPU con ranking comunitario.',
   foro: 'Sala pública para conversar y conectar con la comunidad.',
   empleo: 'Ofertas de trabajo y perfiles de oficios disponibles.',
@@ -355,7 +355,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     { screen: 'marketplace', label: 'anuncios', icon: <Megaphone className="w-6 h-6 text-amber-600 dark:text-[#ffd62e]" />, accentClass: 'bg-amber-500/15 dark:bg-amber-500/20' },
     {
       screen: 'mensajes',
-      label: 'bandeja',
+      label: 'mensajería',
       icon: <Mail className="w-6 h-6 text-[#16b84e]" />,
       accentClass: 'bg-emerald-500/15 dark:bg-emerald-500/20',
       badge: unreadMessagesCount,

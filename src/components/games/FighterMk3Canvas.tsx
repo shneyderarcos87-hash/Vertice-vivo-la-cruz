@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Flame, Map, RotateCcw, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
 import { DpadDirection, GamepadActionButton, RetroGamepad } from './RetroGamepad';
 import { arcadeSfx } from '../../lib/arcadeAudio';
+import { showAppPopup } from '../../lib/appNotice';
 
 interface FighterMk3CanvasProps {
   onMatchFinish: (result: 'win' | 'loss' | 'draw', score: number) => void;
@@ -1123,7 +1124,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         const speed = 34 * dt;
         setPPos((cur) => {
           const maxRight = Math.max(16, cPosRef.current - 11);
-          return dir === 'left' ? Math.max(10, cur - speed) : Math.min(maxRight, cur + speed);
+          return dir === 'left' ? Math.max(8, cur - speed) : Math.min(maxRight, cur + speed);
         });
         setPAction((cur) => (cur === 'idle' || cur === 'walk' ? 'walk' : cur));
       }
@@ -1163,8 +1164,8 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           roundRef.current = 2;
           setPHp(MAX_HP);
           setCHp(MAX_HP);
-          setPPos(24);
-          setCPos(76);
+          setPPos(18);
+          setCPos(82);
           setPAction('idle');
           setCAction('idle');
           setPFlyingKick(false);
@@ -1186,15 +1187,33 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         setBanner('¡GANASTE 2-0! · ¡FATALITY DISPONIBLE!');
         playSfx('finisher');
         triggerShake(420);
+        showAppPopup({
+          tone: 'victory',
+          badge: 'Arena Mortal · 2-0',
+          title: '¡FATALITY DISPONIBLE!',
+          body: 'Ganaste las dos rondas seguidas. Pulsa el botón rojo FATALITY para rematar.',
+        });
         return true;
       }
 
       setStatus('done');
       if (nextCRounds === 2 && nextPRounds === 0) {
         setBanner(`K.O. · GANÓ ${cpu.name.toUpperCase()} (0-2)`);
+        showAppPopup({
+          tone: 'defeat',
+          badge: 'Arena Mortal · K.O.',
+          title: '¡PERDISTE 0-2!',
+          body: `Ganó ${cpu.name}. ¡Pulsa Revancha e inténtalo de nuevo!`,
+        });
         onMatchFinish('loss', Math.max(40, Math.round(((MAX_HP - nextCHp) / MAX_HP) * 200)));
       } else {
         setBanner(`EMPATE ${nextPRounds}-${nextCRounds} · SIN FATALITY`);
+        showAppPopup({
+          tone: 'info',
+          badge: 'Arena Mortal · 1-1',
+          title: '¡EMPATE 1-1!',
+          body: 'Cada luchador ganó una ronda. Sin Fatality en este combate.',
+        });
         onMatchFinish('draw', Math.max(150, Math.round((nextPHp / MAX_HP) * 400)));
       }
       return true;
@@ -1238,9 +1257,9 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     if (status !== 'playing') return;
     const aiInterval = window.setInterval(() => {
       if (roundEndingRef.current || isPausedRef.current) return;
-      const targetLunge = Math.max(pPosRef.current + 14, 48);
+      const targetLunge = Math.max(pPosRef.current + 14, 42);
       setCAction('strike');
-      setCPos(Math.min(76, targetLunge));
+      setCPos(Math.min(88, targetLunge));
       setPHp((curP) => {
         const cpuDmgRaw = 4 + Math.floor(Math.random() * 3);
         const evaded = isDodging || isCrouchingRef.current || isAirborneRef.current;
@@ -1267,7 +1286,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
         return nextP;
       });
       window.setTimeout(() => {
-        setCPos(74);
+        setCPos(82);
         setCAction('idle');
         setPAction((cur) => (cur === 'hit' ? 'idle' : cur));
       }, 360);
@@ -1286,8 +1305,8 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
     cRoundsWonRef.current = 0;
     setPHp(MAX_HP);
     setCHp(MAX_HP);
-    setPPos(24);
-    setCPos(76);
+    setPPos(18);
+    setCPos(82);
     setPAction('idle');
     setCAction('idle');
     setPFlyingKick(false);
@@ -1503,6 +1522,8 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
       } else if (k === ' ') {
         e.preventDefault();
         doAction('special');
+      } else if (k === 'p') {
+        setIsPaused((v) => !v);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -1753,17 +1774,86 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
           }}
         />
 
-        {/* Perspective Stone/Wood Arcade Floor */}
-        <div
-          className="absolute inset-x-0 bottom-0 h-16 border-t-2"
-          style={{
-            borderColor: `${arena.accent}cc`,
-            backgroundImage: `linear-gradient(180deg, ${arena.floorTop} 0%, ${arena.floorMid} 45%, ${arena.floorBot} 100%), repeating-linear-gradient(90deg, transparent 0px, transparent 42px, rgba(255,255,255,0.09) 42px, rgba(255,255,255,0.09) 44px)`,
-          }}
-        />
+        {/* Grand Full-Width Combat Ring (Cuadrilátero) */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-7 h-px bg-white/15 pointer-events-none"
+          className="absolute inset-x-[1.5%] bottom-0 h-[138px] sm:h-[168px] pointer-events-none z-[5]"
+        >
+          {/* Left & Right steel corner posts with golden finials */}
+          <div className="absolute left-0 top-0 bottom-5 w-3 sm:w-3.5 rounded-t-sm bg-gradient-to-r from-slate-700 via-slate-100 to-slate-700 border border-slate-900 shadow-lg">
+            <span className="absolute -top-1.5 -left-0.5 right-0 mx-auto w-4 h-2.5 rounded-t-md bg-gradient-to-b from-amber-200 to-amber-500 border border-slate-900" />
+          </div>
+          <div className="absolute right-0 top-0 bottom-5 w-3 sm:w-3.5 rounded-t-sm bg-gradient-to-r from-slate-700 via-slate-100 to-slate-700 border border-slate-900 shadow-lg">
+            <span className="absolute -top-1.5 -left-0.5 right-0 mx-auto w-4 h-2.5 rounded-t-md bg-gradient-to-b from-amber-200 to-amber-500 border border-slate-900" />
+          </div>
+
+          {/* Corner turnbuckle pads (red left, blue right) — anchored above mat */}
+          {['bottom-[76px] sm:bottom-[90px]', 'bottom-[100px] sm:bottom-[120px]', 'bottom-[124px] sm:bottom-[150px]'].map((posCls) => (
+            <React.Fragment key={posCls}>
+              <span
+                className={`absolute left-2.5 sm:left-3 ${posCls} w-4 h-3 rounded-sm bg-gradient-to-b from-rose-400 to-red-700 border border-white/70 shadow`}
+              />
+              <span
+                className={`absolute right-2.5 sm:right-3 ${posCls} w-4 h-3 rounded-sm bg-gradient-to-b from-sky-300 to-blue-700 border border-white/70 shadow`}
+              />
+            </React.Fragment>
+          ))}
+
+          {/* Three taut horizontal ring ropes spanning cleanly ABOVE the canvas mat */}
+          <div
+            className="absolute inset-x-3 sm:inset-x-3.5 bottom-[128px] sm:bottom-[154px] h-[4.5px] rounded-full shadow-[0_3px_5px_rgba(0,0,0,0.65)]"
+            style={{ background: 'linear-gradient(180deg, #fecaca 0%, #dc2626 55%, #7f1d1d 100%)' }}
+          />
+          <div
+            className="absolute inset-x-3 sm:inset-x-3.5 bottom-[104px] sm:bottom-[124px] h-[4.5px] rounded-full shadow-[0_3px_5px_rgba(0,0,0,0.65)]"
+            style={{ background: 'linear-gradient(180deg, #ffffff 0%, #cbd5e1 55%, #475569 100%)' }}
+          />
+          <div
+            className="absolute inset-x-3 sm:inset-x-3.5 bottom-[80px] sm:bottom-[94px] h-[4.5px] rounded-full shadow-[0_3px_5px_rgba(0,0,0,0.65)]"
+            style={{ background: 'linear-gradient(180deg, #bae6fd 0%, #2563eb 55%, #1e3a8a 100%)' }}
+          />
+
+          {/* Wide Canvas Mat Surface */}
+          <div
+            className="absolute inset-x-0 bottom-5 h-11 sm:h-14 border-t-2 border-x-2"
+            style={{
+              borderColor: `${arena.accent}ee`,
+              background:
+                'linear-gradient(180deg, #f1f5f9 0%, #cbd5e1 54%, #94a3b8 100%)',
+              boxShadow: 'inset 0 4px 14px rgba(15,23,42,0.38)',
+            }}
+          >
+            {/* Outer mat perimeter accent line */}
+            <div
+              className="absolute inset-x-[4%] top-1.5 bottom-1.5 border rounded-sm opacity-35"
+              style={{ borderColor: arena.accent }}
+            />
+            {/* Center ring emblem */}
+            <div
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-6 rounded-full border-2 opacity-30"
+              style={{ borderColor: '#0f172a', backgroundColor: `${arena.accent}55` }}
+            />
+          </div>
+
+          {/* Ring Apron Skirt */}
+          <div
+            className="absolute inset-x-0 bottom-0 h-5 border-t border-white/25 flex items-center justify-center overflow-hidden"
+            style={{
+              backgroundImage: `linear-gradient(180deg, ${arena.floorTop} 0%, ${arena.floorBot} 100%)`,
+            }}
+          >
+            <span className="text-[8px] font-black uppercase tracking-[0.28em] text-[#ffd62e]/85">
+              VÉRTICE VIVO · ARENA MORTAL
+            </span>
+          </div>
+        </div>
+
+        {/* Outer floor foundation */}
+        <div
+          className="absolute inset-x-0 bottom-0 h-5"
+          style={{
+            background: arena.floorBot,
+          }}
         />
 
         {/* HUD Pills */}
@@ -1986,7 +2076,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
 
         {/* Player Fighter */}
         <div
-          className="absolute bottom-3 -translate-x-1/2 z-10 will-change-transform"
+          className="absolute bottom-7 sm:bottom-8 -translate-x-1/2 z-10 will-change-transform"
           style={{ left: `${pPos}%`, transition: 'left 40ms linear' }}
         >
           <SnesFighterSprite
@@ -2003,7 +2093,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
 
         {/* CPU Fighter */}
         <div
-          className="absolute bottom-3 -translate-x-1/2 z-10 will-change-transform"
+          className="absolute bottom-7 sm:bottom-8 -translate-x-1/2 z-10 will-change-transform"
           style={{ left: `${cPos}%`, transition: 'left 90ms ease-out' }}
         >
           <SnesFighterSprite

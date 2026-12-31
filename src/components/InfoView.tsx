@@ -56,31 +56,51 @@ export const InfoView: React.FC<InfoViewProps> = ({
   const xUrl = normalizeUrl(socialX);
   const thUrl = normalizeUrl(socialThreads);
   const [guideStatus, setGuideStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [scriptStatus, setScriptStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
 
-  const handleDownloadGuide = async () => {
+  const triggerBlobDownload = async (
+    path: string,
+    filename: string,
+    mimeType: string,
+    setStatus: React.Dispatch<React.SetStateAction<'idle' | 'loading' | 'done' | 'error'>>
+  ) => {
     try {
-      setGuideStatus('loading');
-      const res = await fetch('/Guia_Completa_Vertice_Vivo.docx', { cache: 'no-store' });
+      setStatus('loading');
+      const res = await fetch(path, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buffer = await res.arrayBuffer();
-      const blob = new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      });
+      const blob = new Blob([buffer], { type: mimeType });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'Guia_Completa_Vertice_Vivo.docx';
+      link.download = filename;
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      setGuideStatus('done');
-      setTimeout(() => setGuideStatus('idle'), 5000);
+      setStatus('done');
+      setTimeout(() => setStatus('idle'), 5000);
     } catch {
-      setGuideStatus('error');
+      setStatus('error');
     }
   };
+
+  const handleDownloadGuide = () =>
+    triggerBlobDownload(
+      '/Guia_Completa_Vertice_Vivo.docx',
+      'Guia_Completa_Vertice_Vivo.docx',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      setGuideStatus
+    );
+
+  const handleDownloadScript = () =>
+    triggerBlobDownload(
+      '/Libreto_Video_Vertice_Vivo.txt',
+      'Libreto_Video_Vertice_Vivo.txt',
+      'text/plain;charset=utf-8',
+      setScriptStatus
+    );
 
   return (
     <div className="space-y-6">
@@ -156,17 +176,17 @@ export const InfoView: React.FC<InfoViewProps> = ({
             Guía Oficial Completa de Vértice Vivo (.docx)
           </h2>
           <p className="text-xs sm:text-sm text-emerald-50/90 leading-relaxed">
-            Documento de Word organizado en 12 capítulos con 15 imágenes: misión, economía circular, roles, comercio, empeños, mototaxis, farmacias, Vértice Box, los 12 juegos y panel administrador (1,34 MB).
+            Documento de Word actualizado con fotos reales de La Cruz: misión, roles, comercio, GPS activos, mensajería CRM/Bluetooth/Wi-Fi, llamadas, CineHoy por sagas, La Rocola offline, 12 juegos y The Cross Matrix 3D completo.
           </p>
           {guideStatus === 'done' && (
             <p className="text-xs font-bold text-[#ffd62e] flex items-center gap-1.5 pt-0.5">
               <CheckCircle2 className="w-4 h-4" />
-              <span>¡Descarga iniciada! Revisa la carpeta de Descargas de tu dispositivo.</span>
+              <span>¡Descarga iniciada! Revisa tu carpeta de Descargas.</span>
             </p>
           )}
           {guideStatus === 'error' && (
             <p className="text-xs font-semibold text-amber-200 pt-0.5">
-              No se pudo iniciar la descarga automática. Prueba el enlace directo de respaldo.
+              No se pudo iniciar la descarga automática. Intenta nuevamente.
             </p>
           )}
         </div>
@@ -184,13 +204,50 @@ export const InfoView: React.FC<InfoViewProps> = ({
             )}
             <span>{guideStatus === 'loading' ? 'Descargando...' : 'Descargar Word (.docx)'}</span>
           </button>
-          <a
-            href="/Guia_Completa_Vertice_Vivo.docx"
-            download="Guia_Completa_Vertice_Vivo.docx"
-            className="text-[11px] font-semibold text-emerald-100 hover:text-white underline text-center"
+          <p className="text-[11px] font-semibold text-emerald-100 text-center">
+            Descarga directa sin redirecciones
+          </p>
+        </div>
+      </div>
+
+      {/* Downloadable Video Script (.txt) */}
+      <div className="rounded-3xl bg-white dark:bg-[#161f27] border-2 border-[#16b84e]/40 p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 flex items-center justify-center shrink-0">
+          <FileText className="w-6 h-6 text-[#16b84e]" />
+        </div>
+        <div className="flex-1 space-y-1">
+          <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+            Libreto Completo para Video (.txt)
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            Guion narrado escena por escena (6 min 30 s) con tiempos, tomas en pantalla y texto sugerido para explicar todas las funciones, el enfoque del proyecto y The Cross Matrix 3D.
+          </p>
+          {scriptStatus === 'done' && (
+            <p className="text-xs font-bold text-[#16b84e] flex items-center gap-1.5 pt-0.5">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>¡Libreto descargado en tu carpeta de Descargas!</span>
+            </p>
+          )}
+          {scriptStatus === 'error' && (
+            <p className="text-xs font-semibold text-rose-600 pt-0.5">
+              No se pudo iniciar la descarga automática. Intenta de nuevo.
+            </p>
+          )}
+        </div>
+        <div className="shrink-0">
+          <button
+            type="button"
+            onClick={handleDownloadScript}
+            disabled={scriptStatus === 'loading'}
+            className="min-h-[46px] px-5 py-2.5 rounded-2xl bg-[#16b84e] hover:bg-[#13a043] text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer disabled:opacity-75 w-full sm:w-auto"
           >
-            Enlace directo de respaldo
-          </a>
+            {scriptStatus === 'loading' ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            <span>{scriptStatus === 'loading' ? 'Descargando...' : 'Descargar Libreto (.txt)'}</span>
+          </button>
         </div>
       </div>
 

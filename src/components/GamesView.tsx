@@ -14,6 +14,7 @@ import {
   EyeOff,
   Flame,
   Gamepad2,
+  Globe2,
   Grid3X3,
   Info,
   LogIn,
@@ -36,8 +37,11 @@ import { useBackInterceptor } from '../lib/backInterceptor';
 import { OnlinePlatformUser, PlatformGameInvite } from '../lib/globalPresence';
 import { arcadeSfx } from '../lib/arcadeAudio';
 import { supabase } from '../lib/supabase';
-import { DealRecord, ProfileRecord } from '../types';
+import { AppScreen, DealRecord, ParsedPost, ProfileRecord, RadioStationItem } from '../types';
+import { isExclusiveGestorEmail } from '../lib/gestorSecurity';
+import { DEFAULT_LOCATION, LocationScope } from '../lib/locationScope';
 import { StarRatingDisplay, StarRatingPicker } from './StarRating';
+import { SmartphoneCallBar } from './SmartphoneCallBar';
 import { BlackjackGame } from './games/BlackjackGame';
 import { ChessOnlineBoard } from './games/ChessOnlineBoard';
 import { FighterMk3Canvas } from './games/FighterMk3Canvas';
@@ -51,7 +55,11 @@ import { SlotsGame } from './games/SlotsGame';
 import { BilliardsGameCanvas } from './games/BilliardsGameCanvas';
 import { ParchisGame } from './games/ParchisGame';
 
-export type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo' | 'slots' | 'billiards' | 'parchis';
+const LaCruzOpenWorldGame = React.lazy(() =>
+  import('./games/openworld/LaCruzOpenWorldGame').then((m) => ({ default: m.LaCruzOpenWorldGame }))
+);
+
+export type GameKind = 'pong' | 'chess' | 'triqui' | 'racing' | 'blackjack' | 'mk3' | 'worms' | 'poker' | 'bingo' | 'slots' | 'billiards' | 'parchis' | 'openworld';
 
 export interface PendingAutoRoom {
   roomCode: string;
@@ -63,6 +71,7 @@ export interface PendingAutoRoom {
 
 interface GamesViewProps {
   currentUserId: string | null;
+  userEmail?: string | null;
   profile: ProfileRecord | null;
   isGuest: boolean;
   globalMuted?: boolean;
@@ -72,6 +81,14 @@ interface GamesViewProps {
   onSendPlatformGameInvite?: (invite: PlatformGameInvite) => Promise<void> | void;
   pendingAutoRoom?: PendingAutoRoom | null;
   onConsumePendingAutoRoom?: () => void;
+  posts?: ParsedPost[];
+  activeLocation?: LocationScope;
+  radioStations?: RadioStationItem[];
+  activeRadio?: RadioStationItem | null;
+  radioPlaying?: boolean;
+  onPlayRadio?: (station: RadioStationItem) => void;
+  onStopRadio?: () => void;
+  onNavigate?: (screen: AppScreen) => void;
 }
 
 interface LobbyPlayer {
@@ -207,6 +224,12 @@ const GAME_CATALOG: Array<{
     subtitle: '1 a 9 jugadores, colores, dado clásico y chat positivo',
     icon: <Dices className="w-5 h-5" />,
   },
+  {
+    id: 'openworld',
+    title: 'The Cross Matrix',
+    subtitle: 'Tu pueblo en 3D: vuela, palos, ropa, dinero, préstamos, vehículos y 5 misiones',
+    icon: <Globe2 className="w-5 h-5" />,
+  },
 ];
 
 function generateRoomCode(): string {
@@ -231,6 +254,7 @@ function loadLocalArray<T>(key: string): T[] {
 
 export const GamesView: React.FC<GamesViewProps> = ({
   currentUserId,
+  userEmail = null,
   profile,
   isGuest,
   globalMuted = false,
@@ -240,6 +264,14 @@ export const GamesView: React.FC<GamesViewProps> = ({
   onSendPlatformGameInvite,
   pendingAutoRoom = null,
   onConsumePendingAutoRoom,
+  posts = [],
+  activeLocation = DEFAULT_LOCATION,
+  radioStations = [],
+  activeRadio = null,
+  radioPlaying = false,
+  onPlayRadio,
+  onStopRadio,
+  onNavigate,
 }) => {
   const [selectedGame, setSelectedGame] = useState<GameKind>('pong');
   const [playMode, setPlayMode] = useState<'online' | 'cpu'>('cpu');
@@ -983,7 +1015,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   }, [rankingFilter, rankings]);
 
   const gameRatingsSummary = useMemo(() => {
-    const keys: GameKind[] = ['pong', 'chess', 'triqui', 'racing', 'blackjack', 'mk3', 'worms', 'poker', 'bingo', 'slots', 'billiards', 'parchis'];
+    const keys: GameKind[] = ['pong', 'chess', 'triqui', 'racing', 'blackjack', 'mk3', 'worms', 'poker', 'bingo', 'slots', 'billiards', 'parchis', 'openworld'];
     const out: Record<GameKind, { avg: number; count: number }> = {
       pong: { avg: 0, count: 0 },
       chess: { avg: 0, count: 0 },
@@ -997,6 +1029,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
       slots: { avg: 0, count: 0 },
       billiards: { avg: 0, count: 0 },
       parchis: { avg: 0, count: 0 },
+      openworld: { avg: 0, count: 0 },
     };
     keys.forEach((g) => {
       const items = reviews.filter((r) => r.game === g);
@@ -1412,7 +1445,15 @@ export const GamesView: React.FC<GamesViewProps> = ({
         <div className="space-y-3">
           {/* Compact 9-Game Selector (always opens selected game directly in VS CPU mode) */}
           {showCatalog && (
-            <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            <div className="space-y-3">
+              {/* Pre-game Smartphone Wi-Fi / Bluetooth Call Bar — disappears automatically once playing! */}
+              <SmartphoneCallBar
+                channelKey={`lobby_${selectedGame}`}
+                currentUserId={currentUserId || `guest_${myName.slice(0, 6)}`}
+                currentUserName={myName}
+                showPreGamePrompt={true}
+              />
+              <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-5 gap-2">
               {GAME_CATALOG.map((g) => {
                 const active = selectedGame === g.id;
                 return (
@@ -1424,6 +1465,9 @@ export const GamesView: React.FC<GamesViewProps> = ({
                       setPlayMode('cpu');
                       setOpenPanel('none');
                       setShowCatalog(false);
+                      if (g.id === 'openworld') {
+                        toggleGameFullscreen(true);
+                      }
                     }}
                     className={`p-2.5 sm:p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 ${
                       active
@@ -1444,6 +1488,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   </button>
                 );
               })}
+              </div>
             </div>
           )}
 
@@ -1511,6 +1556,10 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   }
                   if (selectedGame === 'slots') {
                     setNotice('Tragamonedas Clásico se juega de forma individual.');
+                    return;
+                  }
+                  if (selectedGame === 'openworld') {
+                    setNotice('The Cross Matrix ya incluye multijugador en vivo, chat y envío de dinero dentro del pueblo.');
                     return;
                   }
                   setPlayMode('online');
@@ -1771,6 +1820,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   { id: 'slots' as const, label: 'tragamonedas' },
                   { id: 'billiards' as const, label: 'billar' },
                   { id: 'parchis' as const, label: 'parchís' },
+                  { id: 'openworld' as const, label: 'cross matrix' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -2089,6 +2139,37 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     fullscreen={gameFullscreen}
                     onMatchFinished={(w, score) => recordRankingPoints('parchis', w === 'p1', score)}
                   />
+                )}
+                {selectedGame === 'openworld' && (
+                  <React.Suspense
+                    fallback={
+                      <div className="w-full h-[520px] rounded-2xl bg-[#0b1f14] border border-emerald-500/30 flex flex-col items-center justify-center gap-3 text-white p-6 text-center">
+                        <Globe2 className="w-9 h-9 text-[#16b84e] animate-spin" />
+                        <p className="text-sm font-bold">Cargando The Cross Matrix · {activeLocation.municipality}...</p>
+                        <p className="text-xs text-emerald-200/80">Preparando pueblo 3D, vuelo, palos, tiendas, dinero y misiones</p>
+                      </div>
+                    }
+                  >
+                    <LaCruzOpenWorldGame
+                      currentUserId={currentUserId}
+                      isGestorTotal={isExclusiveGestorEmail(userEmail)}
+                      profile={profile}
+                      isGuest={isGuest}
+                      muted={effectiveMuted}
+                      fullscreen={gameFullscreen}
+                      posts={posts}
+                      activeLocation={activeLocation}
+                      radioStations={radioStations}
+                      activeRadio={activeRadio}
+                      radioPlaying={radioPlaying}
+                      onPlayRadio={onPlayRadio}
+                      onStopRadio={onStopRadio}
+                      onNavigate={onNavigate}
+                      onToggleFullscreen={() => toggleGameFullscreen(!gameFullscreen)}
+                      onExitFullscreen={() => toggleGameFullscreen(false)}
+                      onMatchFinish={(res, score) => recordRankingPoints('openworld', res === 'win', score)}
+                    />
+                  </React.Suspense>
                 )}
               </div>
             </div>

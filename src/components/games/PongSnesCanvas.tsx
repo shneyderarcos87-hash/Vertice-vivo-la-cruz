@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ArrowDown, ArrowUp, Pause, Play, RotateCcw, Snowflake, Trophy } from 'lucide-react';
 import { arcadeSfx } from '../../lib/arcadeAudio';
+import { showAppPopup } from '../../lib/appNotice';
 import { RetroGamepad } from './RetroGamepad';
 
 interface PongSnesCanvasProps {
@@ -291,7 +292,14 @@ export const PongSnesCanvas: React.FC<PongSnesCanvasProps> = ({
             arcadeSfx.victory(muted);
             if (!s.reportedFinish) {
               s.reportedFinish = true;
-              onMatchFinished?.(s.s1 >= WIN_SCORE ? 'p1' : 'p2', s.s1, s.s2);
+              const p1Won = s.s1 >= WIN_SCORE;
+              showAppPopup({
+                tone: p1Won ? 'victory' : 'defeat',
+                badge: 'Pong SNES',
+                title: p1Won ? '¡GANASTE!' : `Ganó ${player2Name}`,
+                body: `Marcador final: ${s.s1} - ${s.s2}`,
+              });
+              onMatchFinished?.(p1Won ? 'p1' : 'p2', s.s1, s.s2);
             }
           } else {
             arcadeSfx.scorePoint(muted);

@@ -285,7 +285,7 @@ const ALL_HOME_MODULES: Array<{
   // Comunidad y Entretenimiento
   {
     id: 'mensajes',
-    label: 'Bandeja de Mensajes',
+    label: 'Mensajería (CRM / BT / Wi-Fi)',
     sector: 'Comunidad y Entretenimiento',
     where: 'Inicio, Barra superior (cartica) y Burbuja flotante',
   },

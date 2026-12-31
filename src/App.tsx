@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminView } from './components/AdminView';
+import { AppNoticeHost } from './components/AppNoticeHost';
 import { AuctionsView } from './components/AuctionsView';
 import { AuthView } from './components/AuthView';
 import { BolsaView } from './components/BolsaView';
@@ -333,6 +334,28 @@ export default function App() {
 
   // Real-time platform presence (active users count + cross-screen game invites)
   const [onlineUsers, setOnlineUsers] = useState<OnlinePlatformUser[]>([]);
+  const [gpsVisible, setGpsVisible] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('vv_gps_visible_v1');
+      return raw === null ? true : raw === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [myLiveCoords, setMyLiveCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const gpsVisibleRef = useRef<boolean>(gpsVisible);
+  const myLiveCoordsRef = useRef<{ lat: number; lng: number } | null>(myLiveCoords);
+  useEffect(() => {
+    gpsVisibleRef.current = gpsVisible;
+    try {
+      localStorage.setItem('vv_gps_visible_v1', gpsVisible ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [gpsVisible]);
+  useEffect(() => {
+    myLiveCoordsRef.current = myLiveCoords;
+  }, [myLiveCoords]);
   const [incomingPlatformInvite, setIncomingPlatformInvite] = useState<PlatformGameInvite | null>(null);
   const [pendingAutoRoom, setPendingAutoRoom] = useState<PendingAutoRoom | null>(null);
   const [platformNotice, setPlatformNotice] = useState<string | null>(null);
@@ -1324,6 +1347,9 @@ export default function App() {
       isGuest: Boolean(isGuestRef.current || !currentUserIdRef.current),
       screen: currentNavEntryRef.current.screen,
       joinedAt: new Date().toISOString(),
+      gpsVisible: gpsVisibleRef.current,
+      lat: gpsVisibleRef.current ? myLiveCoordsRef.current?.lat ?? null : null,
+      lng: gpsVisibleRef.current ? myLiveCoordsRef.current?.lng ?? null : null,
     }),
     []
   );
@@ -1432,12 +1458,12 @@ export default function App() {
     };
   }, [currentUserId, buildPresencePayload]);
 
-  // Keep presence metadata in sync when user navigates or updates profile
+  // Keep presence metadata in sync when user navigates, updates profile, or toggles GPS visibility
   useEffect(() => {
     const channel = platformChannelRef.current;
     if (!channel) return;
     channel.track(buildPresencePayload(presenceKeyRef.current)).catch(() => {});
-  }, [screen, profile?.display_name, profile?.avatar_url, profile?.zone, isGuest, buildPresencePayload]);
+  }, [screen, profile?.display_name, profile?.avatar_url, profile?.zone, isGuest, gpsVisible, myLiveCoords, buildPresencePayload]);
 
   const activeUsersCount = useMemo(() => Math.max(1, onlineUsers.length), [onlineUsers.length]);
 
@@ -2283,8 +2309,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleNavigate('mensajes')}
-              aria-label="Bandeja de mensajería"
-              title="Bandeja de mensajería"
+              aria-label="Mensajería"
+              title="Mensajería (CRM, Bluetooth y Wi-Fi)"
               className={`relative min-h-[34px] min-w-[34px] sm:min-h-[40px] sm:min-w-[40px] px-1 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-xl border transition-colors cursor-pointer ${
                 screen === 'mensajes'
                   ? 'border-[#16b84e] bg-emerald-50 dark:bg-emerald-950/40 text-[#16b84e]'
@@ -2294,7 +2320,7 @@ export default function App() {
               }`}
             >
               <Mail className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${unreadMessagesCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-[#16b84e]'}`} />
-              <span className="hidden lg:inline text-xs font-semibold">Bandeja</span>
+              <span className="hidden lg:inline text-xs font-semibold">Mensajería</span>
               {unreadMessagesCount > 0 && (
                 <span
                   title={`${unreadMessagesCount} mensaje${unreadMessagesCount === 1 ? '' : 's'} sin leer`}
@@ -3001,6 +3027,10 @@ export default function App() {
             currentUserId={currentUserId}
             profile={profile}
             isGuest={isGuest}
+            onlineUsers={onlineUsers}
+            gpsVisible={gpsVisible}
+            onToggleGpsVisible={() => setGpsVisible((v) => !v)}
+            onUpdateLiveCoords={(coords) => setMyLiveCoords(coords)}
             onRefreshPosts={() => fetchPosts(currentUserId)}
             onSelectPost={handleSelectPost}
             onRequireAuth={() => setScreen('auth')}
@@ -3175,9 +3205,18 @@ export default function App() {
         {screen === 'juegos' && (
           <GamesView
             currentUserId={currentUserId}
+            userEmail={userEmail}
             profile={profile}
             isGuest={isGuest}
             globalMuted={globalMuted}
+            posts={locationFilteredPosts}
+            activeLocation={effectiveActiveLocation}
+            radioStations={allRadios}
+            activeRadio={activeRadio}
+            radioPlaying={radioPlaying}
+            onPlayRadio={handlePlayRadio}
+            onStopRadio={handleStopRadio}
+            onNavigate={handleNavigate}
             onRequireAuth={() => setScreen('auth')}
             onOpenTokens={() => setTokenBankOpen(true)}
             platformUsers={onlineUsers}
@@ -3431,7 +3470,7 @@ export default function App() {
           { id: 'home' as AppScreen, label: 'Inicio', icon: Home },
           { id: 'marketplace' as AppScreen, label: 'Anuncios', icon: Megaphone },
           { id: 'publish' as AppScreen, label: 'Publicar', icon: PlusSquare },
-          { id: 'mensajes' as AppScreen, label: 'Bandeja', icon: Mail, badge: unreadMessagesCount },
+          { id: 'mensajes' as AppScreen, label: 'Mensajería', icon: Mail, badge: unreadMessagesCount },
           { id: 'perfil' as AppScreen, label: 'Perfil', icon: User },
         ].map((item) => {
           const Icon = item.icon;
@@ -3895,7 +3934,7 @@ export default function App() {
                       Conexión directa
                     </p>
                     <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                      Foro & Chat en pantalla completa (stickers, audios, videos cortos y texto), Bandeja privada, burbuja flotante, alertas en el celular y contacto directo por llamada o WhatsApp.
+                      Foro & Chat en pantalla completa (stickers, audios, videos cortos y texto), Mensajería (CRM, Bluetooth y Wi-Fi / red local), burbuja flotante, alertas en el celular y contacto directo por llamada o WhatsApp.
                     </p>
                   </div>
 
@@ -4098,6 +4137,7 @@ export default function App() {
         />
       )}
       <OfflineIndicator />
+      <AppNoticeHost />
     </div>
   );
 }

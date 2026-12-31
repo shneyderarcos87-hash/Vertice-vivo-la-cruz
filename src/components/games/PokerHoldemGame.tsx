@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, Crown, HelpCircle, RotateCcw, Spade, Trophy, X } from 'lucide-react';
 import { ASSETS } from '../../constants/assets';
 import { RetroGamepad } from './RetroGamepad';
+import { showAppPopup } from '../../lib/appNotice';
 
 interface Card {
   suit: '♠' | '♥' | '♦' | '♣';
@@ -289,14 +290,32 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
     if (winners.length > 1 && playerWon) {
       setWinnerSummary({ label: '¡Empate! Dividen el bote', hand: best.ev.name, delta: share });
       setMessage(`Empate con ${best.ev.name}. Recibes +${share} fichas.`);
+      showAppPopup({
+        tone: 'info',
+        badge: 'Póker Hold’em',
+        title: '¡EMPATE! Dividen el bote',
+        body: `${best.ev.name} · Recibes +${share} fichas.`,
+      });
       onMatchFinish('draw', nextChips);
     } else if (playerWon) {
       setWinnerSummary({ label: '¡Ganaste la mano!', hand: best.ev.name, delta: share });
       setMessage(`¡${best.ev.name}! Te llevas el bote de ${share} fichas.`);
+      showAppPopup({
+        tone: 'victory',
+        badge: 'Póker Hold’em',
+        title: '¡GANASTE LA MANO!',
+        body: `${best.ev.name} · Bote: +${share} fichas.`,
+      });
       onMatchFinish('win', nextChips);
     } else {
       setWinnerSummary({ label: `Ganó ${best.name}`, hand: best.ev.name, delta: -finalPot });
       setMessage(`${best.name} gana con ${best.ev.name}.`);
+      showAppPopup({
+        tone: 'defeat',
+        badge: 'Póker Hold’em',
+        title: `Ganó ${best.name}`,
+        body: `${best.ev.name} · Perdiste ${finalPot} fichas.`,
+      });
       onMatchFinish('loss', nextChips);
       if (nextChips < 20) setShowBrokeModal(true);
     }
@@ -337,6 +356,12 @@ export const PokerHoldemGame: React.FC<PokerHoldemGameProps> = ({
       setStreet('showdown');
       setWinnerSummary({ label: '¡Ganaste por retirada!', hand: 'Todos se retiraron', delta: potNow });
       setMessage(`¡Todos los rivales se retiraron! Ganas el bote de ${potNow} fichas.`);
+      showAppPopup({
+        tone: 'victory',
+        badge: 'Póker Hold’em',
+        title: '¡GANASTE POR RETIRADA!',
+        body: `Todos los rivales se retiraron · Bote: +${potNow} fichas.`,
+      });
       onMatchFinish('win', wonChips);
       return;
     }

@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Compass,
   ExternalLink,
+  Eye,
+  EyeOff,
   Flag,
   Footprints,
   LocateFixed,
@@ -16,10 +18,13 @@ import {
   Route,
   Search,
   Store,
+  Users,
   X,
 } from 'lucide-react';
 import { LA_CRUZ_ZONES } from '../constants/assets';
+import { OnlinePlatformUser } from '../lib/globalPresence';
 import { encodePostDescription, publishPostDirectly } from '../lib/postMeta';
+import { notifyInfo, notifySuccess } from '../lib/appNotice';
 import { ParsedPost, ProfileRecord } from '../types';
 import {
   buildGoogleEarthUrl,
@@ -34,6 +39,10 @@ interface GpsDirectoryViewProps {
   currentUserId: string | null;
   profile: ProfileRecord | null;
   isGuest: boolean;
+  onlineUsers?: OnlinePlatformUser[];
+  gpsVisible?: boolean;
+  onToggleGpsVisible?: () => void;
+  onUpdateLiveCoords?: (coords: { lat: number; lng: number } | null) => void;
   onRefreshPosts: () => void;
   onSelectPost: (post: ParsedPost) => void;
   onRequireAuth: () => void;
@@ -100,6 +109,10 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
   currentUserId,
   profile,
   isGuest,
+  onlineUsers = [],
+  gpsVisible = true,
+  onToggleGpsVisible,
+  onUpdateLiveCoords,
   onRefreshPosts,
   onSelectPost,
   onRequireAuth,
@@ -151,6 +164,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
       (pos) => {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setUserPos(coords);
+        onUpdateLiveCoords?.(coords);
         if (asOrigin) {
           setOriginPoint({ ...coords, label: 'Mi ubicación GPS' });
           setOriginGeoref(`${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`);
@@ -187,6 +201,7 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
       (pos) => {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setUserPos(coords);
+        onUpdateLiveCoords?.(coords);
         if (!originPoint) {
           setOriginPoint({ ...coords, label: 'Mi ubicación GPS' });
         }
@@ -302,23 +317,58 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
     });
   }, [allEntries, filterCat, query]);
 
-  const markers: MapMarkerItem[] = useMemo(
-    () =>
-      filteredEntries.map((e) => ({
-        id: e.id,
-        kind: e.kind,
-        title: e.title,
-        subtitle: e.subtitle,
-        lat: e.lat,
-        lng: e.lng,
-        address: e.address,
-        phone: e.phone,
-        zone: e.zone,
-        active: e.active,
-        vehicleType: e.vehicleType,
-      })),
-    [filteredEntries]
-  );
+  const visibleActiveUsers = useMemo(() => {
+    const hashSeed = (s: string) => {
+      let h = 0;
+      for (let i = 0; i < s.length; i += 1) h = (h * 31 + s.charCodeAt(i)) | 0;
+      return Math.abs(h);
+    };
+    return onlineUsers
+      .filter((u) => u.gpsVisible !== false)
+      .map((u, idx) => {
+        const hasRealCoords = typeof u.lat === 'number' && typeof u.lng === 'number';
+        const seed = hashSeed(u.userId || u.presenceKey || String(idx));
+        const angle = ((seed % 360) * Math.PI) / 180;
+        const radius = 0.00055 + (seed % 5) * 0.00028;
+        const lat = hasRealCoords ? u.lat! : LA_CRUZ_DEFAULT.lat + Math.sin(angle) * radius;
+        const lng = hasRealCoords ? u.lng! : LA_CRUZ_DEFAULT.lng + Math.cos(angle) * radius;
+        return {
+          ...u,
+          lat,
+          lng,
+          hasRealCoords,
+        };
+      });
+  }, [onlineUsers]);
+
+  const markers: MapMarkerItem[] = useMemo(() => {
+    const base: MapMarkerItem[] = filteredEntries.map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      title: e.title,
+      subtitle: e.subtitle,
+      lat: e.lat,
+      lng: e.lng,
+      address: e.address,
+      phone: e.phone,
+      zone: e.zone,
+      active: e.active,
+      vehicleType: e.vehicleType,
+    }));
+    const userPins: MapMarkerItem[] = visibleActiveUsers.map((u) => ({
+      id: `user-${u.presenceKey}`,
+      kind: 'user',
+      title: u.displayName,
+      subtitle: u.hasRealCoords ? `${u.zone} · GPS en vivo` : `${u.zone} · Activo en la app`,
+      lat: u.lat,
+      lng: u.lng,
+      zone: u.zone,
+      active: true,
+      avatarUrl: u.avatarUrl,
+      statusLabel: u.hasRealCoords ? 'Activo · GPS en vivo' : 'Activo · Zona aproximada',
+    }));
+    return [...base, ...userPins];
+  }, [filteredEntries, visibleActiveUsers]);
 
   // Route metrics between origin & destination (or remaining from live userPos to dest)
   const routeStats = useMemo(() => {
@@ -451,6 +501,28 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
             <LocateFixed className="w-4 h-4" />
             <span>Mi GPS</span>
           </button>
+          {onToggleGpsVisible && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !gpsVisible;
+                onToggleGpsVisible();
+                if (next) {
+                  notifySuccess('Visible en GPS', 'Tu puntito verde y nombre ahora aparecen para la comunidad.');
+                } else {
+                  notifyInfo('Oculto en GPS', 'Ya no eres visible en el mapa GPS hasta que lo reactives.');
+                }
+              }}
+              className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
+                gpsVisible
+                  ? 'bg-[#16b84e] text-white border-[#16b84e]'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+              }`}
+            >
+              {gpsVisible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              <span>{gpsVisible ? 'Visible en GPS' : 'Oculto en GPS'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -812,7 +884,74 @@ export const GpsDirectoryView: React.FC<GpsDirectoryViewProps> = ({
       )}
 
       {/* Interactive Satellite Map */}
-      <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+      <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+        <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-[#16b84e]" />
+              <span>Personas activas en GPS ({visibleActiveUsers.length})</span>
+            </span>
+            <span className="text-[11px] font-semibold text-emerald-800/80 dark:text-emerald-300/80">
+              {gpsVisible ? 'Tú apareces visible con puntito verde' : 'Estás oculto del mapa'}
+            </span>
+          </div>
+          {visibleActiveUsers.length === 0 ? (
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              No hay personas visibles en este momento. Pulsa &quot;Visible en GPS&quot; para aparecer en el mapa.
+            </p>
+          ) : (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {visibleActiveUsers.map((u) => (
+                <div
+                  key={u.presenceKey}
+                  className="shrink-0 flex items-center gap-2 rounded-full bg-white dark:bg-[#161f27] border border-emerald-200 dark:border-emerald-800 pl-1.5 pr-3 py-1 shadow-xs"
+                >
+                  <div className="relative">
+                    {u.avatarUrl ? (
+                      <img
+                        src={u.avatarUrl}
+                        alt={u.displayName}
+                        referrerPolicy="no-referrer"
+                        className="w-7 h-7 rounded-full object-cover border border-emerald-300"
+                      />
+                    ) : (
+                      <div className="w-7 h-7 rounded-full bg-emerald-700 text-white text-xs font-black flex items-center justify-center">
+                        {(u.displayName || 'U').slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#16b84e] border border-white absolute -bottom-0.5 -right-0.5" />
+                  </div>
+                  <div className="min-w-0 leading-tight">
+                    <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate max-w-[120px]">
+                      {u.displayName}
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate max-w-[120px]">
+                      {u.hasRealCoords ? 'GPS en vivo' : u.zone}
+                    </p>
+                  </div>
+                  {!isGuest && u.userId && u.userId !== currentUserId && onOpenPrivateMessage && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenPrivateMessage({
+                          userId: u.userId!,
+                          name: u.displayName,
+                          avatar: u.avatarUrl,
+                          postTitle: 'Mapa GPS Vértice Vivo',
+                        })
+                      }
+                      aria-label={`Escribir a ${u.displayName}`}
+                      className="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#16b84e] flex items-center justify-center cursor-pointer"
+                    >
+                      <Mail className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <LaCruzGoogleMap
           items={markers}
           userPos={userPos}

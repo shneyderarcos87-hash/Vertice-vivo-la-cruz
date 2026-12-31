@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bike, Car, Footprints, Play, RotateCcw, Trophy, Users, Volume2, VolumeX, Zap } from 'lucide-react';
 import { RetroGamepad } from './RetroGamepad';
+import { showAppPopup } from '../../lib/appNotice';
 
 export type RaceMode = 'carros' | 'motos' | 'bicicleta' | 'atletismo';
 
@@ -1223,6 +1224,12 @@ export const RacingGameCanvas: React.FC<RacingGameCanvasProps> = ({
         setWinnerInfo({ name: winRacer.name, color: winRacer.color, isP1 });
         setPhase('finished');
         const score = isP1 ? 500 : Math.max(60, (totalRacers - p1Pos + 1) * 45);
+        showAppPopup({
+          tone: isP1 ? 'victory' : 'defeat',
+          badge: `Carrera · ${cfg.label}`,
+          title: isP1 ? '¡GANASTE LA CARRERA!' : `Ganó ${winRacer.name}`,
+          body: `Tu posición: #${p1Pos} de ${totalRacers} · Puntaje: ${score}`,
+        });
         onMatchFinish(isP1 ? 'win' : 'loss', score, mode);
         return;
       }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { Grid3X3, RotateCcw, Trophy } from 'lucide-react';
 import { arcadeSfx } from '../../lib/arcadeAudio';
+import { showAppPopup } from '../../lib/appNotice';
 import { RetroGamepad } from './RetroGamepad';
 
 type CellValue = 'X' | 'O' | null;
@@ -100,15 +101,33 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
         const nextSx = scoreX + 1;
         setScoreX(nextSx);
         arcadeSfx.victory(muted);
+        showAppPopup({
+          tone: 'victory',
+          badge: 'Triqui',
+          title: `¡Ganó ${player1Name} (X)!`,
+          body: `Marcador: ${nextSx} - ${scoreO}`,
+        });
         onMatchFinished?.('p1', nextSx, scoreO);
       } else if (result.winner === 'O') {
         const nextSo = scoreO + 1;
         setScoreO(nextSo);
         arcadeSfx.victory(muted);
+        showAppPopup({
+          tone: mode === 'cpu' ? 'defeat' : 'victory',
+          badge: 'Triqui',
+          title: `¡Ganó ${player2Name} (O)!`,
+          body: `Marcador: ${scoreX} - ${nextSo}`,
+        });
         onMatchFinished?.('p2', scoreX, nextSo);
       } else if (result.winner === 'draw') {
         setDraws((d) => d + 1);
         arcadeSfx.captureOrHit(muted);
+        showAppPopup({
+          tone: 'info',
+          badge: 'Triqui',
+          title: '¡Empate!',
+          body: 'Nadie completó línea. ¡Juega la revancha!',
+        });
         onMatchFinished?.('draw', scoreX, scoreO);
       } else {
         setTurn(symbol === 'X' ? 'O' : 'X');
@@ -152,14 +171,32 @@ export const TriquiOnlineBoard: React.FC<TriquiOnlineBoardProps> = ({
           if (res.winner === 'X') {
             setScoreX((s) => s + 1);
             arcadeSfx.victory(muted);
+            showAppPopup({
+              tone: role === 'host' ? 'victory' : 'defeat',
+              badge: 'Triqui Online',
+              title: `¡Ganó ${player1Name} (X)!`,
+              body: 'Partida finalizada. Pulsa Revancha para jugar otra vez.',
+            });
             onMatchFinished?.('p1', scoreX + 1, scoreO);
           } else if (res.winner === 'O') {
             setScoreO((s) => s + 1);
             arcadeSfx.victory(muted);
+            showAppPopup({
+              tone: role === 'guest' ? 'victory' : 'defeat',
+              badge: 'Triqui Online',
+              title: `¡Ganó ${player2Name} (O)!`,
+              body: 'Partida finalizada. Pulsa Revancha para jugar otra vez.',
+            });
             onMatchFinished?.('p2', scoreX, scoreO + 1);
           } else if (res.winner === 'draw') {
             setDraws((d) => d + 1);
             arcadeSfx.captureOrHit(muted);
+            showAppPopup({
+              tone: 'info',
+              badge: 'Triqui Online',
+              title: '¡Empate!',
+              body: 'Tablero completo sin ganador.',
+            });
             onMatchFinished?.('draw', scoreX, scoreO);
           } else {
             setTurn(sym === 'X' ? 'O' : 'X');

@@ -5,6 +5,7 @@ import {
   Bluetooth,
   Check,
   CheckCheck,
+  Copy,
   Edit3,
   Inbox,
   Mail,
@@ -18,6 +19,7 @@ import {
   Trash2,
   User,
   Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { encodeDirectMessageNotes, ParsedDirectMessage } from '../lib/messages';
 import { supabase } from '../lib/supabase';
@@ -26,6 +28,7 @@ import { useBackInterceptor } from '../lib/backInterceptor';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { addPermDeletedMessageIds, getPermDeletedMessageIds } from '../lib/municipalSettings';
 import { recordAuditEvent } from '../lib/auditLog';
+import { notifyError, notifyInfo, notifySuccess, notifyWarning } from '../lib/appNotice';
 
 export interface ActiveThreadTarget {
   otherUserId: string;
@@ -64,11 +67,32 @@ interface ThreadSummary {
 
 const STARS_STORAGE_KEY = 'vv_mail_stars_v1';
 const TRASH_STORAGE_KEY = 'vv_mail_trash_v1';
+const BT_QUEUE_STORAGE_KEY = 'vv_bt_queue_v1';
+const WIFI_CHAT_STORAGE_KEY = 'vv_wifi_local_chat_v1';
+
+interface LocalMeshMessage {
+  id: string;
+  sender: string;
+  text: string;
+  room: string;
+  createdAt: string;
+  channel: 'wifi' | 'bluetooth';
+}
 
 function loadStringArray(key: string): string[] {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadLocalMeshMessages(key: string): LocalMeshMessage[] {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -97,10 +121,26 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [permDeletedTick, setPermDeletedTick] = useState(0);
   const [pendingDeleteKeys, setPendingDeleteKeys] = useState<string[] | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
-  const [channelTab, setChannelTab] = useState<'none' | 'sms' | 'bluetooth' | 'wifi'>('none');
+  const [mode, setMode] = useState<'crm' | 'bluetooth' | 'wifi'>('crm');
+  const [channelTab, setChannelTab] = useState<'none' | 'sms'>('none');
   const [smsPhone, setSmsPhone] = useState('');
   const [smsText, setSmsText] = useState('');
   const [channelNote, setChannelNote] = useState<string | null>(null);
+  const [btDeviceName, setBtDeviceName] = useState<string | null>(null);
+  const [btDraft, setBtDraft] = useState('');
+  const [btQueue, setBtQueue] = useState<LocalMeshMessage[]>(() =>
+    loadLocalMeshMessages(BT_QUEUE_STORAGE_KEY)
+  );
+  const [wifiRoom, setWifiRoom] = useState('LA-CRUZ-LOCAL');
+  const [wifiDraft, setWifiDraft] = useState('');
+  const [wifiMessages, setWifiMessages] = useState<LocalMeshMessage[]>(() =>
+    loadLocalMeshMessages(WIFI_CHAT_STORAGE_KEY)
+  );
+  const wifiChannelRef = useRef<BroadcastChannel | null>(null);
+  const hasWebBluetooth =
+    typeof navigator !== 'undefined' &&
+    'bluetooth' in navigator &&
+    typeof (navigator as Navigator & { bluetooth?: unknown }).bluetooth === 'object';
   const [calendarAlarms, setCalendarAlarms] = useState<Array<{ id: string; title: string; date: string; time?: string }>>(() => {
     try {
       const raw = localStorage.getItem('vv_calendar_alarms_inbox_v1');
@@ -134,6 +174,48 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       // ignore
     }
   }, [trashedKeys]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BT_QUEUE_STORAGE_KEY, JSON.stringify(btQueue.slice(-100)));
+    } catch {
+      // ignore
+    }
+  }, [btQueue]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WIFI_CHAT_STORAGE_KEY, JSON.stringify(wifiMessages.slice(-200)));
+    } catch {
+      // ignore
+    }
+  }, [wifiMessages]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('vv-local-mesh-v1');
+    wifiChannelRef.current = ch;
+    ch.onmessage = (ev) => {
+      const msg = ev.data as LocalMeshMessage | undefined;
+      if (!msg || !msg.id || !msg.text) return;
+      setWifiMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev.slice(-199), msg];
+      });
+      notifyInfo('Mensaje local recibido', `${msg.sender} (${msg.room}): ${msg.text.slice(0, 50)}`);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === WIFI_CHAT_STORAGE_KEY) {
+        setWifiMessages(loadLocalMeshMessages(WIFI_CHAT_STORAGE_KEY));
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      ch.close();
+      wifiChannelRef.current = null;
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const threads = useMemo<ThreadSummary[]>(() => {
     if (!currentUserId) return [];
@@ -273,21 +355,366 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeThread?.items.length]);
 
-  if (!currentUserId || isGuest) {
-    return (
-      <div className="max-w-lg mx-auto rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-6 text-center space-y-4">
-        <Inbox className="w-12 h-12 text-[#16b84e] mx-auto" />
-        <h1 className="font-display text-2xl font-extrabold">Bandeja de entrada</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Inicia sesión con tu cuenta para leer y responder mensajes privados, domicilios y alertas de subastas.
+  const senderLabel = profile?.display_name || 'Vecino (Local)';
+
+  const handleSendWifiMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = wifiDraft.trim();
+    const roomClean = wifiRoom.trim().toUpperCase() || 'LA-CRUZ-LOCAL';
+    if (!clean) return;
+    const msg: LocalMeshMessage = {
+      id: `wifi_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      sender: senderLabel,
+      text: clean,
+      room: roomClean,
+      createdAt: new Date().toISOString(),
+      channel: 'wifi',
+    };
+    setWifiMessages((prev) => [...prev.slice(-199), msg]);
+    wifiChannelRef.current?.postMessage(msg);
+    setWifiDraft('');
+    notifySuccess('Enviado en Red Local', `Mensaje publicado en la sala ${roomClean} (sin internet).`);
+  };
+
+  const handleAddBtQueue = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = btDraft.trim();
+    if (!clean) return;
+    const msg: LocalMeshMessage = {
+      id: `bt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      sender: senderLabel,
+      text: clean,
+      room: btDeviceName || 'Pendiente de emparejar',
+      createdAt: new Date().toISOString(),
+      channel: 'bluetooth',
+    };
+    setBtQueue((prev) => [...prev.slice(-99), msg]);
+    setBtDraft('');
+    notifySuccess('Nota guardada para Bluetooth', 'Quedó en tu cola sin conexión lista para compartir.');
+  };
+
+  const handleScanBluetooth = async () => {
+    const nav = navigator as Navigator & {
+      bluetooth?: { requestDevice: (opts: { acceptAllDevices: boolean }) => Promise<{ name?: string }> };
+    };
+    if (!nav.bluetooth) {
+      const msg = 'Este navegador no tiene Web Bluetooth habilitado. Usa Chrome/Edge en HTTPS o la app Android nativa para emparejar.';
+      setChannelNote(msg);
+      notifyWarning('Bluetooth no disponible aquí', msg);
+      return;
+    }
+    try {
+      const device = await nav.bluetooth.requestDevice({ acceptAllDevices: true });
+      const dName = device.name || 'Dispositivo cercano';
+      setBtDeviceName(dName);
+      setChannelNote(`Dispositivo detectado: ${dName}.`);
+      notifySuccess('Bluetooth emparejado', `Se detectó "${dName}".`);
+    } catch {
+      const msg = 'Búsqueda cancelada o sin permisos de Bluetooth.';
+      setChannelNote(msg);
+      notifyInfo('Búsqueda cancelada', msg);
+    }
+  };
+
+  const copyTextHelper = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      notifySuccess('Copiado', `${label} copiado al portapapeles.`);
+    } catch {
+      notifyWarning('No se pudo copiar', 'Selecciona el texto y cópialo manualmente.');
+    }
+  };
+
+  const visibleWifiMessages = wifiMessages.filter(
+    (m) => m.room === (wifiRoom.trim().toUpperCase() || 'LA-CRUZ-LOCAL')
+  );
+
+  const renderModeSwitcher = () => (
+    <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131b22] grid grid-cols-3 gap-2">
+      <button
+        type="button"
+        onClick={() => setMode('crm')}
+        className={`min-h-[42px] px-2 sm:px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+          mode === 'crm'
+            ? 'bg-[#16b84e] text-white border-emerald-300 shadow-sm'
+            : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#16b84e]'
+        }`}
+      >
+        <Mail className="w-4 h-4 shrink-0" />
+        <span className="truncate">CRM</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setMode('bluetooth')}
+        className={`min-h-[42px] px-2 sm:px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+          mode === 'bluetooth'
+            ? 'bg-indigo-600 text-white border-indigo-300 shadow-sm'
+            : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+        }`}
+      >
+        <Bluetooth className="w-4 h-4 shrink-0" />
+        <span className="truncate">Bluetooth</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setMode('wifi')}
+        className={`min-h-[42px] px-2 sm:px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+          mode === 'wifi'
+            ? 'bg-sky-600 text-white border-sky-300 shadow-sm'
+            : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-sky-400'
+        }`}
+      >
+        <Wifi className="w-4 h-4 shrink-0" />
+        <span className="truncate">Wi-Fi / Red Local</span>
+      </button>
+    </div>
+  );
+
+  const renderBluetoothPane = () => (
+    <div className="p-4 sm:p-5 space-y-4">
+      <div className="rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800/70 p-4 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-display font-extrabold text-sm text-indigo-800 dark:text-indigo-200">
+            <Bluetooth className="w-5 h-5" />
+            <span>Mensajería por Bluetooth</span>
+          </div>
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-slate-900/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+            {hasWebBluetooth ? 'Web Bluetooth disponible' : 'Requiere navegador compatible / APK'}
+          </span>
+        </div>
+        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+          Sin internet puedes preparar y guardar mensajes en tu cola local o buscar dispositivos Bluetooth compatibles. Nota honesta: en navegador web, Web Bluetooth solo permite emparejar dispositivos desde Chrome/Edge en HTTPS; el envío directo teléfono a teléfono sin internet requiere Bluetooth nativo en la APK.
         </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={handleScanBluetooth}
+            className="min-h-[38px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Bluetooth className="w-4 h-4" />
+            <span>Buscar dispositivo Bluetooth</span>
+          </button>
+          {btDeviceName && (
+            <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
+              Detectado: {btDeviceName}
+            </span>
+          )}
+        </div>
+        {channelNote && (
+          <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">{channelNote}</p>
+        )}
+      </div>
+
+      <form onSubmit={handleAddBtQueue} className="flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          maxLength={400}
+          value={btDraft}
+          onChange={(e) => setBtDraft(e.target.value)}
+          placeholder="Escribe un mensaje offline para guardar en cola Bluetooth..."
+          className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+        />
         <button
-          type="button"
-          onClick={onRequireAuth}
-          className="min-h-[48px] px-6 py-3 rounded-xl bg-[#16b84e] text-white font-bold text-sm hover:bg-[#13a043] cursor-pointer"
+          type="submit"
+          disabled={!btDraft.trim()}
+          className="min-h-[42px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
-          Iniciar sesión o crear cuenta
+          <Send className="w-4 h-4" />
+          <span>Guardar en cola</span>
         </button>
+      </form>
+
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-extrabold">
+          <span>Cola offline Bluetooth ({btQueue.length})</span>
+          {btQueue.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setBtQueue([]);
+                notifyInfo('Cola limpiada', 'Se borró la cola offline de Bluetooth.');
+              }}
+              className="text-rose-600 hover:underline cursor-pointer"
+            >
+              Limpiar
+            </button>
+          )}
+        </div>
+        {btQueue.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500">
+            No hay mensajes en cola. Escribe uno arriba para guardarlo sin conexión.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[300px] overflow-y-auto">
+            {[...btQueue].reverse().map((m) => (
+              <div key={m.id} className="p-3 flex items-start justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900 dark:text-white break-words">{m.text}</p>
+                  <p className="text-[10.5px] text-slate-500 mt-0.5">
+                    {m.room} · {new Date(m.createdAt).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyTextHelper(m.text, 'Mensaje Bluetooth')}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Copiar</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const renderWifiPane = () => (
+    <div className="p-4 sm:p-5 space-y-4">
+      <div className="rounded-2xl bg-sky-50/80 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800/70 p-4 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-display font-extrabold text-sm text-sky-800 dark:text-sky-200">
+            <WifiOff className="w-5 h-5" />
+            <span>Mensajería Wi-Fi / Red Local (Sin internet)</span>
+          </div>
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-slate-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+            Canal local activo
+          </span>
+        </div>
+        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+          Esta sala funciona <b>gratis y sin datos móviles</b> usando almacenamiento local y BroadcastChannel (sincroniza al instante pestañas y ventanas abiertas en este mismo equipo). Para chatear directo entre dos celulares distintos sin internet se requiere red mesh/Wi-Fi Direct nativa en la APK.
+        </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Sala local:</label>
+          <input
+            type="text"
+            maxLength={24}
+            value={wifiRoom}
+            onChange={(e) => setWifiRoom(e.target.value.toUpperCase())}
+            className="min-h-[34px] px-3 rounded-xl border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold"
+          />
+          <button
+            type="button"
+            onClick={() => copyTextHelper(wifiRoom.trim().toUpperCase() || 'LA-CRUZ-LOCAL', 'Código de sala')}
+            className="min-h-[34px] px-3 rounded-xl bg-sky-600/15 hover:bg-sky-600/25 text-sky-800 dark:text-sky-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Copiar sala</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50/60 dark:bg-[#0e1419]/60">
+        <div className="px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-extrabold">
+          <span>Sala #{wifiRoom.trim().toUpperCase() || 'LA-CRUZ-LOCAL'} ({visibleWifiMessages.length})</span>
+          {visibleWifiMessages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const roomClean = wifiRoom.trim().toUpperCase() || 'LA-CRUZ-LOCAL';
+                setWifiMessages((prev) => prev.filter((m) => m.room !== roomClean));
+                notifyInfo('Sala vaciada', `Se limpiaron los mensajes locales de ${roomClean}.`);
+              }}
+              className="text-rose-600 hover:underline cursor-pointer"
+            >
+              Limpiar sala
+            </button>
+          )}
+        </div>
+        <div className="p-3 space-y-2 max-h-[300px] overflow-y-auto">
+          {visibleWifiMessages.length === 0 ? (
+            <p className="py-8 text-center text-xs text-slate-500">
+              No hay mensajes aún en esta sala local. Escribe abajo para probar el envío inmediato sin internet.
+            </p>
+          ) : (
+            visibleWifiMessages.map((m) => {
+              const mine = m.sender === senderLabel;
+              return (
+                <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                  <div
+                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-xs ${
+                      mine
+                        ? 'bg-sky-600 text-white rounded-br-sm'
+                        : 'bg-white dark:bg-[#1b2630] text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-bl-sm'
+                    }`}
+                  >
+                    <p className={`text-[10px] font-bold mb-0.5 ${mine ? 'text-sky-100' : 'text-sky-600 dark:text-sky-400'}`}>
+                      {m.sender}
+                    </p>
+                    <p className="break-words">{m.text}</p>
+                    <p className={`text-[9.5px] mt-0.5 text-right ${mine ? 'text-sky-100/90' : 'text-slate-400'}`}>
+                      {new Date(m.createdAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      <form onSubmit={handleSendWifiMessage} className="flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          maxLength={400}
+          value={wifiDraft}
+          onChange={(e) => setWifiDraft(e.target.value)}
+          placeholder="Escribir mensaje sin internet en la sala local..."
+          className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+        />
+        <button
+          type="submit"
+          disabled={!wifiDraft.trim()}
+          className="min-h-[42px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+        >
+          <Send className="w-4 h-4" />
+          <span>Enviar local</span>
+        </button>
+      </form>
+    </div>
+  );
+
+  if ((!currentUserId || isGuest) && mode === 'crm') {
+    return (
+      <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden vv-fade-up">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 bg-slate-50/70 dark:bg-[#111820]">
+          <Mail className="w-5 h-5 text-[#16b84e]" />
+          <h1 className="font-display text-lg font-extrabold">Mensajería</h1>
+        </div>
+        {renderModeSwitcher()}
+        <div className="max-w-lg mx-auto p-6 text-center space-y-4">
+          <Inbox className="w-12 h-12 text-[#16b84e] mx-auto" />
+          <h2 className="font-display text-xl font-extrabold">CRM privado</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Inicia sesión para leer y responder tus mensajes CRM, domicilios y alertas. También puedes usar <b>Bluetooth</b> o <b>Wi-Fi / Red Local</b> sin iniciar sesión.
+          </p>
+          <button
+            type="button"
+            onClick={onRequireAuth}
+            className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#16b84e] text-white font-bold text-sm hover:bg-[#13a043] cursor-pointer"
+          >
+            Iniciar sesión o crear cuenta
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode !== 'crm') {
+    return (
+      <div className="rounded-3xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden vv-fade-up">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-[#111820]">
+          <div className="flex items-center gap-2">
+            <Mail className="w-5 h-5 text-[#16b84e]" />
+            <h1 className="font-display text-lg font-extrabold">Mensajería</h1>
+          </div>
+          <span className="text-[11px] font-bold text-slate-500">
+            {mode === 'bluetooth' ? 'Modo Bluetooth' : 'Modo Wi-Fi / Red Local'}
+          </span>
+        </div>
+        {renderModeSwitcher()}
+        {mode === 'bluetooth' ? renderBluetoothPane() : renderWifiPane()}
       </div>
     );
   }
@@ -377,7 +804,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread || !replyText.trim()) return;
+    if (!activeThread || !currentUserId || !replyText.trim()) return;
     setSending(true);
     setErrorMsg(null);
 
@@ -402,9 +829,11 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     setSending(false);
     if (error) {
       setErrorMsg(`No se pudo enviar: ${error.message}`);
+      notifyError('Error al enviar', error.message);
       return;
     }
     setReplyText('');
+    notifySuccess('Mensaje enviado', `Tu respuesta llegó a ${activeThread.otherUserName}.`);
     await onRefreshMessages();
   };
 
@@ -422,7 +851,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       <div className="px-3 sm:px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2.5 bg-slate-50/70 dark:bg-[#111820]">
         <div className="flex items-center gap-2 font-display font-extrabold text-base text-slate-900 dark:text-white pr-2">
           <Mail className="w-5 h-5 text-[#16b84e]" />
-          <span>Bandeja</span>
+          <span>Mensajería</span>
         </div>
 
         <div className="relative flex-1 min-w-[180px] max-w-xl">
@@ -431,7 +860,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar en correos, domicilios o avisos..."
+            placeholder="Buscar en CRM, domicilios o avisos..."
             className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm"
           />
         </div>
@@ -439,13 +868,15 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
         <button
           type="button"
           onClick={handleManualRefresh}
-          aria-label="Actualizar bandeja"
+          aria-label="Actualizar mensajería"
           className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-[#16b84e] ${refreshing ? 'animate-spin' : ''}`} />
           <span className="hidden sm:inline">Actualizar</span>
         </button>
       </div>
+
+      {renderModeSwitcher()}
 
       <div className="grid grid-cols-1 md:grid-cols-12 min-h-[520px]">
         {/* Left Gmail Sidebar */}
@@ -496,10 +927,10 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             </div>
           )}
 
-          {/* External messaging channels (SMS / Bluetooth / Wi-Fi CRM) */}
+          {/* External SMS launcher */}
           <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
             <p className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Otros canales
+              Acceso rápido
             </p>
             <div className="grid grid-cols-3 md:grid-cols-1 gap-1">
               <button
@@ -514,23 +945,19 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setChannelTab(channelTab === 'bluetooth' ? 'none' : 'bluetooth')}
-                className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
-                  channelTab === 'bluetooth' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'
-                }`}
+                onClick={() => setMode('bluetooth')}
+                className="min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
               >
-                <Bluetooth className="w-3.5 h-3.5" />
+                <Bluetooth className="w-3.5 h-3.5 text-indigo-500" />
                 <span>Bluetooth</span>
               </button>
               <button
                 type="button"
-                onClick={() => setChannelTab(channelTab === 'wifi' ? 'none' : 'wifi')}
-                className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
-                  channelTab === 'wifi' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'
-                }`}
+                onClick={() => setMode('wifi')}
+                className="min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
               >
-                <Wifi className="w-3.5 h-3.5" />
-                <span>Wi-Fi / CRM</span>
+                <Wifi className="w-3.5 h-3.5 text-sky-500" />
+                <span>Wi-Fi Local</span>
               </button>
             </div>
           </div>
@@ -675,48 +1102,6 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                         </a>
                       </div>
                     </>
-                  )}
-                  {channelTab === 'bluetooth' && (
-                    <div className="space-y-2">
-                      <p className="font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
-                        <Bluetooth className="w-4 h-4" />
-                        <span>Bluetooth cercano</span>
-                      </p>
-                      <p className="text-slate-600 dark:text-slate-300">
-                        Los navegadores permiten buscar dispositivos Bluetooth compatibles cercanos, aunque el envío de mensajes offline directo requiere permisos nativos del sistema.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const nav = navigator as Navigator & { bluetooth?: { requestDevice: (opts: { acceptAllDevices: boolean }) => Promise<{ name?: string }> } };
-                          if (!nav.bluetooth) {
-                            setChannelNote('Tu navegador/dispositivo no soporta Web Bluetooth directo.');
-                            return;
-                          }
-                          try {
-                            const device = await nav.bluetooth.requestDevice({ acceptAllDevices: true });
-                            setChannelNote(`Dispositivo encontrado: ${device.name || 'Dispositivo cercano'}.`);
-                          } catch {
-                            setChannelNote('Búsqueda Bluetooth cancelada o sin permisos.');
-                          }
-                        }}
-                        className="min-h-[34px] px-3 py-1 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer"
-                      >
-                        Buscar dispositivo Bluetooth
-                      </button>
-                      {channelNote && <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">{channelNote}</p>}
-                    </div>
-                  )}
-                  {channelTab === 'wifi' && (
-                    <div className="space-y-1.5">
-                      <p className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                        <Wifi className="w-4 h-4" />
-                        <span>Red Wi-Fi Local / CRM</span>
-                      </p>
-                      <p className="text-slate-600 dark:text-slate-300">
-                        Para compartir un mensaje rápido en tu misma red Wi-Fi o con tu CRM, usa el botón de copiar o compartir del navegador. La mensajería offline punto-a-punto requiere una extensión nativa del sistema operativo.
-                      </p>
-                    </div>
                   )}
                 </div>
               )}

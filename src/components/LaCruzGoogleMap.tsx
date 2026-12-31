@@ -23,7 +23,7 @@ import {
 
 export interface MapMarkerItem {
   id: string;
-  kind: 'store' | 'driver';
+  kind: 'store' | 'driver' | 'user';
   title: string;
   subtitle: string;
   lat: number;
@@ -34,6 +34,7 @@ export interface MapMarkerItem {
   active?: boolean;
   vehicleType?: string;
   statusLabel?: string;
+  avatarUrl?: string | null;
 }
 
 interface LaCruzGoogleMapProps {
@@ -315,9 +316,10 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
               </AdvancedMarker>
             )}
 
-            {/* Stores & Active Drivers */}
+            {/* Stores, Active Drivers & Active Users */}
             {items.map((item) => {
               const isDriver = item.kind === 'driver';
+              const isUser = item.kind === 'user';
               return (
                 <AdvancedMarker
                   key={item.id}
@@ -325,11 +327,29 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
                   title={item.title}
                   onClick={() => setSelectedId(item.id)}
                 >
-                  {isDriver ? (
+                  {isUser ? (
+                    <div className="flex flex-col items-center cursor-pointer select-none">
+                      <div className="relative">
+                        {item.avatarUrl ? (
+                          <img
+                            src={item.avatarUrl}
+                            alt={item.title}
+                            referrerPolicy="no-referrer"
+                            className="w-9 h-9 rounded-full object-cover border-2 border-white shadow-lg bg-slate-800"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-emerald-700 border-2 border-white shadow-lg flex items-center justify-center text-white font-black text-xs">
+                            {(item.title || 'U').slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <span className="w-3.5 h-3.5 rounded-full bg-[#16b84e] border-2 border-white absolute -bottom-0.5 -right-0.5 shadow" />
+                      </div>
+                      <span className="mt-0.5 px-1.5 py-0.5 rounded-md bg-slate-900/90 text-white text-[10px] font-bold leading-none shadow whitespace-nowrap max-w-[110px] truncate">
+                        {item.title}
+                      </span>
+                    </div>
+                  ) : isDriver ? (
                     <div className="relative flex items-center justify-center cursor-pointer">
-                      {item.active !== false && (
-                        <span className="absolute w-8 h-8 rounded-full bg-[#16b84e]/40 animate-ping" />
-                      )}
                       <div
                         className={`relative w-7 h-7 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-white ${
                           item.active !== false ? 'bg-[#16b84e]' : 'bg-slate-500'
@@ -363,12 +383,14 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
                   <div className="text-slate-900 max-w-[230px] space-y-2 p-1">
                     <div>
                       <p className="text-[10px] font-black uppercase tracking-wide text-emerald-700 inline-flex items-center gap-1">
-                        {selectedItem.kind === 'driver' && selectedItem.active !== false && (
+                        {(selectedItem.kind === 'driver' || selectedItem.kind === 'user') && selectedItem.active !== false && (
                           <span className="w-2 h-2 rounded-full bg-[#16b84e] inline-block" />
                         )}
-                        {selectedItem.kind === 'driver'
-                          ? selectedItem.statusLabel || 'Conductor activo'
-                          : 'Tienda registrada'}
+                        {selectedItem.kind === 'user'
+                          ? selectedItem.statusLabel || 'Activo en Vértice Vivo'
+                          : selectedItem.kind === 'driver'
+                            ? selectedItem.statusLabel || 'Conductor activo'
+                            : 'Tienda registrada'}
                       </p>
                       <h4 className="font-bold text-sm leading-tight">{selectedItem.title}</h4>
                       <p className="text-[11px] text-slate-600">{selectedItem.subtitle}</p>
@@ -438,7 +460,7 @@ export const LaCruzGoogleMap: React.FC<LaCruzGoogleMapProps> = ({
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-[#16b84e] inline-block" /> Conductor activo (bolita verde)
+          <span className="w-3 h-3 rounded-full bg-[#16b84e] border border-white inline-block" /> Persona / conductor activo
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-sm bg-amber-500 inline-block" /> Tienda registrada

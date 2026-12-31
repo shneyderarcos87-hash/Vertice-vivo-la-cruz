@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { Pause, Play, RotateCcw, Timer, Trophy } from 'lucide-react';
 import { arcadeSfx } from '../../lib/arcadeAudio';
+import { notifyWarning, showAppPopup } from '../../lib/appNotice';
 import { RetroGamepad } from './RetroGamepad';
 import {
   applyRawMove,
@@ -122,6 +123,12 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
             setWinnerState('b');
             setStatusText('Tiempo agotado · Ganan Negras');
             arcadeSfx.victory(muted);
+            showAppPopup({
+              tone: 'defeat',
+              badge: 'Tiempo agotado',
+              title: '¡Ganan las Negras!',
+              body: 'Se agotó el reloj de las piezas blancas.',
+            });
             onMatchFinished?.('p2');
           }
           return next;
@@ -133,6 +140,12 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
             setWinnerState('w');
             setStatusText('Tiempo agotado · Ganan Blancas');
             arcadeSfx.victory(muted);
+            showAppPopup({
+              tone: 'victory',
+              badge: 'Tiempo agotado',
+              title: '¡Ganan las Blancas!',
+              body: 'Se agotó el reloj de las piezas negras.',
+            });
             onMatchFinished?.('p1');
           }
           return next;
@@ -218,12 +231,24 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
             `Jaque mate · Ganan ${winColor === 'w' ? 'Blancas' : 'Negras'}`
           );
           arcadeSfx.victory(muted);
+          showAppPopup({
+            tone: winColor === 'w' ? 'victory' : 'defeat',
+            badge: '¡Jaque mate!',
+            title: winColor === 'w' ? '¡GANAN BLANCAS!' : '¡GANAN NEGRAS!',
+            body: `Jaque mate definitivo al rey ${nextTurn === 'w' ? 'blanco' : 'negro'}.`,
+          });
           if (broadcastIt || mode === 'cpu') {
             onMatchFinished?.(winColor === 'w' ? 'p1' : 'p2');
           }
         } else {
           setWinnerState('draw');
           setStatusText('Tablas por ahogado');
+          showAppPopup({
+            tone: 'info',
+            badge: 'Empate',
+            title: '¡Tablas por ahogado!',
+            body: 'Ningún jugador tiene movimientos legales sin quedar en jaque.',
+          });
           if (broadcastIt || mode === 'cpu') {
             onMatchFinished?.('draw');
           }
@@ -231,6 +256,7 @@ export const ChessOnlineBoard: React.FC<ChessOnlineBoardProps> = ({
       } else if (opponentInCheck) {
         arcadeSfx.checkAlert(muted);
         setStatusText(`¡Jaque! · Turno de ${nextTurn === 'w' ? 'blancas' : 'negras'}`);
+        notifyWarning('¡JAQUE!', `El rey ${nextTurn === 'w' ? 'blanco' : 'negro'} está en jaque.`);
       } else {
         setStatusText(`Turno de ${nextTurn === 'w' ? 'blancas' : 'negras'}`);
       }
