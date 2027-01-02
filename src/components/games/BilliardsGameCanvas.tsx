@@ -878,7 +878,7 @@ export const BilliardsGameCanvas: React.FC<BilliardsGameCanvasProps> = ({
   return (
     <div className={fullscreen ? 'w-full h-full flex flex-col justify-between bg-[#090d14] px-1 pt-1 pb-0 gap-1 text-white overflow-hidden' : 'space-y-2 w-full'}>
       {/* Compact Modality Switcher & Score Bar */}
-      <div className="rounded-xl bg-[#111827] border border-slate-700 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-white">
+      <div className={`rounded-xl bg-[#111827] border border-slate-700 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-white ${fullscreen ? 'pr-24' : ''}`}>
         <div className="flex items-center gap-1.5">
           <button
             type="button"

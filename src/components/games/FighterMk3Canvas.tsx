@@ -2162,7 +2162,7 @@ export const FighterMk3Canvas: React.FC<FighterMk3CanvasProps> = ({
       </div>
 
       {/* Power Gauge */}
-      <div className="shrink-0 flex items-center gap-2 px-1">
+      <div className={`shrink-0 flex items-center gap-2 px-1 ${fullscreen ? 'mb-24 sm:mb-28' : ''}`}>
         <span className="text-[9px] font-black text-[#ffd62e] whitespace-nowrap">
           PODER
         </span>

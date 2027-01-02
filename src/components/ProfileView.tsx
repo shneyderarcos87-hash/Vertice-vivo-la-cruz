@@ -37,6 +37,10 @@ import {
   requestActivationPin,
   verifyAndConsumeActivationPin,
 } from '../lib/accountControl';
+import {
+  CredentialRequestKind,
+  submitCredentialChangeRequest,
+} from '../lib/credentialRequests';
 import { uploadMediaFile } from '../lib/media';
 import { encodePostDescription, formatCOP, parsePriceNumber } from '../lib/postMeta';
 import {
@@ -152,6 +156,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [copiedId, setCopiedId] = useState(false);
   const [recordingPostId, setRecordingPostId] = useState<string | null>(null);
   const [statFeedback, setStatFeedback] = useState<string | null>(null);
+  const [showCredChangeBox, setShowCredChangeBox] = useState(false);
+  const [credKind, setCredKind] = useState<CredentialRequestKind>('email');
+  const [credNewEmail, setCredNewEmail] = useState('');
+  const [credNote, setCredNote] = useState('');
+  const [credSending, setCredSending] = useState(false);
 
   // Payment methods (Nequi / Bank generator)
   const [nequiNumber, setNequiNumber] = useState(savedPaymentMethods?.nequiNumber || '');
@@ -1011,7 +1020,101 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <PlayCircle className="w-4 h-4" />
               <span>Activar cuenta (Enviar PIN al Gestor)</span>
             </button>
+
+            <button
+              type="button"
+              disabled={accountBusy}
+              onClick={() => setShowCredChangeBox((v) => !v)}
+              className="min-h-[42px] px-4 py-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Mail className="w-4 h-4" />
+              <span>Cambiar correo o contraseña</span>
+            </button>
           </div>
+
+          {showCredChangeBox && (
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
+              <p className="font-bold text-slate-800 dark:text-slate-100">
+                Enviar solicitud de cambio al Gestor Total (aviso inmediato)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={credKind}
+                  onChange={(e) => setCredKind(e.target.value as CredentialRequestKind)}
+                  className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                >
+                  <option value="email">Cambiar correo electrónico</option>
+                  <option value="password">Cambiar contraseña</option>
+                  <option value="both">Cambiar correo y contraseña</option>
+                </select>
+                {(credKind === 'email' || credKind === 'both') && (
+                  <input
+                    type="email"
+                    value={credNewEmail}
+                    onChange={(e) => setCredNewEmail(e.target.value)}
+                    placeholder="Nuevo correo deseado"
+                    className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                )}
+              </div>
+              <input
+                type="text"
+                value={credNote}
+                onChange={(e) => setCredNote(e.target.value)}
+                placeholder="Motivo o mensaje para el Gestor Total (opcional)"
+                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={credSending}
+                  onClick={async () => {
+                    setCredSending(true);
+                    const res = await submitCredentialChangeRequest({
+                      userId: currentUserId,
+                      userName: displayName || profile?.display_name || 'Usuario',
+                      currentEmail: userEmail || '',
+                      requestedEmail: credNewEmail,
+                      kind: credKind,
+                      note: credNote,
+                    });
+                    setCredSending(false);
+                    if (!res.ok) {
+                      setAccountNotice({ text: res.error || 'No se pudo enviar.', isError: true });
+                      return;
+                    }
+                    setShowCredChangeBox(false);
+                    setCredNewEmail('');
+                    setCredNote('');
+                    setAccountNotice({
+                      text: '¡Aviso enviado al Gestor Total! Pronto aprobará tu cambio de correo o contraseña.',
+                    });
+                  }}
+                  className="min-h-[38px] px-4 rounded-xl bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {credSending ? 'Enviando...' : 'Enviar solicitud al Gestor Total'}
+                </button>
+                {(credKind === 'password' || credKind === 'both') && userEmail && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const { error } = await supabase.auth.resetPasswordForEmail(userEmail, {
+                        redirectTo: window.location.origin,
+                      });
+                      setAccountNotice(
+                        error
+                          ? { text: `Error enviando enlace: ${error.message}`, isError: true }
+                          : { text: `Enlace de nueva contraseña enviado a ${userEmail}.` }
+                      );
+                    }}
+                    className="min-h-[38px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    Enviar enlace a mi correo ahora
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {(accountState !== 'active' || pinSent) && (
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">

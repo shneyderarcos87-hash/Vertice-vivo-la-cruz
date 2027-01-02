@@ -58,6 +58,12 @@ import {
   PinActivationRequest,
 } from '../lib/accountControl';
 import {
+  buildSupabaseCredentialSql,
+  CredentialChangeRequest,
+  decideCredentialChangeRequest,
+  loadCredentialChangeRequests,
+} from '../lib/credentialRequests';
+import {
   createStoredAccessKey,
   GESTOR_FALLBACK_UID,
   GESTOR_TOTAL_EMAIL,
@@ -641,6 +647,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const [pinRequests, setPinRequests] = useState<PinActivationRequest[]>([]);
   const [copiedPinUserId, setCopiedPinUserId] = useState<string | null>(null);
+  const [credentialRequests, setCredentialRequests] = useState<CredentialChangeRequest[]>([]);
+  const [credNewPassDrafts, setCredNewPassDrafts] = useState<Record<string, string>>({});
+  const [credNewEmailDrafts, setCredNewEmailDrafts] = useState<Record<string, string>>({});
+  const [directUserNewPassword, setDirectUserNewPassword] = useState('');
+  const [directUserNewEmail, setDirectUserNewEmail] = useState('');
+  const [copiedSqlId, setCopiedSqlId] = useState<string | null>(null);
   const [adminLocationFilter, setAdminLocationFilter] = useState<string>('todas');
   const [secondaryColor, setSecondaryColor] = useState<string>(() => {
     try {
@@ -711,7 +723,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     if (!silent) setLoading(true);
     else setRefreshing(true);
 
-    const [postsRes, commentsRes, dealsRes, eventsRes, profilesRes, suspRes, pinsList, delUsers, cloudAudit] = await Promise.all([
+    const [postsRes, commentsRes, dealsRes, eventsRes, profilesRes, suspRes, pinsList, credReqs, delUsers, cloudAudit] = await Promise.all([
       supabase.from('posts').select('*').order('created_at', { ascending: false }),
       supabase.from('comments').select('*').order('created_at', { ascending: false }),
       supabase.from('deals').select('*').order('created_at', { ascending: false }),
@@ -719,6 +731,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('user_suspensions').select('*'),
       loadPinActivationRequests(),
+      loadCredentialChangeRequests(),
       syncPermDeletedUsersFromCloud(),
       syncAuditLogFromCloud(),
     ]);
@@ -739,6 +752,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
     if (suspRes.data) setSuspensions(suspRes.data as UserSuspensionRecord[]);
     setPinRequests(pinsList);
+    setCredentialRequests(credReqs);
     if (cloudAudit) setAuditEntries(cloudAudit);
 
     setLoading(false);
@@ -1181,7 +1195,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
     if (physicallyDeleted) {
       await supabase.from('user_suspensions').delete().eq('user_id', userId);
-      notify('Cuenta, perfil, publicaciones y chats del usuario eliminados definitivamente.');
+      notify(
+        'Cuenta, perfil, publicaciones y chats eliminados del panel. Si necesitas volver a registrar ese mismo correo, elimínalo también en Supabase → Authentication → Users.'
+      );
       emitGlobalDataSync('all', 'admin:removeUserProfile');
       await loadAdminData(true);
       onRefreshPublicPosts();
@@ -2345,6 +2361,23 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
           </span>
         </span>
       </div>
+      {credentialRequests.filter((r) => r.status === 'pending').length > 0 && (
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/45 border-2 border-[#ffd62e] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 font-bold text-amber-950 dark:text-amber-100">
+            <KeyRound className="w-4 h-4 text-[#16b84e] shrink-0" />
+            <span>
+              Tienes {credentialRequests.filter((r) => r.status === 'pending').length} solicitud(es) pendiente(s) de cambio de correo o contraseña.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTab('users')}
+            className="min-h-[34px] px-3 rounded-lg bg-[#16b84e] text-white font-bold cursor-pointer whitespace-nowrap"
+          >
+            Revisar y aprobar
+          </button>
+        </div>
+      )}
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {[
           ...(effectiveSuperAdmin
@@ -3634,6 +3667,167 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                 </button>
               </form>
 
+              {credentialRequests.length > 0 && (
+                <div className="rounded-2xl bg-sky-50/90 dark:bg-sky-950/35 border-2 border-sky-400/70 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display font-extrabold text-sm text-sky-950 dark:text-sky-100 flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-[#16b84e]" />
+                      <span>
+                        Solicitudes de cambio de correo y contraseña ({credentialRequests.filter((r) => r.status === 'pending').length} pend.)
+                      </span>
+                    </h3>
+                    <span className="text-[11px] text-sky-800 dark:text-sky-300 font-semibold">
+                      Aprueba, envía enlace o copia SQL de cambio directo para Supabase
+                    </span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {credentialRequests.slice(0, 20).map((req) => {
+                      const draftPass = credNewPassDrafts[req.id] || '';
+                      const draftEmail = credNewEmailDrafts[req.id] ?? req.requestedEmail ?? '';
+                      const sqlText = buildSupabaseCredentialSql({
+                        currentEmail: req.currentEmail,
+                        newEmail: (req.kind === 'email' || req.kind === 'both') ? draftEmail : undefined,
+                        newPassword: (req.kind === 'password' || req.kind === 'both') ? draftPass : undefined,
+                      });
+                      const kindLabel =
+                        req.kind === 'both'
+                          ? 'Correo y contraseña'
+                          : req.kind === 'email'
+                          ? 'Cambio de correo'
+                          : 'Cambio de contraseña';
+                      return (
+                        <div
+                          key={req.id}
+                          className="rounded-xl bg-white dark:bg-[#161f27] border border-sky-200 dark:border-sky-800 p-3 space-y-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 dark:text-white truncate">
+                                {req.userName} · <span className="text-[#16b84e]">{kindLabel}</span>
+                              </p>
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300 break-all">
+                                Actual: <b>{req.currentEmail}</b>
+                                {req.requestedEmail ? <> → Nuevo: <b>{req.requestedEmail}</b></> : null}
+                              </p>
+                              {req.note && (
+                                <p className="text-[11px] text-slate-500 italic">Nota: {req.note}</p>
+                              )}
+                              <p className="text-[10px] text-slate-400">
+                                {new Date(req.createdAt).toLocaleString('es-CO')}
+                              </p>
+                            </div>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                req.status === 'approved'
+                                  ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200'
+                                  : req.status === 'rejected'
+                                  ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200'
+                                  : 'bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200'
+                              }`}
+                            >
+                              {req.status === 'approved'
+                                ? 'Aprobada'
+                                : req.status === 'rejected'
+                                ? 'Rechazada'
+                                : 'Pendiente'}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {(req.kind === 'email' || req.kind === 'both') && (
+                              <input
+                                type="email"
+                                value={draftEmail}
+                                onChange={(e) =>
+                                  setCredNewEmailDrafts((prev) => ({ ...prev, [req.id]: e.target.value }))
+                                }
+                                placeholder="Nuevo correo para aplicar"
+                                className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              />
+                            )}
+                            {(req.kind === 'password' || req.kind === 'both') && (
+                              <input
+                                type="password"
+                                autoComplete="new-password"
+                                value={draftPass}
+                                onChange={(e) =>
+                                  setCredNewPassDrafts((prev) => ({ ...prev, [req.id]: e.target.value }))
+                                }
+                                placeholder="Nueva clave (para SQL directo opcional)"
+                                className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              />
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const safeActor = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+                                await decideCredentialChangeRequest({
+                                  requestId: req.id,
+                                  status: 'approved',
+                                  resolvedBy: userEmail || GESTOR_TOTAL_EMAIL,
+                                  actorId: safeActor,
+                                  resolutionNote: 'Aprobado por Gestor Total',
+                                });
+                                if (req.kind === 'password' || req.kind === 'both') {
+                                  await sendUserPasswordReset(req.currentEmail);
+                                } else {
+                                  notify(`Solicitud de ${req.userName} aprobada. Copia el SQL para actualizar el correo en Supabase Auth.`);
+                                }
+                                await loadAdminData(true);
+                              }}
+                              className="min-h-[34px] px-3 rounded-lg bg-[#16b84e] hover:bg-[#13a043] text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              {req.kind === 'email' ? 'Aprobar cambio' : 'Aprobar y enviar enlace'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(sqlText);
+                                  setCopiedSqlId(req.id);
+                                  setTimeout(() => setCopiedSqlId(null), 2200);
+                                  notify('SQL copiado. Pégalo en Supabase → SQL Editor para aplicar el cambio directo.');
+                                } catch {
+                                  notify('No se pudo copiar automáticamente el SQL.', true);
+                                }
+                              }}
+                              className="min-h-[34px] px-3 rounded-lg bg-slate-900 dark:bg-slate-700 text-[#ffd62e] text-[11px] font-bold cursor-pointer"
+                            >
+                              {copiedSqlId === req.id ? 'SQL copiado ✓' : 'Copiar SQL cambio directo'}
+                            </button>
+
+                            {req.status === 'pending' && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const safeActor = currentUserId === GESTOR_FALLBACK_UID ? null : currentUserId;
+                                  await decideCredentialChangeRequest({
+                                    requestId: req.id,
+                                    status: 'rejected',
+                                    resolvedBy: userEmail || GESTOR_TOTAL_EMAIL,
+                                    actorId: safeActor,
+                                    resolutionNote: 'Rechazado por Gestor Total',
+                                  });
+                                  notify(`Solicitud de ${req.userName} marcada como rechazada.`);
+                                  await loadAdminData(true);
+                                }}
+                                className="min-h-[34px] px-3 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-300 text-[11px] font-bold cursor-pointer"
+                              >
+                                Rechazar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {pinRequests.length > 0 && (
                 <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border-2 border-[#ffd62e] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -3894,16 +4088,16 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                         )}
 
                         {isPasswordHelp && (
-                          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                             <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                              Por privacidad, ninguna contraseña se muestra en texto. Envía un enlace seguro al correo del usuario para que defina una nueva clave:
+                              Envía un enlace seguro al correo del usuario, o genera el SQL directo para cambiar su correo o contraseña desde Supabase → SQL Editor:
                             </p>
                             <div className="flex flex-col sm:flex-row gap-2">
                               <input
                                 type="email"
                                 value={passwordHelpEmail}
                                 onChange={(e) => setPasswordHelpEmail(e.target.value)}
-                                placeholder="Correo electrónico del usuario"
+                                placeholder="Correo actual del usuario"
                                 className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                               />
                               <button
@@ -3913,6 +4107,47 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;`;
                               >
                                 <Mail className="w-3.5 h-3.5" />
                                 <span>enviar enlace de nueva clave</span>
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <input
+                                type="email"
+                                value={directUserNewEmail}
+                                onChange={(e) => setDirectUserNewEmail(e.target.value)}
+                                placeholder="Nuevo correo (opcional)"
+                                className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              />
+                              <input
+                                type="text"
+                                value={directUserNewPassword}
+                                onChange={(e) => setDirectUserNewPassword(e.target.value)}
+                                placeholder="Nueva contraseña (opcional)"
+                                className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!passwordHelpEmail.trim()) {
+                                    notify('Escribe primero el correo actual del usuario.', true);
+                                    return;
+                                  }
+                                  const sql = buildSupabaseCredentialSql({
+                                    currentEmail: passwordHelpEmail,
+                                    newEmail: directUserNewEmail.trim() || undefined,
+                                    newPassword: directUserNewPassword.trim() || undefined,
+                                  });
+                                  try {
+                                    await navigator.clipboard.writeText(sql);
+                                    setCopiedSqlId(u.id);
+                                    setTimeout(() => setCopiedSqlId(null), 2200);
+                                    notify('SQL copiado. Pégalo en Supabase → SQL Editor para cambiar correo o clave.');
+                                  } catch {
+                                    notify('No se pudo copiar el SQL.', true);
+                                  }
+                                }}
+                                className="min-h-[36px] px-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-[#ffd62e] text-[11px] font-bold cursor-pointer"
+                              >
+                                {copiedSqlId === u.id ? 'SQL copiado ✓' : 'Copiar SQL clave/correo'}
                               </button>
                             </div>
                           </div>

@@ -669,7 +669,7 @@ export const ParchisGame: React.FC<ParchisGameProps> = ({
       }
     >
       {/* Top Config Bar — Strictly separates Clásico (4P) and Neón (6P hexagonal) */}
-      <div className="rounded-2xl bg-[#111116] border border-neutral-800 p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 text-white text-xs">
+      <div className={`rounded-2xl bg-[#111116] border border-neutral-800 p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 text-white text-xs ${fullscreen ? 'pr-24' : ''}`}>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-xl bg-black border border-neutral-700 p-0.5 gap-0.5">
             <button

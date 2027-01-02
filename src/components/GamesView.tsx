@@ -1336,40 +1336,21 @@ export const GamesView: React.FC<GamesViewProps> = ({
           ) : (
             <div
               ref={fullscreenStageRef}
-              className={
-                gameFullscreen
-                  ? 'vv-game-fullscreen'
-                  : 'relative space-y-3'
-              }
+              className="vv-game-fullscreen"
             >
-              {gameFullscreen ? (
-                <div className="shrink-0 w-full flex items-center gap-1.5 px-1.5 py-1 bg-slate-950/95 border-b border-white/15">
-                  {renderMatchupBar(true, true)}
-                  <button
-                    type="button"
-                    onClick={() => toggleGameFullscreen(false)}
-                    aria-label="Cerrar pantalla completa"
-                    className="vv-keep-size w-8 h-8 shrink-0 rounded-lg bg-white/10 hover:bg-rose-600/80 border border-white/30 text-white flex items-center justify-center cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center justify-end">
-                    <button
-                      type="button"
-                      onClick={() => toggleGameFullscreen(true)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/80 border border-white/30 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Maximize2 className="w-4 h-4" />
-                      <span>Pantalla completa</span>
-                    </button>
-                  </div>
-                  {renderMatchupBar(true)}
-                </>
-              )}
-              <div className={gameFullscreen ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden' : 'space-y-3'}>
+              <button
+                type="button"
+                onClick={() => {
+                  toggleGameFullscreen(false);
+                  handleLeaveRoom();
+                }}
+                aria-label="Salir del juego"
+                className="vv-keep-size fixed top-2.5 right-2.5 z-[140] min-h-[36px] px-3.5 py-1.5 rounded-full bg-black/25 hover:bg-black/50 border border-white/35 text-white text-xs font-bold backdrop-blur-[2px] inline-flex items-center gap-1.5 shadow cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                <span>Salir</span>
+              </button>
+              <div className="flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden">
               {activeRoom.game === 'pong' && (
                 <PongSnesCanvas
                   mode="online"
@@ -1378,35 +1359,39 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   player1Name={player1Display}
                   player2Name={player2Display}
                   muted={effectiveMuted}
-                  fullscreen={gameFullscreen}
+                  fullscreen={true}
                   onMatchFinished={(w, s1, s2) =>
                     saveOnlineMatchResult(w, `${s1}-${s2}`, Math.max(s1, s2))
                   }
                 />
               )}
               {activeRoom.game === 'chess' && (
-                <ChessOnlineBoard
-                  mode="online"
-                  role={activeRoom.role}
-                  roomChannel={roomChannelReady}
-                  player1Name={player1Display}
-                  player2Name={player2Display}
-                  muted={effectiveMuted}
-                  onMatchFinished={(w) => saveOnlineMatchResult(w, 'Jaque mate / Fin', 1)}
-                />
+                <div className="w-full h-full overflow-y-auto overscroll-contain px-2 pt-14 pb-36">
+                  <ChessOnlineBoard
+                    mode="online"
+                    role={activeRoom.role}
+                    roomChannel={roomChannelReady}
+                    player1Name={player1Display}
+                    player2Name={player2Display}
+                    muted={effectiveMuted}
+                    onMatchFinished={(w) => saveOnlineMatchResult(w, 'Jaque mate / Fin', 1)}
+                  />
+                </div>
               )}
               {activeRoom.game === 'triqui' && (
-                <TriquiOnlineBoard
-                  mode="online"
-                  role={activeRoom.role}
-                  roomChannel={roomChannelReady}
-                  player1Name={player1Display}
-                  player2Name={player2Display}
-                  muted={effectiveMuted}
-                  onMatchFinished={(w, s1, s2) =>
-                    saveOnlineMatchResult(w, `Triqui ${s1}-${s2}`, Math.max(s1, s2, 1))
-                  }
-                />
+                <div className="w-full h-full overflow-y-auto overscroll-contain px-2 pt-14 pb-36">
+                  <TriquiOnlineBoard
+                    mode="online"
+                    role={activeRoom.role}
+                    roomChannel={roomChannelReady}
+                    player1Name={player1Display}
+                    player2Name={player2Display}
+                    muted={effectiveMuted}
+                    onMatchFinished={(w, s1, s2) =>
+                      saveOnlineMatchResult(w, `Triqui ${s1}-${s2}`, Math.max(s1, s2, 1))
+                    }
+                  />
+                </div>
               )}
               {activeRoom.game === 'billiards' && (
                 <BilliardsGameCanvas
@@ -1416,7 +1401,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   player1Name={player1Display}
                   player2Name={player2Display}
                   muted={effectiveMuted}
-                  fullscreen={gameFullscreen}
+                  fullscreen={true}
                   onMatchFinished={(w, score) =>
                     saveOnlineMatchResult(w, `Billar ${score} pts`, score)
                   }
@@ -1430,7 +1415,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                   player1Name={player1Display}
                   player2Name={player2Display}
                   muted={effectiveMuted}
-                  fullscreen={gameFullscreen}
+                  fullscreen={true}
                   onMatchFinished={(w, score) =>
                     saveOnlineMatchResult(w, `Parchís ${score} pts`, score)
                   }
@@ -1465,9 +1450,8 @@ export const GamesView: React.FC<GamesViewProps> = ({
                       setPlayMode('cpu');
                       setOpenPanel('none');
                       setShowCatalog(false);
-                      if (g.id === 'openworld') {
-                        toggleGameFullscreen(true);
-                      }
+                      setHideOptions(true);
+                      toggleGameFullscreen(true);
                     }}
                     className={`p-2.5 sm:p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 ${
                       active
@@ -1492,29 +1476,8 @@ export const GamesView: React.FC<GamesViewProps> = ({
             </div>
           )}
 
-          {/* Compact Action Bar: collapses cleanly in 'solo ventana' mode */}
-          {hideOptions && playMode === 'cpu' && !showCatalog ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-900/80 border border-white/20 px-2.5 py-1.5 text-white">
-              <span className="text-xs font-extrabold truncate">{selectedGameMeta.title}</span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setHideOptions(false)}
-                  className="min-h-[32px] px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>mostrar opciones</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleGameFullscreen(true)}
-                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ) : (
+          {/* Compact Action Bar: hidden completely while a fullscreen game is active */}
+          {hideOptions && playMode === 'cpu' && !showCatalog ? null : (
             <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-white dark:bg-[#161f27] border border-slate-200 dark:border-slate-800 p-2">
               {!showCatalog && (
                 <button
@@ -2009,26 +1972,27 @@ export const GamesView: React.FC<GamesViewProps> = ({
             </section>
           )}
 
-          {/* Active Game Stage — ALWAYS starts in VS CPU mode cleanly */}
+          {/* Active Game Stage — ALWAYS fullscreen with transparent controls + Salir button only */}
           {playMode === 'cpu' && !showCatalog && (
-            <div className={gameFullscreen ? 'vv-game-fullscreen' : 'relative space-y-2'}>
-              {gameFullscreen ? (
-                <div className="shrink-0 w-full flex items-center gap-1.5 px-1.5 py-1 bg-slate-950/95 border-b border-white/15">
-                  {renderMatchupBar(false, true)}
-                  <button
-                    type="button"
-                    onClick={() => toggleGameFullscreen(false)}
-                    aria-label="Cerrar pantalla completa"
-                    className="vv-keep-size w-8 h-8 shrink-0 rounded-lg bg-white/10 hover:bg-rose-600/80 border border-white/30 text-white flex items-center justify-center cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              ) : (
-                renderMatchupBar(false)
+            <div className="vv-game-fullscreen">
+              {selectedGame !== 'openworld' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleGameFullscreen(false);
+                    setShowCatalog(true);
+                    setOpenPanel('none');
+                    setHideOptions(false);
+                  }}
+                  aria-label="Salir del juego"
+                  className="vv-keep-size fixed top-2.5 right-2.5 z-[140] min-h-[36px] px-3.5 py-1.5 rounded-full bg-black/25 hover:bg-black/50 border border-white/35 text-white text-xs font-bold backdrop-blur-[2px] inline-flex items-center gap-1.5 shadow cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                  <span>Salir</span>
+                </button>
               )}
 
-              <div className={gameFullscreen ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden' : ''}>
+              <div className="flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden">
                 {selectedGame === 'pong' && (
                   <PongSnesCanvas
                     mode="cpu"
@@ -2037,72 +2001,80 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     player1Name={myName}
                     player2Name="CPU La Cruz"
                     muted={effectiveMuted}
-                    fullscreen={gameFullscreen}
+                    fullscreen={true}
                     onMatchFinished={(w, s1) => recordRankingPoints('pong', w === 'p1', s1)}
                   />
                 )}
                 {selectedGame === 'chess' && (
-                  <ChessOnlineBoard
-                    mode="cpu"
-                    role="host"
-                    roomChannel={null}
-                    player1Name={myName}
-                    player2Name="CPU La Cruz"
-                    muted={effectiveMuted}
-                    onMatchFinished={(w) => recordRankingPoints('chess', w === 'p1', w === 'p1' ? 10 : 2)}
-                  />
+                  <div className="w-full h-full overflow-y-auto overscroll-contain px-2 pt-14 pb-36">
+                    <ChessOnlineBoard
+                      mode="cpu"
+                      role="host"
+                      roomChannel={null}
+                      player1Name={myName}
+                      player2Name="CPU La Cruz"
+                      muted={effectiveMuted}
+                      onMatchFinished={(w) => recordRankingPoints('chess', w === 'p1', w === 'p1' ? 10 : 2)}
+                    />
+                  </div>
                 )}
                 {selectedGame === 'triqui' && (
-                  <TriquiOnlineBoard
-                    mode="cpu"
-                    role="host"
-                    roomChannel={null}
-                    player1Name={myName}
-                    player2Name="CPU La Cruz"
-                    muted={effectiveMuted}
-                    onMatchFinished={(w, s1) => recordRankingPoints('triqui', w === 'p1', s1)}
-                  />
+                  <div className="w-full h-full overflow-y-auto overscroll-contain px-2 pt-14 pb-36">
+                    <TriquiOnlineBoard
+                      mode="cpu"
+                      role="host"
+                      roomChannel={null}
+                      player1Name={myName}
+                      player2Name="CPU La Cruz"
+                      muted={effectiveMuted}
+                      onMatchFinished={(w, s1) => recordRankingPoints('triqui', w === 'p1', s1)}
+                    />
+                  </div>
                 )}
                 {selectedGame === 'racing' && (
                   <RacingGameCanvas
                     muted={effectiveMuted}
-                    fullscreen={gameFullscreen}
+                    fullscreen={true}
                     onMatchFinish={(res, score) => recordRankingPoints('racing', res === 'win', score)}
                   />
                 )}
                 {selectedGame === 'blackjack' && (
-                  <BlackjackGame
-                    playerName={myName}
-                    playerAvatar={profile?.avatar_url || null}
-                    onMatchFinish={(res, chips) => recordRankingPoints('blackjack', res === 'win', chips)}
-                  />
+                  <div className="w-full h-full overflow-y-auto overscroll-contain px-2 pt-14 pb-36">
+                    <BlackjackGame
+                      playerName={myName}
+                      playerAvatar={profile?.avatar_url || null}
+                      onMatchFinish={(res, chips) => recordRankingPoints('blackjack', res === 'win', chips)}
+                    />
+                  </div>
                 )}
                 {selectedGame === 'mk3' && (
                   <FighterMk3Canvas
                     muted={effectiveMuted}
-                    fullscreen={gameFullscreen}
+                    fullscreen={true}
                     onMatchFinish={(res, score) => recordRankingPoints('mk3', res === 'win', score)}
                   />
                 )}
                 {selectedGame === 'worms' && (
                   <WormsArtilleryCanvas
                     muted={effectiveMuted}
-                    fullscreen={gameFullscreen}
+                    fullscreen={true}
                     onMatchFinish={(res, score) => recordRankingPoints('worms', res === 'win', score)}
                   />
                 )}
                 {selectedGame === 'poker' && (
-                  <PokerHoldemGame
-                    playerName={myName}
-                    playerAvatar={profile?.avatar_url || null}
-                    onMatchFinish={(res, chips) => recordRankingPoints('poker', res === 'win', chips)}
-                  />
+                  <div className="w-full h-full overflow-y-auto overscroll-contain px-2 pt-14 pb-36">
+                    <PokerHoldemGame
+                      playerName={myName}
+                      playerAvatar={profile?.avatar_url || null}
+                      onMatchFinish={(res, chips) => recordRankingPoints('poker', res === 'win', chips)}
+                    />
+                  </div>
                 )}
                 {selectedGame === 'bingo' && (
                   <BingoGame
                     playerName={myName}
                     muted={effectiveMuted}
-                    fullscreen={gameFullscreen}
+                    fullscreen={true}
                     onMatchFinish={(res, score) => recordRankingPoints('bingo', res === 'win', score)}
                   />
                 )}
@@ -2111,7 +2083,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     playerId={currentUserId}
                     playerName={myName}
                     muted={effectiveMuted}
-                    fullscreen={gameFullscreen}
+                    fullscreen={true}
                     onOpenTokens={onOpenTokens}
                     onMatchFinish={(res, coins) => recordRankingPoints('slots', res === 'win', coins)}
                   />
@@ -2124,7 +2096,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     player1Name={myName}
                     player2Name="CPU La Cruz"
                     muted={effectiveMuted}
-                    fullscreen={gameFullscreen}
+                    fullscreen={true}
                     onMatchFinished={(w, score) => recordRankingPoints('billiards', w === 'p1', score)}
                   />
                 )}
@@ -2136,17 +2108,16 @@ export const GamesView: React.FC<GamesViewProps> = ({
                     player1Name={myName}
                     player2Name="CPU La Cruz"
                     muted={effectiveMuted}
-                    fullscreen={gameFullscreen}
+                    fullscreen={true}
                     onMatchFinished={(w, score) => recordRankingPoints('parchis', w === 'p1', score)}
                   />
                 )}
                 {selectedGame === 'openworld' && (
                   <React.Suspense
                     fallback={
-                      <div className="w-full h-[520px] rounded-2xl bg-[#0b1f14] border border-emerald-500/30 flex flex-col items-center justify-center gap-3 text-white p-6 text-center">
+                      <div className="fixed inset-0 z-[120] w-screen h-[100dvh] bg-[#0b1f14] flex flex-col items-center justify-center gap-3 text-white p-6 text-center">
                         <Globe2 className="w-9 h-9 text-[#16b84e] animate-spin" />
-                        <p className="text-sm font-bold">Cargando The Cross Matrix · {activeLocation.municipality}...</p>
-                        <p className="text-xs text-emerald-200/80">Preparando pueblo 3D, vuelo, palos, tiendas, dinero y misiones</p>
+                        <p className="text-sm font-bold">Cargando The Cross Matrix...</p>
                       </div>
                     }
                   >
@@ -2156,7 +2127,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
                       profile={profile}
                       isGuest={isGuest}
                       muted={effectiveMuted}
-                      fullscreen={gameFullscreen}
+                      fullscreen={true}
                       posts={posts}
                       activeLocation={activeLocation}
                       radioStations={radioStations}
@@ -2165,8 +2136,13 @@ export const GamesView: React.FC<GamesViewProps> = ({
                       onPlayRadio={onPlayRadio}
                       onStopRadio={onStopRadio}
                       onNavigate={onNavigate}
-                      onToggleFullscreen={() => toggleGameFullscreen(!gameFullscreen)}
-                      onExitFullscreen={() => toggleGameFullscreen(false)}
+                      onToggleFullscreen={() => toggleGameFullscreen(true)}
+                      onExitFullscreen={() => {
+                        toggleGameFullscreen(false);
+                        setShowCatalog(true);
+                        setOpenPanel('none');
+                        setHideOptions(false);
+                      }}
                       onMatchFinish={(res, score) => recordRankingPoints('openworld', res === 'win', score)}
                     />
                   </React.Suspense>

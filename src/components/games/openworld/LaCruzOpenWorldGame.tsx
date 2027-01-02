@@ -2597,311 +2597,93 @@ export const LaCruzOpenWorldGame: React.FC<LaCruzOpenWorldGameProps> = ({
 
   return (
     <div
-      className={`flex flex-col w-full overflow-hidden bg-[#0d1c14] shadow-xl select-none ${
-        fullscreen ? 'fixed inset-0 z-[80] h-[100dvh] w-[100vw] rounded-none border-0' : 'h-[620px] sm:h-[700px] rounded-3xl border border-emerald-500/40'
-      }`}
+      className="fixed inset-0 z-[120] flex flex-col h-[100dvh] w-[100vw] overflow-hidden bg-[#0d1c14] select-none touch-none"
     >
-      {/* 3D Viewport & Floating HUD overlays */}
-      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+      {/* Fullscreen 3D Viewport */}
+      <div className="relative flex-1 min-h-0 w-full h-full overflow-hidden">
         {/* Isolated WebGL mount */}
         <div ref={mountRef} className="w-full h-full" />
 
-        {isPaused && (
-          <div className="absolute inset-0 z-30 bg-slate-950/55 flex flex-col items-center justify-center gap-3 text-white pointer-events-none">
-            <span className="px-4 py-1.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black uppercase tracking-wider shadow-lg">
-              Juego en pausa
-            </span>
-            <p className="text-xs text-slate-200 font-semibold">Pulsa Play / Start o Seguir en el control para continuar.</p>
-          </div>
-        )}
-
-      {/* Top-Left Spec Badge + Live Weather/Clock + Balance + Missions */}
-      <div className="pointer-events-auto absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-20 max-w-[74%]">
-        <div className="rounded-2xl bg-slate-950/90 border border-emerald-400/50 px-3 py-1.5 text-white shadow-lg">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#ffd62e] leading-none">
-            The Cross Matrix · {townConfig.municipality}
-          </p>
-          <p className="text-xs font-bold leading-tight">
-            {currentSectorLabel} · {remotePlayersCount + 1} en línea
-            {turboSecondsLeft > 0 ? ` · Turbo ${turboSecondsLeft}s` : ''}
-          </p>
-        </div>
-
-        <div className="min-h-[34px] px-2.5 py-1 rounded-2xl bg-slate-950/88 border border-sky-400/40 text-sky-100 text-[11px] font-bold inline-flex items-center gap-1.5 shadow-lg">
-          {liveWeather.isRaining ? (
-            <CloudRain className="w-3.5 h-3.5 text-sky-300" />
-          ) : liveWeather.phase === 'noche' || liveWeather.phase === 'madrugada' ? (
-            <Moon className="w-3.5 h-3.5 text-amber-200" />
-          ) : (
-            <Sun className="w-3.5 h-3.5 text-[#ffd62e]" />
-          )}
-          <span>{liveWeather.tempC}°C · {liveWeather.label} · {liveWeather.hourLabel}</span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setEconomyTab('dinero')}
-          className="min-h-[36px] px-2.5 py-1 rounded-2xl bg-emerald-950/92 hover:bg-emerald-900 border border-[#16b84e]/80 text-[#4ade80] text-xs font-extrabold inline-flex items-center gap-1 shadow-lg cursor-pointer"
-        >
-          <Wallet className="w-3.5 h-3.5" />
-          <span>{formatMoney(wallet.balance)}</span>
-        </button>
-
-        {petCare.adoptedDogId && (
+        {/* Only Exit button — transparent over the 3D scene */}
+        {onExitFullscreen && (
           <button
             type="button"
-            onClick={() => setShowPetModal(true)}
-            className="min-h-[36px] px-2.5 py-1 rounded-2xl bg-amber-950/92 hover:bg-amber-900 border border-amber-400/70 text-amber-200 text-xs font-extrabold inline-flex items-center gap-1 shadow-lg cursor-pointer"
+            onClick={() => onExitFullscreen()}
+            aria-label="Salir de The Cross Matrix"
+            className="pointer-events-auto absolute top-3 right-3 z-30 min-h-[38px] px-3.5 py-1.5 rounded-full bg-black/25 hover:bg-black/50 border border-white/35 text-white text-xs font-bold backdrop-blur-[2px] inline-flex items-center gap-1.5 shadow cursor-pointer"
           >
-            <Heart className="w-3.5 h-3.5" />
-            <span>{petCare.adoptedDogName}</span>
+            <X className="w-4 h-4" />
+            <span>Salir</span>
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => setShowMissions((v) => !v)}
-          className="min-h-[36px] px-2.5 py-1 rounded-2xl bg-slate-950/90 hover:bg-slate-900 border border-[#ffd62e]/60 text-[#ffd62e] text-xs font-extrabold inline-flex items-center gap-1 shadow-lg cursor-pointer"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Misiones {completedMissionsCount}/5</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setEconomyTab('ropa')}
-          className="min-h-[36px] px-2.5 py-1 rounded-2xl bg-pink-700 hover:bg-pink-600 text-white text-xs font-extrabold inline-flex items-center gap-1 shadow-lg cursor-pointer"
-        >
-          <Shirt className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Tienda</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowAvatarEditor(true)}
-          className="min-h-[36px] px-2.5 py-1 rounded-2xl bg-slate-950/90 hover:bg-slate-800 border border-white/25 text-white text-xs font-extrabold inline-flex items-center gap-1 shadow-lg cursor-pointer"
-        >
-          <UserCircle2 className="w-3.5 h-3.5 text-[#ffd62e]" />
-          <span className="hidden sm:inline">Avatar</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowChat((v) => !v)}
-          className="min-h-[36px] px-2.5 py-1 rounded-2xl bg-slate-950/90 hover:bg-slate-800 border border-sky-400/50 text-sky-200 text-xs font-extrabold inline-flex items-center gap-1 shadow-lg cursor-pointer"
-        >
-          <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
-          <span className="hidden sm:inline">Chat</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowModulesModal(true)}
-          className="min-h-[36px] px-2.5 py-1 rounded-2xl bg-indigo-950/92 hover:bg-indigo-900 border border-indigo-400/70 text-indigo-100 text-xs font-extrabold inline-flex items-center gap-1 shadow-lg cursor-pointer"
-        >
-          <LayoutGrid className="w-3.5 h-3.5 text-[#ffd62e]" />
-          <span className="hidden sm:inline">Cubículos App</span>
-        </button>
-
-        {isGestorTotal && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingStoreId(null);
-              setGestorTab('manage');
-              setShowGestorModal(true);
-            }}
-            className="min-h-[36px] px-2.5 py-1 rounded-2xl bg-[#ffd62e] hover:bg-amber-300 border border-slate-900/40 text-slate-950 text-xs font-black inline-flex items-center gap-1 shadow-lg cursor-pointer"
-          >
-            <Settings2 className="w-3.5 h-3.5" />
-            <span>Gestor 3D</span>
-          </button>
-        )}
+        {/* Transparent Directional + Action Control Overlay (NO extra HUD or bars) */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-[env(safe-area-inset-bottom,0px)] z-30">
+          <RetroGamepad
+            fullscreen={true}
+            dpadLabels={{ up: 'Avanzar', down: 'Retroceder', left: 'Izquierda', right: 'Derecha' }}
+            onDirectionHoldStart={(dir) => setDpad(dir, true)}
+            onDirectionHoldEnd={(dir) => setDpad(dir, false)}
+            actions={[
+              {
+                id: 'action',
+                label: 'Acción',
+                keyBadge: 'A',
+                onPress: () => {
+                  pendingActionRef.current = true;
+                },
+              },
+              {
+                id: 'attack',
+                label: 'Golpe',
+                keyBadge: 'B',
+                onPress: () => {
+                  pendingAttackRef.current = true;
+                },
+              },
+              {
+                id: 'jump_ascend',
+                label: isFlying ? 'Subir' : 'Saltar',
+                keyBadge: 'X',
+                onHoldStart: () => {
+                  if (flyingRef.current) {
+                    setDpad('ascend', true);
+                  } else {
+                    pendingJumpRef.current = true;
+                  }
+                },
+                onHoldEnd: () => {
+                  setDpad('ascend', false);
+                },
+              },
+              {
+                id: 'vehicle_descend',
+                label: isFlying ? 'Bajar' : activeVehicleKind ? 'Bajar' : 'Auto',
+                keyBadge: 'Y',
+                onHoldStart: () => {
+                  if (flyingRef.current) {
+                    setDpad('descend', true);
+                  } else {
+                    pendingVehicleToggleRef.current = true;
+                  }
+                },
+                onHoldEnd: () => {
+                  setDpad('descend', false);
+                },
+              },
+              {
+                id: 'fly',
+                label: isFlying ? 'Aterrizar' : 'Volar',
+                keyBadge: 'C',
+                active: isFlying,
+                onPress: () => {
+                  pendingFlyToggleRef.current = true;
+                },
+              },
+            ]}
+          />
+        </div>
       </div>
-
-      {/* Top-Right Mini-Radar + Real Satellite Modal + Fullscreen Toggle */}
-      <div className="pointer-events-auto absolute top-3 right-3 flex flex-col items-end gap-1.5 z-20">
-        <div className="flex items-start gap-1.5">
-          {onToggleFullscreen && (
-            <button
-              type="button"
-              onClick={() => (fullscreen && onExitFullscreen ? onExitFullscreen() : onToggleFullscreen())}
-              aria-label={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-              className="min-h-[32px] px-2.5 py-1 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-white/25 text-white text-[10.5px] font-bold inline-flex items-center gap-1 shadow-lg cursor-pointer"
-            >
-              {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{fullscreen ? 'Salir' : 'Completa'}</span>
-            </button>
-          )}
-          <div className="rounded-2xl overflow-hidden border-2 border-[#ffd62e]/80 bg-slate-950 shadow-lg">
-            <canvas ref={radarCanvasRef} width={96} height={96} className="block w-[76px] h-[76px] sm:w-[96px] sm:h-[96px]" />
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowSatelliteModal(true)}
-          className="min-h-[28px] px-2.5 py-1 rounded-xl bg-sky-700 hover:bg-sky-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 shadow cursor-pointer"
-        >
-          <Globe2 className="w-3 h-3" />
-          <span>Satélite GPS</span>
-        </button>
-      </div>
-
-      {/* GTA-Style Vehicle Radio Strip (shown whenever riding a vehicle!) */}
-      {activeVehicleKind && radioStations.length > 0 && (
-        <div className="pointer-events-auto absolute top-20 left-3 z-20 flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-950/92 border border-[#16b84e]/60 px-2.5 py-1.5 text-white shadow-xl max-w-[90vw]">
-          <span className="inline-flex items-center gap-1 text-[10.5px] font-black uppercase text-[#ffd62e] mr-1">
-            <Radio className="w-3.5 h-3.5" />
-            <span>Radio</span>
-          </span>
-          {radioStations.slice(0, 3).map((st) => {
-            const isCurrent = activeRadio?.id === st.id && radioPlaying;
-            return (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => (isCurrent ? onStopRadio?.() : onPlayRadio?.(st))}
-                className={`px-2 py-1 rounded-lg text-[10.5px] font-bold cursor-pointer truncate max-w-[115px] ${
-                  isCurrent
-                    ? 'bg-[#16b84e] text-white'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                }`}
-              >
-                {st.name}
-              </button>
-            );
-          })}
-          {radioPlaying && (
-            <button
-              type="button"
-              onClick={() => onStopRadio?.()}
-              className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[10.5px] font-bold cursor-pointer"
-            >
-              Off
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Radar Hint / Context Prompt */}
-      {(radarHint || nearPrompt) && (
-        <div className="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 max-w-[90vw]">
-          {radarHint && (
-            <div className="px-3 py-1 rounded-full bg-emerald-950/95 border border-[#4ade80]/70 text-[#4ade80] text-[11px] font-extrabold shadow-lg whitespace-nowrap">
-              Radar: {radarHint}
-            </div>
-          )}
-          {nearPrompt && (
-            <div className="px-3.5 py-1.5 rounded-full bg-slate-950/92 border border-[#ffd62e]/70 text-[#ffd62e] text-xs font-extrabold shadow-lg whitespace-nowrap truncate max-w-full">
-              {nearPrompt}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Compact Altitude Helper when Flying */}
-      {isFlying && (
-        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
-          <button
-            type="button"
-            onPointerDown={() => setDpad('ascend', true)}
-            onPointerUp={() => setDpad('ascend', false)}
-            onPointerLeave={() => setDpad('ascend', false)}
-            onPointerCancel={() => setDpad('ascend', false)}
-            className="touch-none min-h-[34px] px-3 rounded-full bg-emerald-600/95 border border-emerald-200/80 text-white text-[11px] font-extrabold shadow-lg cursor-pointer"
-          >
-            ↑ Subir
-          </button>
-          <button
-            type="button"
-            onPointerDown={() => setDpad('descend', true)}
-            onPointerUp={() => setDpad('descend', false)}
-            onPointerLeave={() => setDpad('descend', false)}
-            onPointerCancel={() => setDpad('descend', false)}
-            className="touch-none min-h-[34px] px-3 rounded-full bg-amber-600/95 border border-amber-200/80 text-white text-[11px] font-extrabold shadow-lg cursor-pointer"
-          >
-            ↓ Bajar
-          </button>
-        </div>
-      )}
-      </div>
-
-      {/* Unified Retro Gamepad Controller — exact same control as all other Vértice Vivo games */}
-      <RetroGamepad
-        fullscreen={fullscreen}
-        paused={isPaused}
-        centerLabel={
-          isPaused
-            ? 'EN PAUSA'
-            : isFlying
-              ? 'JETPACK'
-              : activeVehicleKind
-                ? VEHICLE_LABELS[activeVehicleKind]
-                : currentSectorLabel
-        }
-        onStart={() => {
-          if (isPaused) {
-            setIsPaused(false);
-          } else {
-            pendingActionRef.current = true;
-          }
-        }}
-        onPause={() => setIsPaused((v) => !v)}
-        dpadLabels={{ up: 'Avanzar', down: 'Retroceder', left: 'Izquierda', right: 'Derecha' }}
-        onDirectionHoldStart={(dir) => setDpad(dir, true)}
-        onDirectionHoldEnd={(dir) => setDpad(dir, false)}
-        actions={[
-          {
-            id: 'use',
-            label: 'Usar',
-            keyBadge: 'A',
-            onPress: () => {
-              pendingActionRef.current = true;
-            },
-          },
-          {
-            id: 'stick',
-            label: 'Palo',
-            keyBadge: 'B',
-            onPress: () => {
-              pendingAttackRef.current = true;
-            },
-          },
-          {
-            id: 'vehicle',
-            label: activeVehicleKind ? 'Bajar' : 'Vehíc.',
-            keyBadge: 'X',
-            active: Boolean(activeVehicleKind),
-            onPress: () => {
-              pendingVehicleToggleRef.current = true;
-            },
-          },
-          {
-            id: 'fly',
-            label: isFlying ? 'Tierra' : 'Volar',
-            keyBadge: 'Y',
-            active: isFlying,
-            onPress: () => {
-              pendingFlyToggleRef.current = true;
-            },
-          },
-          {
-            id: 'jump_up',
-            label: isFlying ? 'Subir' : 'Saltar',
-            keyBadge: 'C',
-            onHoldStart: () => {
-              if (isFlying) {
-                setDpad('ascend', true);
-              } else {
-                pendingJumpRef.current = true;
-              }
-            },
-            onHoldEnd: () => {
-              setDpad('ascend', false);
-            },
-          },
-        ]}
-      />
 
       {/* Economy Modal (Ropa / Palos / Dinero & Préstamos / Actividades) */}
       {economyTab && (

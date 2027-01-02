@@ -45,7 +45,7 @@ export function initAutoUpdate(): void {
     window.location.reload();
   });
 
-  window.addEventListener('load', () => {
+  const registerServiceWorker = () => {
     navigator.serviceWorker
       .register('/sw.js', { scope: '/', updateViaCache: 'none' })
       .then((registration) => {
@@ -83,5 +83,11 @@ export function initAutoUpdate(): void {
       .catch(() => {
         // Ignore if SW registration is blocked by browser privacy settings
       });
-  });
+  };
+
+  if (document.readyState === 'complete') {
+    registerServiceWorker();
+  } else {
+    window.addEventListener('load', registerServiceWorker, { once: true });
+  }
 }

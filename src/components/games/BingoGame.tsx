@@ -757,9 +757,9 @@ export const BingoGame: React.FC<BingoGameProps> = ({
           : 'rounded-3xl bg-gradient-to-b from-[#343b49] via-[#1f2430] to-[#0e1118] border-2 border-[#facc15]/65 p-3 sm:p-4 text-white space-y-3 shadow-[0_16px_42px_rgba(0,0,0,0.65)]'
       }
     >
-      <div className={fullscreen ? 'flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5 pb-1' : 'space-y-3'}>
+      <div className={fullscreen ? 'flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5 pb-32' : 'space-y-3'}>
       {/* Top Bar: Golden B Coin, Chips, Live Players & Cards Count, Controls & Speed */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${fullscreen ? 'pr-24' : ''}`}>
         <div className="flex items-center gap-2 flex-wrap">
           <div className="w-9 h-9 rounded-full bg-gradient-to-b from-[#ffe57f] via-[#f5b41e] to-[#c47c07] border-2 border-[#fff3bd] shadow-[0_3px_10px_rgba(245,180,30,0.45)] flex items-center justify-center font-display font-black text-lg text-[#7a4b00] shrink-0">
             B

@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { ASSETS, LA_CRUZ_ZONES } from '../constants/assets';
 import {
+  clearGestorSessionFlag,
+  GESTOR_TOTAL_EMAIL,
   isExclusiveGestorEmail,
   saveGestorEligibleFlag,
   verifyGestorPassword,
@@ -31,6 +33,10 @@ import {
   saveRegisteredLocation,
 } from '../lib/locationScope';
 import { uploadMediaFile } from '../lib/media';
+import {
+  CredentialRequestKind,
+  submitCredentialChangeRequest,
+} from '../lib/credentialRequests';
 import {
   recordCreatedAccountEmail,
 } from '../lib/profileLimit';
@@ -150,6 +156,46 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [existingAccountEmail, setExistingAccountEmail] = useState<string | null>(null);
+  const [showCredReqForm, setShowCredReqForm] = useState(false);
+  const [credReqName, setCredReqName] = useState('');
+  const [credReqCurrentEmail, setCredReqCurrentEmail] = useState('');
+  const [credReqNewEmail, setCredReqNewEmail] = useState('');
+  const [credReqKind, setCredReqKind] = useState<CredentialRequestKind>('password');
+  const [credReqNote, setCredReqNote] = useState('');
+  const [credReqSending, setCredReqSending] = useState(false);
+
+  const resetRegistrationFields = (clearCredentials = true) => {
+    if (clearCredentials) {
+      setEmail('');
+      setPassword('');
+    }
+    setDisplayName('');
+    setCedula('');
+    setPhone('');
+    setAddress('');
+    setAge('');
+    setGender('');
+    setAvatarFile(null);
+    setAvatarPreview(null);
+    setGpsFeedback(null);
+    setExistingAccountEmail(null);
+    setErrorMsg(null);
+    setInfoMsg(null);
+  };
+
+  const switchAuthMode = (nextMode: 'login' | 'register') => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setExistingAccountEmail(null);
+    if (nextMode === 'register') {
+      // Clear credentials so browser autofill or a previous login email never collides with a new signup
+      setEmail('');
+      setPassword('');
+    }
+  };
 
   const GESTOR_FALLBACK_UID = '00000000-0000-4000-8000-000000000001';
 
@@ -345,6 +391,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           });
         }
       } else {
+        const cleanEmail = email.trim().toLowerCase();
         const parsedAge = parseInt(age, 10);
         const regLocation: LocationScope = {
           country: 'Colombia',
@@ -357,36 +404,121 @@ export const AuthView: React.FC<AuthViewProps> = ({
           : `${regMunicipality}, ${regDepartment}`;
         const locationKey = getLocationKey(regLocation);
 
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+        setExistingAccountEmail(null);
+
+        // Isolate registration from any leftover browser session on shared devices
+        const { data: existingSessionData } = await supabase.auth.getSession();
+        const activeSessionEmail = existingSessionData.session?.user?.email?.trim().toLowerCase();
+        if (existingSessionData.session && activeSessionEmail !== cleanEmail) {
+          await supabase.auth.signOut({ scope: 'local' });
+        }
+        if (!isExclusiveGestorEmail(cleanEmail)) {
+          clearGestorSessionFlag();
+        }
+
+        const fullMetadata = {
+          display_name: displayName.trim(),
+          full_name: displayName.trim(),
+          phone: phone.trim(),
+          zone: formattedZone,
+          country: 'Colombia',
+          department: regDepartment,
+          municipality: regMunicipality,
+          locationKey,
+          address: address.trim(),
+        };
+
+        let { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
           password,
           options: {
-            data: {
-              display_name: displayName.trim(),
-              full_name: displayName.trim(),
-              phone: phone.trim(),
-              zone: formattedZone,
-              country: 'Colombia',
-              department: regDepartment,
-              municipality: regMunicipality,
-              locationKey,
-              address: address.trim(),
-            },
+            emailRedirectTo: window.location.origin,
+            data: fullMetadata,
           },
         });
+
+        // Fallback: if a DB trigger fails on extra metadata fields, retry once with minimal metadata
         if (error) {
-          const msgLower = error.message.toLowerCase();
-          if (msgLower.includes('already registered') || msgLower.includes('already exists')) {
+          const initialMsg = (error.message || '').toLowerCase();
+          const initialCode = ((error as { code?: string }).code || '').toLowerCase();
+          const isDbTriggerIssue =
+            initialCode === 'unexpected_failure' ||
+            initialMsg.includes('database error saving new user');
+          if (isDbTriggerIssue) {
+            const retryRes = await supabase.auth.signUp({
+              email: cleanEmail,
+              password,
+              options: {
+                emailRedirectTo: window.location.origin,
+                data: {
+                  display_name: displayName.trim(),
+                  full_name: displayName.trim(),
+                },
+              },
+            });
+            data = retryRes.data;
+            error = retryRes.error;
+          }
+        }
+
+        if (error) {
+          const msgLower = (error.message || '').toLowerCase();
+          const errCode = ((error as { code?: string }).code || '').toLowerCase();
+          const isEmailAlreadyExists =
+            errCode === 'user_already_exists' ||
+            errCode === 'email_exists' ||
+            msgLower.includes('user already registered') ||
+            msgLower.includes('email already registered') ||
+            msgLower.includes('email address already exists') ||
+            (msgLower.includes('already registered') && !msgLower.includes('constraint'));
+
+          if (isEmailAlreadyExists) {
+            setExistingAccountEmail(cleanEmail);
             setErrorMsg(
-              'Este correo ya está registrado en Supabase. Ingresa desde "iniciar sesión" o usa "¿Olvidaste tu contraseña?" para restablecerla.'
+              `El correo "${cleanEmail}" ya existe en Supabase Auth (puede haberse registrado antes con contraseña, con Google/Facebook, o quedar guardado aunque se eliminara el perfil del panel). Si vas a registrar a otra persona, usa su propio correo.`
             );
-          } else if (msgLower.includes('rate limit') || msgLower.includes('email_send')) {
+          } else if (
+            errCode === '23505' ||
+            msgLower.includes('duplicate key') ||
+            msgLower.includes('unique constraint') ||
+            msgLower.includes('already exists')
+          ) {
+            setErrorMsg(
+              `No se pudo guardar el nuevo registro por un dato duplicado en la base de datos (${error.message}). Revisa teléfono o cédula, o verifica los índices únicos en public.profiles.`
+            );
+          } else if (msgLower.includes('rate limit') || msgLower.includes('email_send') || errCode === 'over_email_send_rate_limit') {
             setErrorMsg(
               'Supabase alcanzó su límite temporal de envío de correos por hora. Para permitir registros ilimitados al instante, desactiva "Confirm email" o configura un SMTP propio en Supabase Auth.'
             );
+          } else if (errCode === 'signup_disabled' || msgLower.includes('signups not allowed')) {
+            setErrorMsg(
+              'El registro de nuevos usuarios está desactivado en la configuración de Supabase Auth (activa "Allow new users to sign up").'
+            );
+          } else if (errCode === 'weak_password' || msgLower.includes('password should')) {
+            setErrorMsg(
+              'La contraseña es muy débil o corta. Usa al menos 6 caracteres combinando letras y números.'
+            );
+          } else if (msgLower.includes('database error saving new user') || errCode === 'unexpected_failure') {
+            setErrorMsg(
+              `Error en la base de datos de Supabase al crear la cuenta (${error.message}). Revisa el trigger de auth.users / tabla public.profiles en Supabase SQL Editor.`
+            );
           } else {
-            setErrorMsg(error.message);
+            setErrorMsg(error.message || 'No se pudo completar el registro.');
           }
+          return;
+        }
+
+        // Supabase returns user with empty identities[] (no error, no session) when Confirm Email is ON and email already exists
+        if (
+          data.user &&
+          !data.session &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0
+        ) {
+          setExistingAccountEmail(cleanEmail);
+          setErrorMsg(
+            `El correo "${cleanEmail}" ya existe en Supabase Auth. Ingresa desde "iniciar sesión", recupera tu clave o limpia los campos para registrar otro correo.`
+          );
           return;
         }
 
@@ -410,18 +542,34 @@ export const AuthView: React.FC<AuthViewProps> = ({
           });
           if (profErr) {
             console.warn('Profile sync notice:', profErr.message);
+            if (
+              profErr.code === '23505' ||
+              profErr.message.toLowerCase().includes('duplicate')
+            ) {
+              await supabase.from('profiles').upsert({
+                id: data.user.id,
+                display_name: displayName.trim(),
+                zone: formattedZone,
+                address: address.trim(),
+                age: parsedAge,
+                gender,
+                avatar_url: uploadedAvatarUrl,
+              });
+            }
           }
 
           saveRegisteredLocation(regLocation);
           saveActiveLocation(regLocation);
           onSelectLocation?.(regLocation);
 
-          const verifiedEmail = (data.user.email || email.trim()).toLowerCase();
+          const verifiedEmail = (data.user.email || cleanEmail).toLowerCase();
           recordCreatedAccountEmail(verifiedEmail);
           const gestorPassOk =
             isExclusiveGestorEmail(verifiedEmail) && (await verifyGestorPassword(password));
           if (gestorPassOk) {
             saveGestorEligibleFlag(verifiedEmail, data.user.id);
+          } else {
+            clearGestorSessionFlag();
           }
           onAuthSuccess({
             userId: data.user.id,
@@ -430,10 +578,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
             isNewRegistration: true,
           });
         } else if (data.user) {
-          const cleanEmail = (data.user.email || email.trim()).toLowerCase();
-          recordCreatedAccountEmail(cleanEmail);
+          const createdEmail = (data.user.email || cleanEmail).toLowerCase();
+          recordCreatedAccountEmail(createdEmail);
           setPendingOtp({
-            email: cleanEmail,
+            email: createdEmail,
             password,
             displayName: displayName.trim(),
             phone: phone.trim(),
@@ -446,8 +594,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
           });
           setOtpCode('');
           setInfoMsg(
-            `¡Cuenta creada! Revisa tu correo ${cleanEmail} e ingresa el código de verificación para activar tu perfil.`
+            `¡Cuenta creada! Revisa tu correo ${createdEmail} e ingresa el código de verificación para activar tu perfil.`
           );
+        } else {
+          setErrorMsg('Supabase no devolvió una cuenta nueva. Intenta de nuevo en unos segundos.');
         }
       }
     } catch {
@@ -506,6 +656,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
       onSelectLocation?.(pendingOtp.regLocation);
 
       const verifiedEmail = (data.user.email || pendingOtp.email).toLowerCase();
+      if (!isExclusiveGestorEmail(verifiedEmail)) {
+        clearGestorSessionFlag();
+      }
       setPendingOtp(null);
       onAuthSuccess({
         userId: data.user.id,
@@ -537,15 +690,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setInfoMsg(`Código reenviado a ${pendingOtp.email}. Revisa bandeja principal y spam.`);
   };
 
-  const handlePasswordRecovery = async () => {
+  const handlePasswordRecovery = async (overrideEmail?: string) => {
     setErrorMsg(null);
     setInfoMsg(null);
-    if (!email.trim()) {
+    const targetEmail = (overrideEmail ?? email).trim().toLowerCase();
+    if (!targetEmail) {
       setErrorMsg('Escribe primero tu correo electrónico para enviarte el enlace de nueva contraseña.');
       return;
     }
     setLoading(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    const { error } = await supabase.auth.resetPasswordForEmail(targetEmail, {
       redirectTo: window.location.origin,
     });
     setLoading(false);
@@ -554,7 +708,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
       return;
     }
     setInfoMsg(
-      'Te enviamos un enlace a tu correo para crear una nueva contraseña de forma segura.'
+      `Te enviamos un enlace a ${targetEmail} para crear una nueva contraseña de forma segura.`
     );
   };
 
@@ -687,10 +841,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 mb-4">
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode('login');
-                    setErrorMsg(null);
-                  }}
+                  onClick={() => switchAuthMode('login')}
                   className={`min-h-[40px] px-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     mode === 'login'
                       ? 'bg-white dark:bg-[#1c2833] text-[#16b84e] shadow-sm'
@@ -701,10 +852,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode('register');
-                    setErrorMsg(null);
-                  }}
+                  onClick={() => switchAuthMode('register')}
                   className={`min-h-[40px] px-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     mode === 'register'
                       ? 'bg-white dark:bg-[#1c2833] text-[#16b84e] shadow-sm'
@@ -716,8 +864,42 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </div>
 
               {errorMsg && (
-                <div className="mb-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-sm">
-                  {errorMsg}
+                <div className="mb-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-sm space-y-2.5">
+                  <p>{errorMsg}</p>
+                  {existingAccountEmail && (
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEmail(existingAccountEmail);
+                          setMode('login');
+                          setErrorMsg(null);
+                          setExistingAccountEmail(null);
+                        }}
+                        className="min-h-[34px] px-3 rounded-lg bg-[#16b84e] hover:bg-[#13a043] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Iniciar sesión con este correo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEmail(existingAccountEmail);
+                          setExistingAccountEmail(null);
+                          handlePasswordRecovery(existingAccountEmail);
+                        }}
+                        className="min-h-[34px] px-3 rounded-lg border border-amber-400 dark:border-amber-700 bg-white/80 dark:bg-slate-900/60 text-amber-900 dark:text-amber-100 text-xs font-bold cursor-pointer"
+                      >
+                        Recuperar / crear clave
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => resetRegistrationFields(true)}
+                        className="min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                      >
+                        Limpiar y usar otro correo
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -775,7 +957,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-3.5">
+              <form
+                key={`auth-form-${mode}`}
+                onSubmit={handleSubmit}
+                autoComplete={mode === 'register' ? 'off' : 'on'}
+                className="space-y-3.5"
+              >
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Correo electrónico
@@ -783,14 +970,25 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      key={`email-${mode}`}
+                      name={mode === 'register' ? 'vv_new_account_email' : 'email'}
                       type="email"
+                      autoComplete={mode === 'register' ? 'off' : 'email'}
                       required
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="tucorreo@gmail.com"
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (existingAccountEmail) setExistingAccountEmail(null);
+                      }}
+                      placeholder={mode === 'register' ? 'correo-de-la-nueva-persona@gmail.com' : 'tucorreo@gmail.com'}
                       className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                     />
                   </div>
+                  {mode === 'register' && email.trim().toLowerCase() === GESTOR_TOTAL_EMAIL && (
+                    <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                      Este correo pertenece al Gestor Total. Para registrar a otra persona, escribe su correo personal.
+                    </p>
+                  )}
                 </div>
 
                 {/* Gestor-gated Colombia Location Selector between Email and Password on login */}
@@ -856,7 +1054,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      key={`password-${mode}`}
+                      name={mode === 'register' ? 'vv_new_account_password' : 'password'}
                       type="password"
+                      autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                       required
                       minLength={6}
                       value={password}
@@ -866,23 +1067,131 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     />
                   </div>
                   {mode === 'login' && (
-                    <div className="flex justify-end mt-1.5">
-                      <button
-                        type="button"
-                        onClick={handlePasswordRecovery}
-                        className="text-xs font-semibold text-[#16b84e] hover:underline cursor-pointer"
-                      >
-                        ¿Olvidaste tu contraseña?
-                      </button>
+                    <div className="space-y-2 mt-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCredReqForm((v) => !v);
+                            if (!credReqCurrentEmail && email.trim()) {
+                              setCredReqCurrentEmail(email.trim());
+                            }
+                          }}
+                          className="text-xs font-semibold text-amber-700 dark:text-[#ffd62e] hover:underline cursor-pointer"
+                        >
+                          Solicitar cambio de correo / clave al Gestor
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePasswordRecovery()}
+                          className="text-xs font-semibold text-[#16b84e] hover:underline cursor-pointer"
+                        >
+                          ¿Olvidaste tu contraseña?
+                        </button>
+                      </div>
+
+                      {showCredReqForm && (
+                        <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800 p-3 space-y-2 text-xs">
+                          <p className="font-bold text-amber-950 dark:text-amber-100">
+                            Aviso directo al Gestor Total para aprobar cambio de correo o contraseña
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              value={credReqName}
+                              onChange={(e) => setCredReqName(e.target.value)}
+                              placeholder="Tu nombre completo"
+                              className="min-h-[38px] px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                            <select
+                              value={credReqKind}
+                              onChange={(e) => setCredReqKind(e.target.value as CredentialRequestKind)}
+                              className="min-h-[38px] px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs"
+                            >
+                              <option value="password">Cambiar contraseña</option>
+                              <option value="email">Cambiar correo</option>
+                              <option value="both">Cambiar correo y contraseña</option>
+                            </select>
+                          </div>
+                          <input
+                            type="email"
+                            value={credReqCurrentEmail}
+                            onChange={(e) => setCredReqCurrentEmail(e.target.value)}
+                            placeholder="Correo actual registrado"
+                            className="w-full min-h-[38px] px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs"
+                          />
+                          {(credReqKind === 'email' || credReqKind === 'both') && (
+                            <input
+                              type="email"
+                              value={credReqNewEmail}
+                              onChange={(e) => setCredReqNewEmail(e.target.value)}
+                              placeholder="Nuevo correo deseado"
+                              className="w-full min-h-[38px] px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                          )}
+                          <input
+                            type="text"
+                            value={credReqNote}
+                            onChange={(e) => setCredReqNote(e.target.value)}
+                            placeholder="Motivo o WhatsApp de contacto (opcional)"
+                            className="w-full min-h-[38px] px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs"
+                          />
+                          <div className="flex flex-wrap justify-end gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setShowCredReqForm(false)}
+                              className="min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={credReqSending}
+                              onClick={async () => {
+                                setCredReqSending(true);
+                                setErrorMsg(null);
+                                setInfoMsg(null);
+                                const res = await submitCredentialChangeRequest({
+                                  userName: credReqName,
+                                  currentEmail: credReqCurrentEmail || email,
+                                  requestedEmail: credReqNewEmail,
+                                  kind: credReqKind,
+                                  note: credReqNote,
+                                });
+                                setCredReqSending(false);
+                                if (!res.ok) {
+                                  setErrorMsg(res.error || 'No se pudo enviar la solicitud.');
+                                  return;
+                                }
+                                setShowCredReqForm(false);
+                                setCredReqNote('');
+                                setCredReqNewEmail('');
+                                setInfoMsg(
+                                  '¡Solicitud enviada! El Gestor Total recibió tu aviso para aprobar el cambio de correo o contraseña.'
+                                );
+                              }}
+                              className="min-h-[34px] px-3.5 rounded-lg bg-[#16b84e] hover:bg-[#13a043] text-white font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {credReqSending ? 'Enviando...' : 'Enviar aviso al Gestor Total'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
 
                 {mode === 'register' && (
                   <div className="space-y-3 pt-1">
-                    <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
-                      <span>Registro abierto: cuentas, perfiles y publicaciones ilimitadas</span>
-                      <span className="font-black">∞</span>
+                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
+                      <span>Registro abierto: cuentas y perfiles ilimitados ∞</span>
+                      <button
+                        type="button"
+                        onClick={() => resetRegistrationFields(true)}
+                        className="font-bold underline hover:text-[#16b84e] cursor-pointer whitespace-nowrap"
+                      >
+                        Limpiar campos
+                      </button>
                     </div>
                     {/* Profile photo creation */}
                     <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60">

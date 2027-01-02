@@ -350,7 +350,7 @@ a[role="button"] {
 .vv-game-fullscreen {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 120;
   width: 100vw;
   height: 100dvh;
   max-height: 100dvh;
@@ -370,3 +370,14 @@ a[role="button"] {
   max-height: 100%;
 }
 
+/* Keep transparent RetroGamepad floating cleanly over fullscreen game canvas */
+.vv-game-fullscreen [aria-label="Control transparente retro"] {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 130;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}

@@ -730,7 +730,7 @@ export const SlotsGame: React.FC<SlotsGameProps> = ({
       }}
     >
       {/* Top glossy blue & gold HUD bar matching Image 1 */}
-      <div className="relative px-2.5 sm:px-4 pt-3 pb-2.5 bg-gradient-to-b from-[#38bdf8] via-[#0284c7] to-[#0369a1] border-b-[3px] border-[#facc15]/90 shadow-md">
+      <div className={`relative px-2.5 sm:px-4 pt-3 pb-2.5 bg-gradient-to-b from-[#38bdf8] via-[#0284c7] to-[#0369a1] border-b-[3px] border-[#facc15]/90 shadow-md ${fullscreen ? 'pr-24' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Left: Balance / Coins & TOTAL BET */}
           <div className="flex items-center gap-2 flex-wrap">

@@ -1461,7 +1461,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
           className="w-full h-full object-contain block"
         />
 
-        <div className="pointer-events-none absolute top-1.5 inset-x-2 flex items-center justify-between gap-1.5 text-[10px] sm:text-xs font-extrabold">
+        <div className={`pointer-events-none absolute top-1.5 inset-x-2 flex items-center justify-between gap-1.5 text-[10px] sm:text-xs font-extrabold ${fullscreen ? 'pr-20' : ''}`}>
           <div className="px-2 py-0.5 rounded-lg bg-emerald-950/75 backdrop-blur-xs border border-emerald-400/50 tabular-nums">
             Verdes: {greenAlive}/5 · {greenHpPct}%
           </div>
@@ -1571,7 +1571,7 @@ export const WormsArtilleryCanvas: React.FC<WormsArtilleryCanvasProps> = ({
       )}
 
       {/* Sleek Compact Controls Row: Move + Medidor de grados + Power/Fire */}
-      <div className={`flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 rounded-xl px-2 py-1.5 ${fullscreen ? 'bg-black/35 backdrop-blur-xs border border-white/20' : 'bg-black/28'}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 rounded-xl px-2 py-1.5 ${fullscreen ? 'bg-black/35 backdrop-blur-xs border border-white/20 mb-24' : 'bg-black/28'}`}>
         <div className="flex items-center gap-1">
           <button
             type="button"
